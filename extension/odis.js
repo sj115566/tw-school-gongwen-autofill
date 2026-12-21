@@ -1268,9 +1268,196 @@
     doc.body.appendChild(back);
     releaseFocus = trapFocus(back, doc.querySelector('.gw-btn.batch-archive'));
   }
+  // ---------- 高雄市「待歸檔」清單：單筆兩段式歸檔與批次歸檔核對（預設全不勾選） ----------
+  function findKcgArchiveSubmitBtn(doc) {
+    return [...doc.querySelectorAll('button, input[type="button"], input[type="submit"]')].find((el) => {
+      const oc = el.getAttribute('onclick') || '';
+      const label = (el.textContent || el.value || '').trim();
+      return /AOSDA062F_s69|subActionName["']?\s*:\s*["']?送歸檔/.test(oc) || label === '送歸檔';
+    }) || null;
+  }
+
+  function setKcgRowChecked(tr, want) {
+    const cb = tr && tr.querySelector('input[type="checkbox"][name="ids"]');
+    if (!cb) return false;
+    const target = !!want;
+    if (!!cb.checked === target) return true;
+    const helper = tr.querySelector('.iCheck-helper');
+    if (helper) helper.click();
+    if (!!cb.checked !== target) {
+      cb.checked = target;
+      const box = cb.closest('.icheckbox_minimal-orange');
+      if (box) box.classList.toggle('checked', target);
+      cb.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return !!cb.checked === target;
+  }
+
+  function getKcgArchiveCandidates(doc) {
+    const out = [];
+    for (const inp of doc.querySelectorAll('input[name="gbDocflowObj"]')) {
+      const tr = inp.closest('tr');
+      if (!tr || !tr.querySelector('input[type="checkbox"][name="ids"]')) continue;
+      const mt = rowMeta(tr);
+      const statusTd = tr.querySelector('td[data-th="狀態"]');
+      const warnEl = statusTd && statusTd.querySelector('.unsignTooltip-text');
+      const doSnoSpan = tr.querySelector('#doSnoSpan');
+      const doSnoTitle = (doSnoSpan && doSnoSpan.getAttribute('title')) || '';
+      const warn = (warnEl && warnEl.textContent.trim()) || (/未補簽/.test(doSnoTitle) ? doSnoTitle.trim() : '');
+      let statusText = '待歸檔';
+      if (statusTd) {
+        const clone = statusTd.cloneNode(true);
+        clone.querySelectorAll('.unsignTooltip-text').forEach((n) => n.remove());
+        const t = (clone.textContent || '').replace(/\s+/g, ' ').trim();
+        if (t) statusText = t;
+      }
+      const sendTime = cleanCellText(tr.querySelector('td[data-th="送件時間"]'));
+      out.push({
+        tr,
+        docNo: mt.docNo,
+        subject: mt.subject,
+        agency: mt.agency,
+        date: mt.date,
+        commitDate: sendTime || mt.date,
+        statusText,
+        warn,
+      });
+    }
+    return out;
+  }
+
+  function submitKcgArchiveSelection(doc, selectedTrs) {
+    const submitBtn = findKcgArchiveSubmitBtn(doc);
+    if (!submitBtn) return false;
+    const picked = new Set(selectedTrs);
+    for (const cb of doc.querySelectorAll('input[type="checkbox"][name="ids"]')) {
+      const tr = cb.closest('tr');
+      if (tr) setKcgRowChecked(tr, picked.has(tr));
+    }
+    submitBtn.click();
+    return true;
+  }
+
+  function addKcgArchiveButton(doc, wrap, tr) {
+    if (wrap.querySelector('.gw-btn.archive') || !tr.querySelector('input[type="checkbox"][name="ids"]')) return;
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = 'gw-btn archive';
+    b.textContent = '🗄 歸檔';
+    b.title = '安全兩段式：點兩下才會勾選這件並按高雄公文系統的「送歸檔」';
+    for (const ev of ['mousedown', 'mouseup', 'dblclick']) b.addEventListener(ev, (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const msg = wrap.querySelector('.gw-msg');
+      const armedAt = Number(b.dataset.armed || 0);
+      if (!armedAt || Date.now() - armedAt > 6000) {
+        b.dataset.armed = String(Date.now());
+        const statusTd = tr.querySelector('td[data-th="狀態"]');
+        const warnEl = statusTd && statusTd.querySelector('.unsignTooltip-text');
+        const doSnoSpan = tr.querySelector('#doSnoSpan');
+        const doSnoTitle = (doSnoSpan && doSnoSpan.getAttribute('title')) || '';
+        const warn = (warnEl && warnEl.textContent.trim()) || (/未補簽/.test(doSnoTitle) ? doSnoTitle.trim() : '');
+        if (msg) msg.textContent = `再按一次確認送歸檔${warn ? `（⚠ ${warn}）` : ''}`;
+        return;
+      }
+      delete b.dataset.armed;
+      const ok = submitKcgArchiveSelection(doc, [tr]);
+      if (msg) msg.textContent = ok ? '✓ 已勾選並觸發「送歸檔」' : '✗ 找不到系統的「送歸檔」按鈕';
+    });
+    wrap.insertBefore(b, wrap.querySelector('.gw-msg'));
+  }
+
+  function openKcgBatchArchiveModal(doc) {
+    const cands = getKcgArchiveCandidates(doc);
+    const submitBtn = findKcgArchiveSubmitBtn(doc);
+    if (!cands.length || !submitBtn) return;
+    const old = doc.getElementById('gw-batch-modal');
+    if (old) old.remove();
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const back = doc.createElement('div');
+    back.id = 'gw-batch-modal';
+    back.className = 'gw-modal-back';
+    const hasWarn = cands.some((c) => !!c.warn);
+    back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="待歸檔公文批次歸檔核對">
+      <div class="gw-modal-h"><span>🗄 待歸檔・批次歸檔核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
+      <div class="gw-modal-b">
+        <div class="gw-batch-tip">為確保安全，下方名單<b>預設全部不勾選</b>！請核對主旨、送件時間${hasWarn ? '與<b>未補簽提示</b>' : ''}後再勾選，按下「送歸檔」會幫您同步勾選系統核取方塊並點擊高雄公文系統的「送歸檔」。</div>
+        <div class="gw-batch-tools">
+          <input type="search" id="gw-bm-search" class="gw-batch-search" placeholder="篩選文號、主旨、機關或狀態…" aria-label="篩選待歸檔清單">
+          <button type="button" class="gw-mbtn" id="gw-bm-all">全選（可見）</button>
+          <button type="button" class="gw-mbtn" id="gw-bm-none">取消全選</button>
+        </div>
+        <div id="gw-bm-list">${cands.map((c, i) => {
+          const pillCls = c.warn ? 'warn' : 'good';
+          const pillLabel = c.warn ? `⚠ ${c.warn}` : c.statusText;
+          const metaText = [c.agency, c.commitDate ? `送件 ${c.commitDate}` : ''].filter(Boolean).join('｜');
+          const hay = [c.docNo, c.subject, c.agency, c.statusText, c.warn, c.commitDate].join(' ').toLowerCase();
+          return `<label class="gw-batch-row" data-hay="${esc(hay)}">
+            <input type="checkbox" data-i="${i}">
+            <div class="gw-batch-info">
+              <div class="gw-batch-subj">${esc(c.docNo)}　${esc(c.subject || '（無主旨）')}<span class="gw-note-pill ${pillCls}">${esc(pillLabel)}</span></div>
+              ${metaText ? `<div class="gw-batch-meta">${esc(metaText)}</div>` : ''}
+            </div>
+          </label>`;
+        }).join('')}</div>
+      </div>
+      <div class="gw-modal-f">
+        <span id="gw-bm-count" style="margin-right:auto;font-size:13px;color:#475569;">已選 0 / ${cands.length} 件</span>
+        <button type="button" class="gw-mbtn" id="gw-bm-cancel">取消</button>
+        <button type="button" class="gw-mbtn pri" id="gw-bm-go" disabled>送歸檔</button>
+      </div>
+    </div>`;
+    for (const ev of ['mousedown', 'mouseup', 'dblclick']) back.addEventListener(ev, (e) => e.stopPropagation());
+    let releaseFocus = () => {};
+    const close = () => { releaseFocus(); back.remove(); };
+    const go = back.querySelector('#gw-bm-go');
+    const count = back.querySelector('#gw-bm-count');
+    const boxes = [...back.querySelectorAll('#gw-bm-list input[type=checkbox]')];
+    const searchIn = back.querySelector('#gw-bm-search');
+    const refresh = () => {
+      const n = boxes.filter((x) => x.checked).length;
+      const vis = boxes.filter((x) => { const r = x.closest('.gw-batch-row'); return !r || r.style.display !== 'none'; }).length;
+      const visNote = vis < cands.length ? `（篩選顯示 ${vis} 件）` : '';
+      count.textContent = `已選 ${n} / ${cands.length} 件${visNote}`;
+      go.disabled = n === 0;
+    };
+    const applyFilter = () => {
+      const q = (searchIn.value || '').trim().toLowerCase();
+      back.querySelectorAll('#gw-bm-list .gw-batch-row').forEach((row) => {
+        row.style.display = (!q || (row.dataset.hay || '').includes(q)) ? '' : 'none';
+      });
+      refresh();
+    };
+    searchIn.addEventListener('input', applyFilter);
+    boxes.forEach((cb) => cb.addEventListener('change', refresh));
+    back.querySelector('#gw-bm-all').addEventListener('click', () => {
+      boxes.forEach((cb) => {
+        const row = cb.closest('.gw-batch-row');
+        if (!row || row.style.display !== 'none') cb.checked = true;
+      });
+      refresh();
+    });
+    back.querySelector('#gw-bm-none').addEventListener('click', () => {
+      boxes.forEach((cb) => { cb.checked = false; });
+      refresh();
+    });
+    back.querySelector('.gw-modal-x').addEventListener('click', close);
+    back.querySelector('#gw-bm-cancel').addEventListener('click', close);
+    go.addEventListener('click', () => {
+      const selectedTrs = boxes.filter((cb) => cb.checked).map((cb) => cands[Number(cb.dataset.i)].tr);
+      if (!selectedTrs.length) return;
+      close();
+      submitKcgArchiveSelection(doc, selectedTrs);
+    });
+    doc.body.appendChild(back);
+    releaseFocus = trapFocus(back, doc.querySelector('.gw-btn.batch-archive'));
+  }
+
   function placeBatchArchiveBtn(doc) {
-    if (!isCommitList()) return;
-    const cands = getArchiveCandidates(doc);
+    const kcg = isKaohsiung();
+    if (kcg ? !findKcgArchiveSubmitBtn(doc) : !isCommitList()) return;
+    const cands = kcg ? getKcgArchiveCandidates(doc) : getArchiveCandidates(doc);
     let btn = doc.querySelector('.gw-btn.batch-archive');
     if (!cands.length || (globalThis.GW_UI_BUTTONS && globalThis.GW_UI_BUTTONS.archive === false)) {
       if (btn) btn.remove();
@@ -1282,9 +1469,14 @@
       btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = 'gw-btn batch-archive';
-      btn.title = '一次核對並批次歸檔本頁勾選的決行存查公文';
+      btn.title = kcg ? '一次核對並批次歸檔本頁勾選的待歸檔公文' : '一次核對並批次歸檔本頁勾選的決行存查公文';
       for (const ev of ['mousedown', 'mouseup', 'dblclick']) btn.addEventListener(ev, (e) => e.stopPropagation());
-      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openBatchArchiveModal(doc); });
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (kcg) openKcgBatchArchiveModal(doc);
+        else openBatchArchiveModal(doc);
+      });
       anchor.insertAdjacentElement('afterend', btn);
     }
     btn.textContent = `🗄 批次歸檔 (${cands.length})`;
@@ -1461,24 +1653,30 @@
 
   function decorateList(doc) {
     if (isKaohsiung()) {
+      const kcgArchive = !!findKcgArchiveSubmitBtn(doc);
       const inputs = [...doc.querySelectorAll('input[name="gbDocflowObj"]')];
       for (const inp of inputs) {
         const tr = inp.closest('tr');
-        if (!tr || tr.dataset.gwDone) continue;
-        const obj = parseKcgRowObj(tr);
-        if (!obj || !obj.id) continue;
-        tr.dataset.gwDone = '1';
-        const numCell = tr.querySelector('td[data-th="公文文號"]') || tr.querySelector('td[data-th="主旨摘要"]') || inp.closest('td');
-        if (!numCell) continue;
-        const wrap = makeButtons(doc, async () => {
-          const meta = rowMeta(tr);
-          const items = await fetchKcgAttachments(obj);
-          return { meta, gov: '__KCG__', items };
-        });
-        numCell.appendChild(wrap);
+        if (!tr) continue;
+        if (!tr.dataset.gwDone) {
+          const obj = parseKcgRowObj(tr);
+          if (!obj || !obj.id) continue;
+          tr.dataset.gwDone = '1';
+          const numCell = tr.querySelector('td[data-th="公文文號"]') || tr.querySelector('td[data-th="主旨摘要"]') || inp.closest('td');
+          if (!numCell) continue;
+          const wrap = makeButtons(doc, async () => {
+            const meta = rowMeta(tr);
+            const items = await fetchKcgAttachments(obj);
+            return { meta, gov: '__KCG__', items };
+          });
+          numCell.appendChild(wrap);
+        }
+        const wrap = tr.querySelector('.gw-btns');
+        if (kcgArchive && wrap) addKcgArchiveButton(doc, wrap, tr);
       }
       markDueDates(doc);
       placeToggle(doc);
+      placeBatchArchiveBtn(doc);
       placeOdisGuide(doc);
       return;
     }
