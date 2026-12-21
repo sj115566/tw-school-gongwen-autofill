@@ -11,6 +11,63 @@
 
   const EATT_PAGE = '/USER/USER_SHOW_EATTFILE.aspx';
   const DOWNLOAD = '/USER/USER_LIST_EATT_DownLoad.ashx';
+  const isKaohsiung = () => /(^|\.)kcg\.gov\.tw$/i.test(location.hostname || '');
+  const KCG_QUERY = '/tdym/rest/tbkn/aosda006fs07/query';
+  const KCG_DOWNLOAD = '/tdym/rest/downloadFileSimple';
+
+  function parseKcgRowObj(tr) {
+    try {
+      const inp = tr && tr.querySelector('input[name="gbDocflowObj"]');
+      if (!inp || !inp.value) return null;
+      return JSON.parse(inp.value);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function fetchKcgAttachments(obj) {
+    const qs = `?gbDocFlowId=${encodeURIComponent(obj.id || '')}&doDeptno=${encodeURIComponent(obj.doDeptno || '')}&doSno=${encodeURIComponent(obj.doSno || '')}&odef01Id=&isClosed=&meetNo=&defaultTab=12`;
+    const r = await fetch(KCG_QUERY + qs, {
+      credentials: 'include',
+      headers: {
+        accept: 'application/json, text/javascript, */*; q=0.01',
+        'x-requested-with': 'XMLHttpRequest',
+      },
+    });
+    if (!r.ok) throw new Error('公文系統回應 ' + r.status + '（可能已登出）');
+    const json = await r.json();
+    if (!json || json.success === false) throw new Error((json && json.message) || '公文詳情讀取失敗');
+    const data = json.data || {};
+    const atts = Array.isArray(data.attachments) ? data.attachments : [];
+    const items = atts
+      .filter((a) => a && a.fileNo)
+      .map((a) => ({
+        fileNo: a.fileNo,
+        serverId: a.serverId || '',
+        name: String(a.attchName || a.fileName || '公文檔案.pdf').trim(),
+        isMain: /本文/.test(String(a.fileName || '')) || (!a.attchNo && /\.pdf$/i.test(String(a.attchName || ''))),
+      }));
+    if (!items.length && data.pdfPath) {
+      return [{ fileNo: data.pdfPath, serverId: '', name: `${obj.doSno || 'gongwen'}.pdf`, isMain: true }];
+    }
+    return items;
+  }
+
+  async function downloadKcgFiles(items, onProgress) {
+    if (!items.length) throw new Error('這份公文沒有電子檔（可能是紙本公文）');
+    const files = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      onProgress && onProgress(`下載 ${i + 1}/${items.length}`);
+      const url = `${KCG_DOWNLOAD}?fileNo=${encodeURIComponent(it.fileNo)}${it.serverId ? '&serverId=' + encodeURIComponent(it.serverId) : ''}`;
+      const r = await fetch(url, { credentials: 'include' });
+      if (!r.ok) throw new Error(`下載「${it.name}」失敗（${r.status}）`);
+      const buf = await r.arrayBuffer();
+      if (!buf.byteLength) throw new Error(`「${it.name}」是空檔案`);
+      files.push({ name: it.name, type: mimeOf(it.name), size: buf.byteLength, b64: toBase64(buf), isMain: !!it.isMain });
+    }
+    return files;
+  }
 
   // ---------- 小工具 ----------
   function toBase64(buf) {
@@ -43,6 +100,7 @@
   }
 
   async function downloadFiles(gov, items, onProgress) {
+    if (gov === '__KCG__') return downloadKcgFiles(items, onProgress);
     if (!gov || !items.length) throw new Error('這份公文沒有電子檔（可能是紙本公文）');
     const files = [];
     for (let i = 0; i < items.length; i++) {
@@ -202,7 +260,9 @@
     post.type = 'button';
     post.className = 'gw-btn post';
     post.textContent = '📤 送校網';
-    post.title = '取得本文與附件，打開校網新增公告並自動帶入';
+    post.title = isKaohsiung()
+      ? '取得本文與附件，打開高雄市 SWeb 校網管理系統並自動帶入新增公告'
+      : '取得本文與附件，打開校網新增公告並自動帶入';
     const save = doc.createElement('button');
     save.type = 'button';
     save.className = 'gw-btn save';
@@ -212,7 +272,9 @@
     emailBtn.type = 'button';
     emailBtn.className = 'gw-btn email';
     emailBtn.textContent = '✉ 轉寄';
-    emailBtn.title = '純本機讀取本文與附件（不亂存下載夾），整理成 Email 草稿方便轉寄同仁';
+    emailBtn.title = isKaohsiung()
+      ? '純本機讀取本文與附件：複製無障礙校網 HTML、轉寄 Email、加入 Google 日曆'
+      : '純本機讀取本文與附件（不亂存下載夾），整理成 Email 草稿方便轉寄同仁';
     const moreBtn = doc.createElement('button');
     moreBtn.type = 'button';
     moreBtn.className = 'gw-btn more';
@@ -675,6 +737,16 @@
     return (clone.textContent || '').trim();
   }
   function rowMeta(tr) {
+    if (isKaohsiung()) {
+      const obj = parseKcgRowObj(tr) || {};
+      const docNo = cleanCellText(tr.querySelector('td[data-th="公文文號"]')) || String(obj.doSno || '');
+      const subjP = tr.querySelector('td[data-th="主旨摘要"] p[title]');
+      const subject = (subjP && subjP.getAttribute('title')) || cleanCellText(tr.querySelector('td[data-th="主旨摘要"]')) || '';
+      const dateRaw = cleanCellText(tr.querySelector('td[data-th="收文時間"]')) || cleanCellText(tr.querySelector('td[data-th="送件時間"]')) || tr.innerText || '';
+      const date = (dateRaw.match(/\d{2,3}\/\d{1,2}\/\d{1,2}/) || [])[0] || '';
+      const agency = cleanCellText(tr.querySelector('td[data-th="來文機關"]')) || '';
+      return { docNo: docNo.trim(), subject: subject.replace(/\s+/g, ''), date, agency: agency.trim(), source: 'kcg' };
+    }
     const cells = [...tr.children];
     const pop = cells.map((td) => td.getAttribute('onclick') || '').find((s) => /OpenPopMenuUser\(/.test(s)) || '';
     const docNo = (pop.match(/OpenPopMenuUser\(\s*event\s*,\s*'[^']*'\s*,\s*'([^']*)'/) || [])[1] ||
@@ -907,9 +979,9 @@
     for (const w of doc.querySelectorAll('.gw-btns')) {
       const tr = w.closest('tr');
       if (!tr || tr.querySelector('table')) continue;
-      const ci = colIndex(tr, /^限辦日期$/) >= 0 ? colIndex(tr, /^限辦日期$/) : colIndex(tr, /限辦日期|辦理期限/);
-      if (ci < 0 || !tr.cells[ci]) continue;
-      const td = tr.cells[ci];
+      const ci = isKaohsiung() ? -1 : (colIndex(tr, /^限辦日期$/) >= 0 ? colIndex(tr, /^限辦日期$/) : colIndex(tr, /限辦日期|辦理期限/));
+      const td = isKaohsiung() ? tr.querySelector('td[data-th="限辦日期"]') : (ci >= 0 ? tr.cells[ci] : null);
+      if (!td) continue;
       if (td.dataset.gwDueDone || td.querySelector('table')) continue;
       const raw = (td.textContent || '').trim();
       // 該格必須真的是單純日期（避免抓到內含多個欄位的排版格）
@@ -944,8 +1016,9 @@
       const tr = w.closest('tr');
       if (!tr) continue;
       const mt = rowMeta(tr);
-      const ci = colIndex(tr, /^限辦日期$/) >= 0 ? colIndex(tr, /^限辦日期$/) : colIndex(tr, /限辦日期|辦理期限/);
-      const dueM = ci >= 0 && tr.cells[ci] ? ((tr.cells[ci].textContent || '').trim().match(/^\d{2,3}\/\d{1,2}\/\d{1,2}/) || [])[0] || '' : '';
+      const ci = isKaohsiung() ? -1 : (colIndex(tr, /^限辦日期$/) >= 0 ? colIndex(tr, /^限辦日期$/) : colIndex(tr, /限辦日期|辦理期限/));
+      const dueTd = isKaohsiung() ? tr.querySelector('td[data-th="限辦日期"]') : (ci >= 0 ? tr.cells[ci] : null);
+      const dueM = dueTd ? ((dueTd.textContent || '').trim().match(/^\d{2,3}\/\d{1,2}\/\d{1,2}/) || [])[0] || '' : '';
       const line = `${out.length + 1}. ${mt.docNo || '無文號'}${dueM ? `（限辦 ${dueM}）` : ''} ${mt.subject || ''}`.trim();
       out.push(line);
     }
@@ -1387,6 +1460,28 @@
   }
 
   function decorateList(doc) {
+    if (isKaohsiung()) {
+      const inputs = [...doc.querySelectorAll('input[name="gbDocflowObj"]')];
+      for (const inp of inputs) {
+        const tr = inp.closest('tr');
+        if (!tr || tr.dataset.gwDone) continue;
+        const obj = parseKcgRowObj(tr);
+        if (!obj || !obj.id) continue;
+        tr.dataset.gwDone = '1';
+        const numCell = tr.querySelector('td[data-th="公文文號"]') || tr.querySelector('td[data-th="主旨摘要"]') || inp.closest('td');
+        if (!numCell) continue;
+        const wrap = makeButtons(doc, async () => {
+          const meta = rowMeta(tr);
+          const items = await fetchKcgAttachments(obj);
+          return { meta, gov: '__KCG__', items };
+        });
+        numCell.appendChild(wrap);
+      }
+      markDueDates(doc);
+      placeToggle(doc);
+      placeOdisGuide(doc);
+      return;
+    }
     const links = [...doc.querySelectorAll('a[onclick*="EDOCWinOpen"]')];
     // 分頁要「選取完成」才知道是不是主辦公文／受會公文；每次檢查都重新判斷，晚一步選好的也會補上按鈕
     const mainTab = isMainTab(doc);

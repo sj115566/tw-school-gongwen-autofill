@@ -13,7 +13,9 @@
   "host_permissions": [
     "https://*.tyc.edu.tw/*",
     "https://odis.tycg.gov.tw/*",
-    "https://edms.tycg.gov.tw/*"
+    "https://edms.tycg.gov.tw/*",
+    "https://dmedu.kcg.gov.tw/*",
+    "https://schoolmgn.kh.edu.tw/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -71,6 +73,43 @@
       "js": [
         "school-news-fab.js"
       ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://schoolmgn.kh.edu.tw/manage/index.php*"
+      ],
+      "js": [
+        "vendor/pdf.min.js",
+        "vendor/pdf.worker.min.js",
+        "parser.js",
+        "edition.js",
+        "panel.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://schoolmgn.kh.edu.tw/manage/index.php*"
+      ],
+      "js": [
+        "bridge-main.js"
+      ],
+      "all_frames": true,
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/*"
+      ],
+      "js": [
+        "edition.js",
+        "sign-templates.js",
+        "odis.js"
+      ],
+      "all_frames": true,
       "run_at": "document_idle"
     },
     {

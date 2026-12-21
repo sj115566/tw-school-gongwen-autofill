@@ -723,7 +723,7 @@
   // 流水號檔名裡的附件序號：「…_ATTACH2.pdf」→ 2、「115AH00144_1_0214….pdf」→ 1
   function attachIndex(fileName) {
     const s = String(fileName);
-    const m = s.match(/_ATTACH(\d+)\.[A-Za-z0-9]+$/i) || s.match(/_(\d{1,2})_[A-Za-z0-9]+\.[A-Za-z0-9]+$/);
+    const m = s.match(/_ATT(?:ACH)?(\d+)\.[A-Za-z0-9]+$/i) || s.match(/_(\d{1,2})_[A-Za-z0-9]+\.[A-Za-z0-9]+$/);
     return m ? Number(m[1]) : 0;
   }
   // 系統產生的流水號檔名（看不懂、不該直接給人看）

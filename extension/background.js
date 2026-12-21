@@ -177,7 +177,7 @@ async function chineseNames(files, nameOpts = {}) {
   const names = files.map((f) => f.name);
   if (!P || !lib) return { names, g: null };
   try {
-    const main = files.find((f) => P.isMainDocName(f.name));
+    const main = files.find((f) => f.isMain) || files.find((f) => P.isMainDocName(f.name)) || files.find((f) => /\.pdf$/i.test(f.name) && !(P.attachIndex && P.attachIndex(f.name)));
     if (!main) return { names, g: null };
     const g = P.parseGongwen(await P.readPdf(lib, b64ToBytes(main.b64), { maxPages: 5 }));
     if (!g.subject) return { names, g: null };
@@ -224,19 +224,24 @@ async function saveCopies(meta, files, nameOpts = {}) {
   return { saved: n, folder };
 }
 
-async function handleHandoff(msg) {
+async function handleHandoff(msg, sender) {
   const { action, meta = {}, files = [] } = msg;
   if (!files.length) throw new Error('沒有收到檔案');
+  const isKcg = (meta && meta.source === 'kcg') || /^https:\/\/dmedu\.kcg\.gov\.tw\//i.test((sender && (sender.url || (sender.tab && sender.tab.url))) || '');
   const cfg = await chrome.storage.local.get(['createUrl', 'saveCopy', 'gwConfig']);
   let targetUrl = '';
   if (action === 'post') {
-    targetUrl = resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
-    if (!targetUrl) {
-      await chrome.storage.local.set({ needCreateUrlHint: Date.now() }).catch(() => {});
-      chrome.runtime.openOptionsPage();
-      throw new Error('尚未設定貴校校網網址：已開啟「⚙ 我的設定」並定位到校網網址欄位，請貼上貴校首頁網址（如 https://www.smes.tyc.edu.tw）並存檔後再試');
+    if (isKcg) {
+      targetUrl = 'https://schoolmgn.kh.edu.tw/manage/index.html';
+    } else {
+      targetUrl = resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
+      if (!targetUrl) {
+        await chrome.storage.local.set({ needCreateUrlHint: Date.now() }).catch(() => {});
+        chrome.runtime.openOptionsPage();
+        throw new Error('尚未設定貴校校網網址：已開啟「⚙ 我的設定」並定位到校網網址欄位，請貼上貴校首頁網址（如 https://www.smes.tyc.edu.tw）並存檔後再試');
+      }
+      targetUrl = await ensureFullNewsCreateUrl(targetUrl, cfg.gwConfig && cfg.gwConfig.office);
     }
-    targetUrl = await ensureFullNewsCreateUrl(targetUrl, cfg.gwConfig && cfg.gwConfig.office);
   }
   let saved = 0;
   let folder = '';
@@ -251,7 +256,7 @@ async function handleHandoff(msg) {
     const id = Date.now();
     await dbDo('readwrite', (s) => { s.clear(); return s.put({ id, ts: id, meta, files }); });
     await chrome.storage.local.set({ pendingHandoff: id });
-    await chrome.tabs.create({ url: targetUrl + '#gongwen-handoff' });
+    await chrome.tabs.create({ url: isKcg ? targetUrl : targetUrl + '#gongwen-handoff' });
   }
   return { ok: true, saved, folder };
 }
@@ -433,7 +438,7 @@ async function prepareEmail(msg) {
       skipped.push(f.name);
       continue;
     }
-    if (!main && P.isMainDocName(f.name)) main = f;
+    if (!main && (f.isMain || P.isMainDocName(f.name))) main = f;
     kept.push(f);
   }
   if (!main && kept.length) main = kept.find((f) => /\.pdf$/i.test(f.name)) || null;
@@ -542,7 +547,7 @@ function probeConvertHost() {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const job = msg && msg.type === 'GW_OPEN_OPTIONS' ? openOptions(msg.fix)
-    : msg && msg.type === 'GW_HANDOFF' ? handleHandoff(msg)
+    : msg && msg.type === 'GW_HANDOFF' ? handleHandoff(msg, sender)
     : msg && msg.type === 'GW_TAKE' ? handleTake()
       : msg && msg.type === 'GW_PREPARE_EMAIL' ? prepareEmail(msg)
         : msg && msg.type === 'GW_SAVE_EMAIL_FILES' ? saveEmailFiles(msg)

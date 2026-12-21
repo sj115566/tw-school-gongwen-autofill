@@ -5,11 +5,44 @@
 (function () {
   'use strict';
   if (window.__gongwenPanel) return;
-  const pageType = (new URLSearchParams(location.search).get('type') || '').toLowerCase();
-  // XOOPS 校網模組的「行事曆」等頁面也共用 op=school_content_create（只差在 type=calendar）；非公告頁不啟動也不覆蓋記憶網址
-  if (pageType && pageType !== 'news') return;
-  const form = document.getElementById('myForm');
-  if (!form || !document.getElementById('content_title')) return;
+  const isSweb = /(^|\.)schoolmgn\.kh\.edu\.tw$/i.test(location.hostname || '');
+  const pageType = isSweb ? 'news' : (new URLSearchParams(location.search).get('type') || '').toLowerCase();
+  let form = null;
+  if (isSweb) {
+    const swebForm = document.getElementById('doit');
+    const isSwebAdd = !!(swebForm && document.getElementById('Subject') &&
+      (document.getElementById('Content_parent') || document.getElementById('Content_ifr') || document.getElementById('attach_0')));
+    if (!isSwebAdd) {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.get('pendingHandoff', (r) => {
+          if (!r || !r.pendingHandoff || document.getElementById('gw-sweb-pending-pill')) return;
+          const pill = document.createElement('div');
+          pill.id = 'gw-sweb-pending-pill';
+          pill.setAttribute('role', 'status');
+          pill.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;align-items:center;gap:10px;' +
+            'max-width:min(92vw,460px);padding:10px 14px;border-radius:10px;background:#2f6f3e;color:#fff;' +
+            'font:14px/1.5 "Microsoft JhengHei",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.28);';
+          const txt = document.createElement('span');
+          txt.textContent = '📄 已有公文待填入校網！請點進「訊息布告 → 新增」，面板會自動跳出';
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.textContent = '✕';
+          closeBtn.setAttribute('aria-label', '關閉提示');
+          closeBtn.style.cssText = 'border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:6px;padding:2px 7px;cursor:pointer;font-size:14px;';
+          closeBtn.addEventListener('click', () => pill.remove());
+          pill.append(txt, closeBtn);
+          (document.body || document.documentElement).appendChild(pill);
+        });
+      }
+      return;
+    }
+    form = swebForm;
+  } else {
+    // XOOPS 校網模組的「行事曆」等頁面也共用 op=school_content_create（只差在 type=calendar）；非公告頁不啟動也不覆蓋記憶網址
+    if (pageType && pageType !== 'news') return;
+    form = document.getElementById('myForm');
+    if (!form || !document.getElementById('content_title')) return;
+  }
   window.__gongwenPanel = true;
 
   const P = globalThis.GongwenParser;
@@ -185,6 +218,26 @@
   }
   for (const t of pageTags) ui.tag.add(new Option(t.text, t.text));
   ui.tag.add(new Option('（不設標籤）', ''));
+  if (isSweb) {
+    const uidLabel = root.querySelector('label[for="uid"]');
+    if (uidLabel) uidLabel.style.display = 'none';
+    ui.uid.style.display = 'none';
+    const tagLabel = root.querySelector('label[for="tag"]');
+    if (tagLabel) tagLabel.style.display = 'none';
+    ui.tag.style.display = 'none';
+    const proTip = root.querySelector('.pro-tip');
+    if (proTip) {
+      proTip.innerHTML = '💡 <b>更快的做法：</b>在高雄市公文系統點每列文號底下的「<b>📤 送校網</b>」，進入 SWeb「訊息布告 → 新增」後，本文與附件會自動帶到這裡！';
+    }
+    const titleHint = ui.title && ui.title.nextElementSibling;
+    if (titleHint && titleHint.classList.contains('hint')) {
+      titleHint.textContent = '已自動去掉「檢送…」「…請查照」等公文用語，可自行修改（SWeb 標題上限 40 字）';
+    }
+    const fillHint = root.querySelector('.actions + .hint');
+    if (fillHint) {
+      fillHint.textContent = '按下後只會「填好表單」，不會自動送出。請檢查畫面後，自己按頁面下方的「確定」。';
+    }
+  }
 
   let state = null; // { g, attachments:[{file, name, include, isMain}], links:[{url,label,include}] }
 
@@ -299,7 +352,7 @@
     ui.result.classList.remove('show');
     try {
       const pdfs = files.filter((f) => /\.pdf$/i.test(f.name));
-      let main = pdfs.find((f) => P.isMainDocName(f.name));
+      let main = files.find((f) => f._gwIsMain) || pdfs.find((f) => P.isMainDocName(f.name));
       let mainPdf = null;
       if (main) {
         mainPdf = await readPdfFile(main, 30);
@@ -598,10 +651,18 @@
     });
   }
 
-  const currentHtml = () => P.buildHtml(state.g, {
-    includeSubject: ui.includeSubject.checked,
-    links: state.links.filter((l) => l.include),
-  });
+  // SWeb 後台與前台沒有載入 Bootstrap 5（.list-unstyled / .ps-3），補上 inline style 避免出現雙重編號（1. 一、）
+  const applySwebListStyles = (html) => String(html || '')
+    .replace(/<(ol|ul)\s+class="list-unstyled ps-3">/gi, '<$1 class="list-unstyled ps-3" style="list-style: none; padding-left: 1.5em; margin: 0.2em 0 0.4em;">')
+    .replace(/<(ol|ul)\s+class="list-unstyled">/gi, '<$1 class="list-unstyled" style="list-style: none; padding-left: 0; margin: 0.4em 0;">')
+    .replace(/<p\s+class="mb-3">/gi, '<p class="mb-3" style="margin-bottom: 1em;">');
+  const currentHtml = () => {
+    const html = P.buildHtml(state.g, {
+      includeSubject: ui.includeSubject.checked,
+      links: state.links.filter((l) => l.include),
+    });
+    return isSweb ? applySwebListStyles(html) : html;
+  };
   function renderPreview() {
     const html = currentHtml();
     ui.preview.innerHTML = html;
@@ -687,11 +748,64 @@
       return setStatus('下架時間格式要像 2026-11-17 23:59:59（也可以留空＝不下架）。', 'err');
     }
     const existing = await askEditorLength();
-    const curTitle = ((document.getElementById('content_title') || form.title || {}).value || '').trim();
+    const curTitle = ((document.getElementById(isSweb ? 'Subject' : 'content_title') || form.title || {}).value || '').trim();
     if ((curTitle || existing > 0) &&
       !window.confirm('表單上已經有內容，要用公文內容覆蓋嗎？')) return;
 
     try {
+      // 整理勾選的附檔（共用安全檔名＋去重複規則）
+      const packedFiles = [];
+      const used = new Set();
+      for (const a of state.attachments.filter((x) => x.include)) {
+        let name = P.sanitizeFileName(a.name || a.file.name) || a.file.name;
+        const ext = (a.file.name.match(/\.[A-Za-z0-9]+$/) || [''])[0];
+        if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+        let n = 2;
+        const base = name.replace(/(\.[A-Za-z0-9]+)$/, '');
+        while (used.has(name.toLowerCase())) name = `${base}(${n++})${ext}`;
+        used.add(name.toLowerCase());
+        packedFiles.push(new File([a.file], name, { type: a.file.type || 'application/octet-stream', lastModified: a.file.lastModified }));
+      }
+
+      if (isSweb) {
+        const subjectEl = document.getElementById('Subject');
+        const finalTitle = title.length > 40 ? title.slice(0, 40) : title;
+        if (subjectEl) {
+          subjectEl.value = finalTitle;
+          subjectEl.dispatchEvent(new Event('input', { bubbles: true }));
+          subjectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const dm = ui.disable.value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (dm) {
+          const valid1 = document.getElementById('validDate1');
+          const yEl = document.getElementById('year');
+          const mEl = document.getElementById('month');
+          const dEl = document.getElementById('day');
+          if (valid1) { valid1.checked = true; valid1.dispatchEvent(new Event('change', { bubbles: true })); }
+          if (yEl) { yEl.value = dm[1]; yEl.dispatchEvent(new Event('change', { bubbles: true })); }
+          if (mEl) { mEl.value = String(Number(dm[2])); mEl.dispatchEvent(new Event('change', { bubbles: true })); }
+          if (dEl) { dEl.value = String(Number(dm[3])); dEl.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+        const slotCount = Math.min(packedFiles.length, 5);
+        for (let i = 0; i < slotCount; i++) {
+          const slot = document.getElementById('attach_' + i);
+          if (!slot) continue;
+          const slotDt = new DataTransfer();
+          slotDt.items.add(packedFiles[i]);
+          slot.files = slotDt.files;
+          slot.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        await fillEditor(currentHtml(), '');
+        ui.drawer.classList.remove('open');
+        if (state && !state.statCounted) {
+          state.statCounted = true;
+          bumpManualPostStat();
+        }
+        window.scrollTo({ top: Math.max(0, form.getBoundingClientRect().top + window.scrollY - 80), behavior: 'smooth' });
+        toast(`已填好：標題${title.length > 40 ? '（已依 SWeb 上限截為 40 字）' : ''}、內文、${slotCount} 個附檔${packedFiles.length > 5 ? '（注意：SWeb 最多 5 個附件，第 6 個起請手動補傳）' : ''}、有效期限。\n請檢查一下，沒問題就按下方「確定」。`);
+        return;
+      }
+
       // 標題
       const t = document.getElementById('content_title');
       t.value = title;
@@ -710,17 +824,7 @@
       // 附檔（用新檔名重新包裝）
       const input = document.getElementById('content_files');
       const dt = new DataTransfer();
-      const used = new Set();
-      for (const a of state.attachments.filter((x) => x.include)) {
-        let name = P.sanitizeFileName(a.name || a.file.name) || a.file.name;
-        const ext = (a.file.name.match(/\.[A-Za-z0-9]+$/) || [''])[0];
-        if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
-        let n = 2;
-        const base = name.replace(/(\.[A-Za-z0-9]+)$/, '');
-        while (used.has(name.toLowerCase())) name = `${base}(${n++})${ext}`;
-        used.add(name.toLowerCase());
-        dt.items.add(new File([a.file], name, { type: a.file.type || 'application/octet-stream', lastModified: a.file.lastModified }));
-      }
+      for (const pf of packedFiles) dt.items.add(pf);
       if (input) {
         input.files = dt.files;
         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -749,15 +853,7 @@
   // ---------- 從公文系統「📤 送校網」接手 ----------
   const hasRuntime = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage;
   if (hasRuntime) {
-    // 只有「新增公告」頁（type=news 或未指定）才記住網址，避免開過行事曆（type=calendar）誤蓋掉公告網址
-    if (!pageType || pageType === 'news') {
-      settings.set({ createUrl: location.href.split('#')[0] });
-    }
-    if (/gongwen-open/.test(location.hash)) {
-      history.replaceState(null, '', location.href.split('#')[0]);
-      ui.drawer.classList.add('open');
-    } else if (/gongwen-handoff/.test(location.hash)) {
-      history.replaceState(null, '', location.href.split('#')[0]);
+    const takeHandoff = () => {
       ui.drawer.classList.add('open');
       setStatus('正在接收公文系統送來的檔案…');
       chrome.runtime.sendMessage({ type: 'GW_TAKE' }, (res) => {
@@ -772,10 +868,31 @@
           const bin = atob(f.b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          return new File([bytes], f.name, { type: f.type || 'application/octet-stream' });
+          const file = new File([bytes], f.name, { type: f.type || 'application/octet-stream' });
+          file._gwIsMain = !!f.isMain;
+          return file;
         });
         handleFiles(files, res.meta || null);
       });
+    };
+    if (isSweb) {
+      if (hasChromeStorage) {
+        chrome.storage.local.get('pendingHandoff', (r) => {
+          if (r && r.pendingHandoff) takeHandoff();
+        });
+      }
+    } else {
+      // 只有「新增公告」頁（type=news 或未指定）才記住網址，避免開過行事曆（type=calendar）誤蓋掉公告網址
+      if (!pageType || pageType === 'news') {
+        settings.set({ createUrl: location.href.split('#')[0] });
+      }
+      if (/gongwen-open/.test(location.hash)) {
+        history.replaceState(null, '', location.href.split('#')[0]);
+        ui.drawer.classList.add('open');
+      } else if (/gongwen-handoff/.test(location.hash)) {
+        history.replaceState(null, '', location.href.split('#')[0]);
+        takeHandoff();
+      }
     }
   }
 
