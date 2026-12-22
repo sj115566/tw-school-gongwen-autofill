@@ -16,7 +16,47 @@
   const KCG_DOWNLOAD = '/tdym/rest/downloadFileSimple';
   const KCG_CLOSE_BATCH_KEY = 'kcgCloseBatch';
   const KCG_CLOSE_MAX_AGE = 15 * 60 * 1000;
+  const KCG_APPROVAL_TTL = 2 * 60 * 1000;
+  const KCG_MAX_FILE_BYTES = 50 * 1024 * 1024;
   const kcgApprovalCache = new Map();
+  let fallbackTabOwnerId = '';
+
+  function getKcgTabOwnerId() {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+        let id = sessionStorage.getItem('gwKcgTabOwnerId');
+        if (!id) {
+          id = 'tab_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+          sessionStorage.setItem('gwKcgTabOwnerId', id);
+        }
+        return id;
+      }
+    } catch (e) { /* ignore */ }
+    if (!fallbackTabOwnerId) {
+      fallbackTabOwnerId = 'tab_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+    }
+    return fallbackTabOwnerId;
+  }
+
+  function escapeRegExp(s) {
+    return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function hasExactDocNo(text, docNo) {
+    const d = String(docNo || '').trim();
+    if (!d) return false;
+    return new RegExp('(?<!\\d)' + escapeRegExp(d) + '(?!\\d)').test(String(text || ''));
+  }
+  function pageHasDocNo(doc, docNo) {
+    const d = String(docNo || '').trim();
+    if (!d || !doc) return false;
+    const bodyText = (doc.body && doc.body.textContent) || '';
+    if (hasExactDocNo(bodyText, d)) return true;
+    for (const inp of doc.querySelectorAll('input, textarea')) {
+      const val = inp.value || (inp.getAttribute && inp.getAttribute('value')) || '';
+      if (hasExactDocNo(val, d)) return true;
+    }
+    return false;
+  }
 
   // 記錄目前使用縣市為高雄市（供共用設定頁動態顯示高雄 167 項檔號速查）
   try {
@@ -86,14 +126,22 @@
     if (!json || json.success === false) throw new Error((json && json.message) || '公文詳情讀取失敗');
     const data = json.data || {};
     const atts = Array.isArray(data.attachments) ? data.attachments : [];
-    const items = atts
+    const rawItems = atts
       .filter((a) => a && a.fileNo)
       .map((a) => ({
         fileNo: a.fileNo,
         serverId: a.serverId || '',
         name: String(a.attchName || a.fileName || '公文檔案.pdf').trim(),
-        isMain: /本文/.test(String(a.fileName || '')) || (!a.attchNo && /\.pdf$/i.test(String(a.attchName || ''))),
+        rawFileName: String(a.fileName || ''),
+        attchNo: a.attchNo,
+        isMain: false,
       }));
+    if (rawItems.length) {
+      const mainIdx = rawItems.findIndex((it) => /本文/.test(it.rawFileName));
+      const pdfIdx = mainIdx >= 0 ? mainIdx : rawItems.findIndex((it) => !it.attchNo && /\.pdf$/i.test(it.name));
+      if (pdfIdx >= 0) rawItems[pdfIdx].isMain = true;
+    }
+    const items = rawItems.map(({ fileNo, serverId, name, isMain }) => ({ fileNo, serverId, name, isMain }));
     if (!items.length && data.pdfPath) {
       return [{ fileNo: data.pdfPath, serverId: '', name: `${obj.doSno || 'gongwen'}.pdf`, isMain: true }];
     }
@@ -109,8 +157,21 @@
       const url = `${KCG_DOWNLOAD}?fileNo=${encodeURIComponent(it.fileNo)}${it.serverId ? '&serverId=' + encodeURIComponent(it.serverId) : ''}`;
       const r = await fetch(url, { credentials: 'include' });
       if (!r.ok) throw new Error(`下載「${it.name}」失敗（${r.status}）`);
+      if (r.headers && typeof r.headers.get === 'function') {
+        const ct = String(r.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) {
+          throw new Error('公文系統可能已逾時登出，請重新登入後再試');
+        }
+        const cl = Number(r.headers.get('content-length') || 0);
+        if (cl > KCG_MAX_FILE_BYTES) {
+          throw new Error(`「${it.name}」檔案大小超過 50MB 上限`);
+        }
+      }
       const buf = await r.arrayBuffer();
       if (!buf.byteLength) throw new Error(`「${it.name}」是空檔案`);
+      if (buf.byteLength > KCG_MAX_FILE_BYTES) {
+        throw new Error(`「${it.name}」檔案大小超過 50MB 上限`);
+      }
       files.push({ name: it.name, type: mimeOf(it.name), size: buf.byteLength, b64: toBase64(buf), isMain: !!it.isMain });
     }
     return files;
@@ -180,14 +241,27 @@
     return out;
   }
 
-  function submitKcgArchiveSelection(doc, selectedTrs) {
-    const submitBtn = findKcgArchiveSubmitBtn(doc);
-    if (!submitBtn) return false;
+  function applyAndVerifyKcgRowSelection(doc, selectedTrs) {
     const picked = new Set(selectedTrs);
+    if (!picked.size) return false;
     for (const cb of doc.querySelectorAll('input[type="checkbox"][name="ids"]')) {
       const tr = cb.closest('tr');
       if (tr) setKcgRowChecked(tr, picked.has(tr));
     }
+    const checkedTrs = [...doc.querySelectorAll('input[type="checkbox"][name="ids"]:checked')]
+      .map((cb) => cb.closest('tr'))
+      .filter(Boolean);
+    if (checkedTrs.length !== picked.size) return false;
+    for (const tr of checkedTrs) {
+      if (!picked.has(tr)) return false;
+    }
+    return true;
+  }
+
+  function submitKcgArchiveSelection(doc, selectedTrs) {
+    const submitBtn = findKcgArchiveSubmitBtn(doc);
+    if (!submitBtn) return false;
+    if (!applyAndVerifyKcgRowSelection(doc, selectedTrs)) return false;
     submitBtn.click();
     return true;
   }
@@ -333,6 +407,7 @@
         docNo: mt.docNo || obj.doSno || '',
         subject: mt.subject,
         agency: mt.agency,
+        ownerName: clean(tr.querySelector('td[data-th="承辦人"]')) || (obj && obj.doEmpName) || '',
         date: mt.date,
         commitDate: sendTime || mt.date,
         statusText: readKcgRowStatusText(tr, '待結案'),
@@ -345,19 +420,23 @@
   function submitKcgCloseSelection(doc, selectedTrs) {
     const submitBtn = findKcgCloseSubmitBtn(doc);
     if (!submitBtn) return false;
-    const picked = new Set(selectedTrs);
-    for (const cb of doc.querySelectorAll('input[type="checkbox"][name="ids"]')) {
-      const tr = cb.closest('tr');
-      if (tr) setKcgRowChecked(tr, picked.has(tr));
-    }
+    if (!applyAndVerifyKcgRowSelection(doc, selectedTrs)) return false;
     submitBtn.click();
     return true;
   }
 
-  function classifyKcgOpinion(opinion, decisionMeta) {
+  function classifyKcgOpinion(opinion, decisionMeta, authorCtx) {
     const op = String(opinion || '').trim();
+    if (authorCtx && authorCtx.isAuthorOwnerOnly) {
+      return { cls: 'warn', label: `承辦備註（非決行者）：${op || '無'}`, isOk: false };
+    }
     if (op) {
-      if (/如擬|同意|照辦|准|可/.test(op)) return { cls: 'good', label: op, isOk: true };
+      const normalized = op.replace(/[\s　]+/g, '').replace(/^[「『（(]+|[」』）)。」．.!！,，、；;：:]+$/g, '');
+      const BAD_RE = /[不未勿否非無緩再改補修退疑酌洽請另待但惟須應或？?]/;
+      const GOOD_RE = /^(?:如擬|同意|照辦|准|可|照准|准予照辦|同意辦理|同意照辦|如擬辦理|敬悉如擬|擬如擬|同意存查|如擬存查|准予存查)$/;
+      if (!BAD_RE.test(normalized) && GOOD_RE.test(normalized)) {
+        return { cls: 'good', label: op, isOk: true };
+      }
       return { cls: 'warn', label: op, isOk: false };
     }
     if (decisionMeta && /決行/.test(String(decisionMeta.actionName || ''))) {
@@ -369,9 +448,11 @@
   function extractKcgOpinionsFromDoc(idoc) {
     const items = [...idoc.querySelectorAll('#listSuggest .x-innerhtml')];
     const populated = items.filter((el) => !!el.querySelector('.version-user, .version-card') || (el.textContent || '').trim().length > 0);
-    if (!populated.length) return { found: false, opinions: [] };
+    if (!populated.length) return { found: false, opinions: [], entries: [] };
     const opinions = [];
+    const entries = [];
     for (const el of populated) {
+      const author = ((el.querySelector('.version-user') || {}).textContent || '').replace(/\s+/g, ' ').trim();
       const blueDivs = [...el.querySelectorAll('div')].filter((div) => {
         const st = (div.getAttribute('style') || '').toLowerCase().replace(/\s+/g, '');
         return st.includes('color:blue') || st.includes('color:#00f') || st.includes('color:#0000ff') || st.includes('color:rgb(0,0,255)');
@@ -379,21 +460,29 @@
       let pickedAny = false;
       for (const bd of blueDivs) {
         const txt = (bd.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt) { opinions.push(txt); pickedAny = true; }
+        if (txt) {
+          opinions.push(txt);
+          entries.push({ text: txt, author });
+          pickedAny = true;
+        }
       }
       if (!pickedAny) {
         const fallbackDivs = [...el.children].filter((child) => child.tagName === 'DIV' && !child.querySelector('.version-user, .version-card'));
         for (const fd of fallbackDivs) {
           const txt = (fd.textContent || '').replace(/\s+/g, ' ').trim();
-          if (txt) opinions.push(txt);
+          if (txt) {
+            opinions.push(txt);
+            entries.push({ text: txt, author });
+          }
         }
       }
     }
-    return { found: true, opinions };
+    return { found: true, opinions, entries };
   }
 
-  async function fetchKcgViewerOpinion(doc, obj) {
-    if (!obj || !obj.doSno) return { opinions: [], found: false };
+  async function fetchKcgViewerOpinion(doc, obj, signal) {
+    if (!obj || !obj.doSno) return { opinions: [], entries: [], found: false };
+    if (signal && signal.aborted) return { opinions: [], entries: [], found: false, aborted: true };
     const win = doc.defaultView || window;
     const iframe = doc.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
@@ -401,30 +490,56 @@
     iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:960px;height:700px;opacity:0;pointer-events:none;border:0;';
     iframe.src = `/tdym/oa/index.html?app=check&doSno=${encodeURIComponent(obj.doSno || '')}&doDeptno=${encodeURIComponent(obj.doDeptno || '')}&dialogType=3&reload=N&epaper=Y`;
     doc.body.appendChild(iframe);
+    const onAbort = () => { try { iframe.remove(); } catch (e) { /* ignore */ } };
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
     try {
       const deadline = Date.now() + 10000;
+      let emptySince = 0;
       while (Date.now() < deadline) {
+        if (signal && signal.aborted) return { opinions: [], entries: [], found: false, aborted: true };
         try {
           const idoc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
           if (idoc && idoc.getElementById('listSuggest')) {
             const parsed = extractKcgOpinionsFromDoc(idoc);
             if (parsed.found) return parsed;
+            if (idoc.readyState === 'complete') {
+              if (!emptySince) emptySince = Date.now();
+              else if (Date.now() - emptySince >= 2500) {
+                return { found: true, opinions: [], entries: [], empty: true };
+              }
+            }
           }
         } catch (e) { /* 尚未載入完成 */ }
         await new Promise((r) => win.setTimeout(r, 150));
       }
-      return { opinions: [], found: false };
+      return { opinions: [], entries: [], found: false };
     } finally {
-      iframe.remove();
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+      try { iframe.remove(); } catch (e) { /* ignore */ }
     }
   }
 
-  async function fetchKcgApprovalInfo(obj, doc) {
+  function authorMatches(a, b) {
+    const sa = String(a || '').replace(/\s+/g, '');
+    const sb = String(b || '').replace(/\s+/g, '');
+    return !!sa && !!sb && (sa === sb || sa.includes(sb) || sb.includes(sa));
+  }
+
+  async function fetchKcgApprovalInfo(obj, doc, rowCtx, signal) {
     const key = String((obj && (obj.id || obj.doSno)) || '');
-    if (key && kcgApprovalCache.has(key)) return kcgApprovalCache.get(key);
+    if (key && kcgApprovalCache.has(key)) {
+      const cached = kcgApprovalCache.get(key);
+      if (cached && Date.now() - cached.ts < KCG_APPROVAL_TTL) return cached.info;
+      kcgApprovalCache.delete(key);
+    }
     const qs = `?gbDocFlowId=${encodeURIComponent((obj && obj.id) || '')}&doDeptno=${encodeURIComponent((obj && obj.doDeptno) || '')}&doSno=${encodeURIComponent((obj && obj.doSno) || '')}&odef01Id=&isClosed=&meetNo=&defaultTab=6`;
     const r = await fetch(KCG_QUERY + qs, {
       credentials: 'include',
+      signal,
       headers: {
         accept: 'application/json, text/javascript, */*; q=0.01',
         'x-requested-with': 'XMLHttpRequest',
@@ -434,6 +549,7 @@
     const json = await r.json();
     if (!json || json.success === false) throw new Error((json && json.message) || '批核流程讀取失敗');
     const flows = Array.isArray(json.data && json.data.gbOdflows) ? json.data.gbOdflows : [];
+    const isDecisionFlow = flows.some((f) => /決行/.test(String((f && f.actionName) || '')));
     let decisionMeta = null;
     for (let i = flows.length - 1; i >= 0; i--) {
       if (/決行/.test(String((flows[i] && flows[i].actionName) || ''))) {
@@ -443,26 +559,52 @@
     }
     if (!decisionMeta && flows.length) decisionMeta = flows[flows.length - 1];
     let opinions = [];
+    let entries = [];
     let viewerFound = false;
     let viewerError = '';
     try {
-      const vp = await fetchKcgViewerOpinion(doc, obj);
+      const vp = await fetchKcgViewerOpinion(doc, obj, signal);
       viewerFound = !!vp.found;
       opinions = vp.opinions || [];
+      entries = vp.entries || [];
     } catch (err) {
       viewerError = (err && err.message) || '意見欄讀取失敗';
     }
-    const latestOpinion = opinions.length ? opinions[0] : '';
+    const deciderName = (isDecisionFlow && decisionMeta && decisionMeta.empName) ? String(decisionMeta.empName).trim() : '';
+    const ownerName = (rowCtx && rowCtx.ownerName) ? String(rowCtx.ownerName).trim() : '';
+    let latestOpinion = '';
+    let isAuthorOwnerOnly = false;
+    if (entries.length) {
+      const deciderHit = deciderName ? entries.find((e) => e.author && authorMatches(e.author, deciderName)) : null;
+      if (deciderHit) {
+        latestOpinion = deciderHit.text;
+      } else if (ownerName) {
+        const nonOwner = entries.find((e) => !e.author || !authorMatches(e.author, ownerName) || (deciderName && authorMatches(e.author, deciderName)));
+        if (nonOwner) {
+          latestOpinion = nonOwner.text;
+        } else {
+          latestOpinion = entries[0].text;
+          isAuthorOwnerOnly = true;
+        }
+      } else {
+        latestOpinion = entries[0].text;
+      }
+    }
     const info = {
       docNo: (obj && obj.doSno) || '',
       opinions,
+      entries,
       opinion: latestOpinion,
+      isDecisionFlow,
+      isAuthorOwnerOnly,
       decisionMeta,
       flows,
-      badge: classifyKcgOpinion(latestOpinion, decisionMeta),
+      badge: classifyKcgOpinion(latestOpinion, decisionMeta, { isAuthorOwnerOnly }),
       viewerError,
     };
-    if (key && viewerFound) kcgApprovalCache.set(key, info);
+    if (key && viewerFound && !(signal && signal.aborted)) {
+      kcgApprovalCache.set(key, { info, ts: Date.now() });
+    }
     return info;
   }
 
@@ -495,7 +637,7 @@
           ${opinionHtml}
         </div>
         ${dm ? `<div style="margin-bottom:10px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;">
-          <div style="font-weight:700;color:#0f172a;">決行紀錄：${escHtml(dmText)}</div>
+          <div style="font-weight:700;color:#0f172a;">${info.isDecisionFlow ? '決行紀錄：' : '最新簽核紀錄：'}${escHtml(dmText)}</div>
           ${dm.remark ? `<div style="color:#475569;margin-top:2px;">${escHtml(dm.remark)}</div>` : ''}
         </div>` : ''}
         <div>
@@ -533,7 +675,9 @@
         nb.disabled = true;
         if (msg) msg.textContent = '讀取批核中…';
         try {
-          const info = await fetchKcgApprovalInfo(obj, doc);
+          const clean = (helpers && helpers.cleanCellText) || cleanTextDefault;
+          const ownerName = clean(tr.querySelector('td[data-th="承辦人"]')) || (obj && obj.doEmpName) || '';
+          const info = await fetchKcgApprovalInfo(obj, doc, { ownerName });
           if (msg) msg.textContent = `批核：${info.badge.label}`;
           openKcgApprovalModal(doc, kcgRowMeta(tr, helpers && helpers.cleanCellText), info, nb, helpers);
         } catch (err) {
@@ -577,7 +721,7 @@
     if (bar) bar.remove();
   }
 
-  function renderKcgCloseBar(doc, state) {
+  function renderKcgCloseBar(doc, state, otherTab = false) {
     let bar = doc.getElementById('gw-kcg-close-bar');
     if (!state || !state.active) { if (bar) bar.remove(); return; }
     if (!bar) {
@@ -589,9 +733,14 @@
       else if (mainEl) mainEl.insertBefore(bar, mainEl.firstChild);
       else doc.body.insertBefore(bar, doc.body.firstChild);
     }
-    bar.className = 'gw-batch-bar' + (state.paused ? ' paused' : '');
+    bar.className = 'gw-batch-bar' + ((state.paused || otherTab) ? ' paused' : '');
     const doneN = (state.done || []).length;
     const total = doneN + (state.queue || []).length + (state.skipped || []).length;
+    if (otherTab) {
+      bar.innerHTML = `<div><b>🔒 另一分頁進行中：批次存查已完成 ${doneN}/${total} 件（本分頁唯讀顯示，不重複操作）</b></div>`;
+      for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
+      return;
+    }
     const msg = state.paused
       ? `⏸ 批次存查已暫停（已完成 ${doneN}/${total} 件）${state.reason ? '：' + state.reason : ''}`
       : `🗄 批次存查進行中：已完成 ${doneN}/${total} 件${state.current ? '，正在處理 ' + state.current : ''}`;
@@ -606,7 +755,10 @@
     const pauseBtn = bar.querySelector('#gw-kcb-pause');
     if (pauseBtn) {
       pauseBtn.addEventListener('click', async () => {
-        const next = { ...state, paused: true, pausedByUser: true, reason: '已由使用者手動暫停', ts: Date.now() };
+        const r = await chrome.storage.local.get(KCG_CLOSE_BATCH_KEY);
+        const latest = (r && r[KCG_CLOSE_BATCH_KEY]) || state;
+        if (!latest || !latest.active) return;
+        const next = { ...latest, paused: true, pausedByUser: true, reason: '已由使用者手動暫停', rev: (Number(latest.rev) || 0) + 1, ts: Date.now() };
         await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: next });
         renderKcgCloseBar(doc, next);
       });
@@ -614,11 +766,83 @@
     const resumeBtn = bar.querySelector('#gw-kcb-resume');
     if (resumeBtn) {
       resumeBtn.addEventListener('click', async () => {
-        const next = { ...state, paused: false, pausedByUser: false, reason: '', current: '', submitted: '', ts: Date.now() };
+        const r = await chrome.storage.local.get(KCG_CLOSE_BATCH_KEY);
+        const latest = (r && r[KCG_CLOSE_BATCH_KEY]) || state;
+        if (!latest || !latest.active) return;
+        const next = { ...latest, paused: false, pausedByUser: false, reason: '', current: '', submitted: '', rev: (Number(latest.rev) || 0) + 1, ts: Date.now() };
         await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: next });
         tickKcgCloseBatch(doc, savedHelpers);
       });
     }
+  }
+
+  function hasListPaginationOrFilter(doc) {
+    if (!doc) return false;
+    const pageNums = new Set();
+    for (const el of doc.querySelectorAll('.pagination a, .pagination li')) {
+      const txt = String(el.textContent || '').trim();
+      if (/^\d+$/.test(txt)) pageNums.add(txt);
+    }
+    if (pageNums.size >= 2) return true;
+    for (const inp of doc.querySelectorAll('input[name="currentPage"]')) {
+      if (Number(inp.value) > 1) return true;
+    }
+    const pagerSel = '.pagination, .pager, .pageInfo, .page-info, .dataTables_info, .dataTables_paginate, [class*="page" i], [id*="page" i], [class*="pagin" i], [id*="pagin" i]';
+    for (const el of doc.querySelectorAll(pagerSel)) {
+      const txt = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/第\s*\d+\s*\/\s*(?:[2-9]|[1-9]\d+)/.test(txt) || /共\s*(?:[2-9]\d*|[1-9]\d+)\s*頁/.test(txt)) {
+        return true;
+      }
+    }
+    const filterSel = 'input[type="search"], input[name*="search" i], input[name*="query" i], input[name*="keyword" i], input[name*="filter" i], input[name*="doSno" i], input[name*="subject" i], input[id*="search" i], input[id*="query" i], input[id*="keyword" i], input[id*="filter" i], input[placeholder*="搜尋"], input[placeholder*="篩選"], input[placeholder*="關鍵字"], input[placeholder*="查詢"]';
+    for (const inp of doc.querySelectorAll(filterSel)) {
+      const type = String(inp.type || '').toLowerCase();
+      if (type === 'hidden' || type === 'checkbox' || type === 'radio' || type === 'button' || type === 'submit') continue;
+      if (inp.closest && inp.closest('#gw-batch-modal, #gw-kcg-approval-modal, #gw-kcg-close-bar')) continue;
+      if (String(inp.value || '').trim()) return true;
+    }
+    return false;
+  }
+
+  async function verifyKcgDocClosed(doc, submittedItem) {
+    const item = submittedItem || {};
+    const docNo = String(item.docNo || '').trim();
+    const id = String(item.id || '').trim();
+    const doDeptno = String(item.doDeptno || '').trim();
+    if (typeof fetch === 'function' && docNo && (id || doDeptno)) {
+      try {
+        const qs = `?gbDocFlowId=${encodeURIComponent(id)}&doDeptno=${encodeURIComponent(doDeptno)}&doSno=${encodeURIComponent(docNo)}&odef01Id=&isClosed=&meetNo=&defaultTab=6`;
+        const r = await fetch(KCG_QUERY + qs, {
+          credentials: 'include',
+          headers: {
+            accept: 'application/json, text/javascript, */*; q=0.01',
+            'x-requested-with': 'XMLHttpRequest',
+          },
+        });
+        if (r && r.ok) {
+          const json = await r.json();
+          if (json && json.success !== false && json.data) {
+            const data = json.data;
+            const flows = Array.isArray(data.gbOdflows) ? data.gbOdflows : [];
+            const lastAction = flows.length
+              ? String((flows[flows.length - 1] && flows[flows.length - 1].actionName) || '')
+              : '';
+            if (
+              data.isClosed === 'Y'
+              || data.isClosed === true
+              || String(data.folderId || '') === '07'
+              || /(?<![待未不])(?:存查|結案|歸檔)/.test(String(data.statusName || ''))
+              || /(?<![待未不])(?:存查|結案|歸檔)/.test(lastAction)
+              || (Number(item.preFlowCount) > 0 && flows.length > Number(item.preFlowCount))
+            ) {
+              return 'closed';
+            }
+            if (flows.length > 0) return 'not_closed';
+          }
+        }
+      } catch (e) { /* 查詢失敗改走分頁／篩選風險判斷 */ }
+    }
+    return hasListPaginationOrFilter(doc) ? 'uncertain_paged' : 'unknown';
   }
 
   let kcgCloseTicking = false;
@@ -634,21 +858,41 @@
         await stopKcgCloseBatch(doc);
         return;
       }
+      const myOwnerId = getKcgTabOwnerId();
+      if (st.ownerId && st.ownerId !== myOwnerId) {
+        renderKcgCloseBar(doc, st, true);
+        return;
+      }
       const cands = getKcgCloseCandidates(doc, savedHelpers.cleanCellText);
       if (st.submitted) {
         const stillThere = cands.some((c) => c.docNo === st.submitted);
         if (!stillThere) {
+          const submittedItem = (st.queue || []).find((q) => q.docNo === st.submitted) || { docNo: st.submitted };
+          const verdict = await verifyKcgDocClosed(doc, submittedItem);
+          if (verdict === 'not_closed' || verdict === 'uncertain_paged') {
+            st.paused = true;
+            st.reason = verdict === 'not_closed'
+              ? `文號 ${st.submitted} 尚未查到存查／結案紀錄（可能仍在其他分頁或篩選清單中），請手動確認`
+              : `文號 ${st.submitted} 無法確認是否已存查（清單含多頁或篩選條件），請手動確認`;
+            st.rev = (Number(st.rev) || 0) + 1;
+            st.ts = Date.now();
+            await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
+            renderKcgCloseBar(doc, st);
+            return;
+          }
           st.done = [...new Set([...(st.done || []), st.submitted])];
           st.queue = (st.queue || []).filter((q) => q.docNo !== st.submitted);
           st.current = '';
           st.submitted = '';
           st.reason = '';
           if (!st.pausedByUser) st.paused = false;
+          st.rev = (Number(st.rev) || 0) + 1;
           st.ts = Date.now();
           await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
         } else {
           st.paused = true;
           st.reason = `文號 ${st.submitted} 仍在待結案清單中，請手動確認存查狀態`;
+          st.rev = (Number(st.rev) || 0) + 1;
           st.ts = Date.now();
           await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
           renderKcgCloseBar(doc, st);
@@ -671,6 +915,7 @@
         if (Date.now() - Number(st.stepTs || 0) > 15 * 1000) {
           st.paused = true;
           st.reason = `文號 ${st.current} 等待存查確認頁逾時，已暫停`;
+          st.rev = (Number(st.rev) || 0) + 1;
           st.ts = Date.now();
           await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
           renderKcgCloseBar(doc, st);
@@ -682,6 +927,7 @@
       if (!hit) {
         st.skipped = [...new Set([...(st.skipped || []), next.docNo])];
         st.queue = st.queue.slice(1);
+        st.rev = (Number(st.rev) || 0) + 1;
         st.ts = Date.now();
         await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
         kcgCloseTicking = false;
@@ -691,6 +937,7 @@
       st.current = next.docNo;
       st.submitted = '';
       st.stepTs = Date.now();
+      st.rev = (Number(st.rev) || 0) + 1;
       st.ts = Date.now();
       await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
       renderKcgCloseBar(doc, st);
@@ -708,8 +955,19 @@
           const latestR = await chrome.storage.local.get(KCG_CLOSE_BATCH_KEY);
           const latest = latestR && latestR[KCG_CLOSE_BATCH_KEY];
           if (!latest || !latest.active || latest.paused || latest.current !== next.docNo) return;
+          if (latest.ownerId && latest.ownerId !== myOwnerId) return;
           const freshHit = getKcgCloseCandidates(doc, savedHelpers.cleanCellText).find((c) => c.docNo === next.docNo);
-          if (freshHit) submitKcgCloseSelection(doc, [freshHit.tr]);
+          if (freshHit) {
+            const ok = submitKcgCloseSelection(doc, [freshHit.tr]);
+            if (!ok) {
+              latest.paused = true;
+              latest.reason = `文號 ${next.docNo} 勾選驗證失敗，請手動確認核取方塊`;
+              latest.rev = (Number(latest.rev) || 0) + 1;
+              latest.ts = Date.now();
+              await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: latest });
+              renderKcgCloseBar(doc, latest);
+            }
+          }
         } catch (e) { /* ignore */ }
       }, 600);
     } catch (e) { /* ignore */ } finally { kcgCloseTicking = false; }
@@ -758,8 +1016,9 @@
     </div>`;
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) back.addEventListener(ev, (e) => e.stopPropagation());
     let closed = false;
+    const ac = typeof AbortController === 'function' ? new AbortController() : { signal: undefined, abort() {} };
     let releaseFocus = () => {};
-    const close = () => { closed = true; releaseFocus(); back.remove(); };
+    const close = () => { closed = true; ac.abort(); releaseFocus(); back.remove(); };
     const go = back.querySelector('#gw-bm-go');
     const count = back.querySelector('#gw-bm-count');
     const progressEl = back.querySelector('#gw-bm-progress');
@@ -806,12 +1065,19 @@
     go.addEventListener('click', async () => {
       const queue = boxes.filter((cb) => cb.checked).map((cb) => {
         const c = cands[Number(cb.dataset.i)];
-        return { id: c.obj.id, docNo: c.docNo, subject: c.subject };
+        return {
+          id: c.obj.id,
+          docNo: c.docNo,
+          subject: c.subject,
+          doDeptno: (c.obj && c.obj.doDeptno) || '',
+          preFlowCount: Number(c.preFlowCount) || 0,
+          preLastAction: c.preLastAction || '',
+        };
       });
       if (!queue.length) return;
       close();
       await chrome.storage.local.set({
-        [KCG_CLOSE_BATCH_KEY]: { active: true, paused: false, pausedByUser: false, queue, done: [], skipped: [], current: '', submitted: '', reason: '', ts: Date.now(), stepTs: 0 },
+        [KCG_CLOSE_BATCH_KEY]: { active: true, paused: false, pausedByUser: false, ownerId: getKcgTabOwnerId(), rev: 1, queue, done: [], skipped: [], current: '', submitted: '', reason: '', ts: Date.now(), stepTs: 0 },
       });
       tickKcgCloseBatch(doc, savedHelpers);
     });
@@ -830,8 +1096,12 @@
         const row = cb && cb.closest('.gw-batch-row');
         if (progressEl) progressEl.textContent = `讀取批核意見中（${i + 1}/${cands.length}）…`;
         try {
-          const info = await fetchKcgApprovalInfo(c.obj, doc);
+          const info = await fetchKcgApprovalInfo(c.obj, doc, { ownerName: c.ownerName }, ac.signal);
           if (closed) break;
+          c.preFlowCount = Array.isArray(info.flows) ? info.flows.length : 0;
+          c.preLastAction = (info.flows && info.flows.length)
+            ? String((info.flows[info.flows.length - 1] && info.flows[info.flows.length - 1].actionName) || '')
+            : '';
           if (pill) {
             pill.className = `gw-note-pill ${info.badge.cls}`;
             pill.textContent = info.badge.label;
@@ -879,12 +1149,14 @@
       st = r && r[KCG_CLOSE_BATCH_KEY];
     } catch (e) { return; }
     if (!st || !st.active || st.paused || !st.current) return;
+    if (st.ownerId && st.ownerId !== getKcgTabOwnerId()) return;
     if (st.submitted && st.submitted === st.current) return;
     if (Date.now() - (st.ts || 0) > KCG_CLOSE_MAX_AGE) return;
 
     const pauseWithWarn = async (reason) => {
       st.paused = true;
       st.reason = reason;
+      st.rev = (Number(st.rev) || 0) + 1;
       st.ts = Date.now();
       try { await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st }); } catch (e) { /* ignore */ }
       if (doc.getElementById('gw-kcg-close-warn')) return;
@@ -897,11 +1169,20 @@
       if (target) target.insertBefore(bar, target.firstChild);
     };
 
-    const bodyText = (doc.body && (doc.body.textContent || '')) || '';
-    const hasDocNo = bodyText.includes(st.current) || [...doc.querySelectorAll('input[value]')].some((i) => String(i.value || '').includes(st.current));
-    if (!hasDocNo) {
+    if (!pageHasDocNo(doc, st.current)) {
       await pauseWithWarn(`此確認頁文號與批次目標 ${st.current} 不符`);
       return;
+    }
+    const headItem = Array.isArray(st.queue) && st.queue.find((q) => q && q.docNo === st.current);
+    const expectedId = headItem ? String(headItem.id || '').trim() : '';
+    if (expectedId) {
+      const idVals = [...doc.querySelectorAll('input[name="ids"], input[name="gbDocFlowId"], input[name="id"]')]
+        .map((i) => String(i.value || '').trim())
+        .filter(Boolean);
+      if (idVals.length && !idVals.includes(expectedId)) {
+        await pauseWithWarn(`此確認頁序號與批次目標 ${st.current} 不符`);
+        return;
+      }
     }
     const reqFields = [
       { sel: 'input[name="q_fsYear"]', label: '年度' },
@@ -943,6 +1224,39 @@
     { label: '如擬', text: '如擬。', level: '' },
     { label: '陳 鈞長 核示', text: '陳 鈞長 核示。', level: '' },
   ];
+  const KCG_EVENT_KW = /活動|研習|會議|課程|說明會|講座|工作坊|研討會|論壇|營隊|典禮|比賽|競賽|座談|觀摩|培訓|訓練|發表|分享|交流|參訪|說明|大會|年會/;
+
+  function isKcgReviewEligibleTpl(t) {
+    if (!t || !t.label) return false;
+    if (/\{[^}]+\}/.test(String(t.text || ''))) return false;
+    if (Array.isArray(t.coUnits) && t.coUnits.some((x) => x && String(x.unit || '').trim())) return false;
+    if (String(t.coUnit || '').trim()) return false;
+    return true;
+  }
+
+  function resolveKcgTemplateText(rawText, subject) {
+    let text = String(rawText || '');
+    if (!/\{[^}]+\}/.test(text)) return { text, hasUnresolved: false };
+    const subj = String(subject || '').replace(/[ \t　]+/g, '');
+    let actName = (subj.match(/[「『]([^「」『』]+)[」』]/) || [])[1] || '';
+    if (!actName && subj) {
+      const m = subj.match(/(?:辦理|舉辦|召開|主辦)(?:之|的)?(.+?)(?:一案|乙案|事宜|，|。|$)/);
+      const cand = m ? m[1] : subj.replace(/^(?:轉知|檢送|函轉|檢附|有關|關於|惠請|敬請|請|為)+/, '').split(/一案|乙案|事宜|，|。/)[0];
+      if (cand && cand.length <= 50 && KCG_EVENT_KW.test(cand)) actName = cand.replace(/[，,。]$/, '');
+    }
+    const timeMatch = subj.match(/(\d{2,3}年\d{1,2}月\d{1,2}日(?:\s*[（(][^）)]{1,4}[）)])?(?:\s*(?:上午|下午|中午|晚上)?\d{1,2}[時:點](?:\d{1,2}分?)?(?:起?(?:至|到|~|～|-|—|–)(?:上午|下午|中午|晚上)?\d{1,2}[時:點](?:\d{1,2}分?)?止?)?)?)/)
+      || subj.match(/((?:\d{2,3}\/)?\d{1,2}\/\d{1,2}(?:\s*[（(][一二三四五六日][）)])?(?:\s*\d{1,2}:\d{2}(?:[–—\-~～至到]+\d{1,2}:\d{2})?)?)/);
+    const actTime = timeMatch ? timeMatch[1].replace(/\(/g, '（').replace(/\)/g, '）') : '';
+    if (actName) text = text.replace(/\{活動\}/g, actName);
+    if (actTime) {
+      text = text.replace(/\{時間\}/g, actTime);
+    } else {
+      text = text.replace(/[，,；;][^，,；;。\n]*\{時間\}/g, '')
+        .replace(/^((?:\d+[.、]|[一二三四五六七八九十]+、|（[一二三四五六七八九十]+）)?)[^，,；;。\n]*\{時間\}[，,；;]?/gm, '$1');
+    }
+    const hasUnresolved = /\{[^}]+\}/.test(text);
+    return { text, hasUnresolved };
+  }
 
   function isKcgReviewList(doc) {
     const id = new URLSearchParams(location.search || '').get('id') || '';
@@ -982,18 +1296,33 @@
     wrap.insertBefore(b, wrap.querySelector('.gw-msg'));
   }
 
+  const KCG_ROUTING_LEVEL_MAP = {
+    '第一層決行': { val: '-1', textRe: /一層|第一層/ },
+    '第二層決行': { val: '-2', textRe: /二層|第二層/ },
+    '第三層決行': { val: '-3', textRe: /三層|第三層/ },
+    '第四層決行': { val: '-4', textRe: /四層|第四層/ },
+  };
+
   function handleKcgRoutingPage(doc) {
     if (!/AOSDA062F_s08\.jsp/i.test(location.pathname || '')) return;
     try {
       chrome.storage.local.get('kcgRoutingHint', (r) => {
         const hint = r && r.kcgRoutingHint;
-        if (!hint || !hint.ts || Date.now() - hint.ts > 3 * 60 * 1000) return;
+        if (!hint) return;
+        if (!hint.ts || Date.now() - hint.ts > 3 * 60 * 1000 || !hint.docNo) {
+          chrome.storage.local.remove('kcgRoutingHint').catch(() => {});
+          return;
+        }
+        if (!pageHasDocNo(doc, hint.docNo)) return;
         chrome.storage.local.remove('kcgRoutingHint').catch(() => {});
         const sel = doc.querySelector('select[name="oddf09Id"]');
-        const levelVal = hint.level === '第一層決行' ? '-1' : hint.level === '第二層決行' ? '-2' : '';
-        if (sel && levelVal && sel.value !== levelVal) {
-          sel.value = levelVal;
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        const spec = KCG_ROUTING_LEVEL_MAP[hint.level];
+        if (sel && spec) {
+          const opt = [...(sel.options || [])].find((o) => o.value === spec.val || spec.textRe.test((o.textContent || '').trim()));
+          if (opt && sel.value !== opt.value) {
+            sel.value = opt.value;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
         }
         if (doc.getElementById('gw-kcg-routing-banner')) return;
         const bar = doc.createElement('div');
@@ -1006,6 +1335,14 @@
         const span = doc.createElement('span');
         span.textContent = ' 請核對流程（可點「流程變更」調整）後，親自按下「送出」。';
         bar.append(strong, span);
+        const coList = Array.isArray(hint.coUnits) ? hint.coUnits.filter((x) => x && String(x.unit || '').trim()) : [];
+        if (coList.length) {
+          const coNames = coList.map((x) => (x.parent ? `${x.unit}（${x.parent}）` : x.unit)).join('、');
+          const coWarn = doc.createElement('div');
+          coWarn.style.cssText = 'width:100%;margin-top:4px;padding:4px 8px;background:#fef2f2;border:1px solid #ef4444;border-radius:6px;color:#991b1b;font-weight:700;';
+          coWarn.textContent = `⚠ 會辦提醒：請點「流程變更」加入會辦對象（${coNames}）後再按「送出」！`;
+          bar.appendChild(coWarn);
+        }
         const target = doc.querySelector('main') || doc.body;
         if (target) target.insertBefore(bar, target.firstChild);
       });
@@ -1060,9 +1397,20 @@
     rowMeta: kcgRowMeta,
     findDueCell: (tr) => tr.querySelector('td[data-th="限辦日期"]'),
     placeBatchBtn: placeKcgBatchBtn,
-    getSignMenuSpec: ({ doc, tr, docNo, isReview, baseT, QUICK_REVIEW_TPLS, C, isCtxInvalid, showReloadCard, closeSignMenu }) => {
+    getSignMenuSpec: ({ doc, tr, meta, docNo, isReview, baseT, QUICK_REVIEW_TPLS, C, isCtxInvalid, showReloadCard, closeSignMenu }) => {
       const kcgReviewMode = !!isReview;
-      const templates = kcgReviewMode ? [...KCG_DIRECTOR_TPLS, ...QUICK_REVIEW_TPLS, ...baseT] : baseT;
+      let templates;
+      if (kcgReviewMode) {
+        const seen = new Set();
+        templates = [];
+        for (const t of [...KCG_DIRECTOR_TPLS, ...QUICK_REVIEW_TPLS, ...baseT.filter(isKcgReviewEligibleTpl)]) {
+          if (!t || !t.label || seen.has(t.label)) continue;
+          seen.add(t.label);
+          templates.push(t);
+        }
+      } else {
+        templates = baseT;
+      }
       return {
         templates,
         ready: kcgReviewMode || (!!globalThis.GW_CONFIGURED && baseT.length && C.length),
@@ -1071,13 +1419,20 @@
           ? '填好意見後自動按「送陳/會」（第二層決行絕不自動按「決行」）'
           : '填好後自動按「送陳/會」（停在流程頁由您確認送出）',
         hideClassRadios: kcgReviewMode,
-        itemSubText: (t, coTag) => (kcgReviewMode ? '我的意見' : `${t.level}${coTag(t)}`),
+        itemSubText: (t, coTag) => {
+          if (kcgReviewMode) return '我的意見';
+          const co = coTag(t);
+          return co ? `${t.level}${co}（請於流程變更手動加會）` : `${t.level}`;
+        },
         onPick: async ({ t, c, autoSend, btn }) => {
           const opener = tr.querySelector('#mainSpan') || tr.querySelector('#mainSpan p');
           if (!opener) { btn.textContent = '找不到這列的開啟公文連結'; return; }
+          const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
+          const resolved = kcgReviewMode ? { text: t.text, hasUnresolved: false } : resolveKcgTemplateText(t.text, (meta && meta.subject) || '');
+          const finalAutoSend = resolved.hasUnresolved ? false : autoSend;
           const pending = kcgReviewMode
-            ? { docNo, ts: Date.now(), label: t.label, text: t.text, autoSend, source: 'kcg', mode: 'review' }
-            : { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', autoSend, source: 'kcg', mode: 'sign' };
+            ? { docNo, ts: Date.now(), label: t.label, text: t.text, autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
+            : { docNo, ts: Date.now(), label: t.label, text: resolved.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, autoSend: finalAutoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
           try {
             await chrome.storage.local.set(kcgReviewMode ? { pendingSign: pending } : { signAutoSend: autoSend, pendingSign: pending });
           } catch (err) {
@@ -1086,9 +1441,15 @@
           }
           closeSignMenu();
           const msg = tr.querySelector('.gw-msg');
-          if (msg) msg.textContent = kcgReviewMode
-            ? `✍ 開啟公文，於「我的意見」填入「${t.label}」…`
-            : `✍ 開啟公文編輯器，填入「${t.label}」${autoSend ? '並進送陳/會' : ''}…`;
+          if (msg) {
+            if (kcgReviewMode) {
+              msg.textContent = `✍ 開啟公文，於「我的意見」填入「${t.label}」…`;
+            } else if (resolved.hasUnresolved) {
+              msg.textContent = `✍ 開啟公文編輯器，填入「${t.label}」（含未替換變數，已取消自動送陳/會，請手動補填）…`;
+            } else {
+              msg.textContent = `✍ 開啟公文編輯器，填入「${t.label}」${finalAutoSend ? '並進送陳/會' : ''}…`;
+            }
+          }
           opener.click();
         },
       };

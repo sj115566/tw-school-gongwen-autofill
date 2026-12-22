@@ -751,19 +751,21 @@
   async function copyShareGuide() {
     const v = clean();
     const ver = (() => { try { return hasChrome ? 'v' + chrome.runtime.getManifest().version : ''; } catch (e) { return ''; } })();
-    const text = [
-      '公文自動填入小幫手安裝與設定步驟：',
-      '⚡ 讓桃園市公文系統一鍵簽辦、決行歸檔、免下載送校網發公告！',
-      '',
-      '1️⃣ 點這裡安裝擴充功能' + (ver ? `（目前 ${ver}）` : ''),
-      'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe',
-      '2️⃣ 點 Chrome 右上角「🧩 拼圖」圖示，把本外掛釘選到工具列',
-      '3️⃣ 點進外掛「⚙ 我的設定」→ 按「⬆ 匯入設定檔」選剛剛傳給您的 .json 檔，確認處室／職稱沒問題後按「💾 儲存並套用」就完成了！',
-      '🎬 5 步驟完整教學影片：https://youtu.be/HjLUcOu5ylQ',
-      '',
-      v.createUrl ? `（已預先幫大家填好校網：${shortSchoolUrl(v.createUrl)}）` : '（提醒：檔號與案次號請依自己負責的業務確認，遇到 306 未立案可直接在公文系統「檔號設定」點選後按「存進我的設定」）',
-      '使用上有卡關隨時跟我說～',
-    ].join('\n');
+    const text = (activeCountyCatalog && activeCountyCatalog.shareGuideText)
+      ? String(activeCountyCatalog.shareGuideText).replace(/\{ver\}/g, ver || '最新版')
+      : [
+        '公文自動填入小幫手安裝與設定步驟：',
+        '⚡ 讓桃園市公文系統一鍵簽辦、決行歸檔、免下載送校網發公告！',
+        '',
+        '1️⃣ 點這裡安裝擴充功能' + (ver ? `（目前 ${ver}）` : ''),
+        'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe',
+        '2️⃣ 點 Chrome 右上角「🧩 拼圖」圖示，把本外掛釘選到工具列',
+        '3️⃣ 點進外掛「⚙ 我的設定」→ 按「⬆ 匯入設定檔」選剛剛傳給您的 .json 檔，確認處室／職稱沒問題後按「💾 儲存並套用」就完成了！',
+        '🎬 5 步驟完整教學影片：https://youtu.be/HjLUcOu5ylQ',
+        '',
+        v.createUrl ? `（已預先幫大家填好校網：${shortSchoolUrl(v.createUrl)}）` : '（提醒：檔號與案次號請依自己負責的業務確認，遇到 306 未立案可直接在公文系統「檔號設定」點選後按「存進我的設定」）',
+        '使用上有卡關隨時跟我說～',
+      ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
       setMsg('✓ 已複製「校內同事安裝步驟」！可直接貼到校內教師群或私訊同事。', 'ok');
@@ -790,10 +792,17 @@
   let tourIdx = -1;
   let tourTimer = null;
 
+  function getTourSteps() {
+    return (activeCountyCatalog && Array.isArray(activeCountyCatalog.tourSteps) && activeCountyCatalog.tourSteps.length)
+      ? activeCountyCatalog.tourSteps
+      : TOUR_STEPS;
+  }
+
   function placeTourCard() {
     if (tourIdx < 0) return;
-    const st = TOUR_STEPS[tourIdx];
-    const target = $(st.sel);
+    const steps = getTourSteps();
+    const st = steps[tourIdx];
+    const target = st && $(st.sel);
     const spot = $('#tut-spotlight');
     const card = $('#tut-card');
     if (!target || !spot || !card) return;
@@ -858,19 +867,20 @@
   function showTour(idx) {
     const ov = $('#tut-overlay');
     if (!ov) return;
+    const steps = getTourSteps();
     if (idx < 0) { closeTour(true, false); return; }
-    if (idx >= TOUR_STEPS.length) { closeTour(true, true); return; }
+    if (idx >= steps.length) { closeTour(true, true); return; }
     tourIdx = idx;
-    const st = TOUR_STEPS[idx];
+    const st = steps[idx];
     ov.classList.add('show');
-    $('#tut-tag').textContent = `步驟 ${idx + 1} / ${TOUR_STEPS.length}`;
+    $('#tut-tag').textContent = `步驟 ${idx + 1} / ${steps.length}`;
     $('#tut-title').textContent = st.title;
     $('#tut-desc').textContent = st.desc;
     $('#tut-prev').disabled = idx === 0;
-    $('#tut-next').textContent = idx === TOUR_STEPS.length - 1 ? '完成 ✓' : '下一步 →';
+    $('#tut-next').textContent = idx === steps.length - 1 ? '完成 ✓' : '下一步 →';
     const dots = $('#tut-dots');
     dots.textContent = '';
-    TOUR_STEPS.forEach((_, i) => dots.append(el('span', { class: 'tut-dot' + (i === idx ? ' active' : '') })));
+    steps.forEach((_, i) => dots.append(el('span', { class: 'tut-dot' + (i === idx ? ' active' : '') })));
     const target = $(st.sel);
     if (target && st.sel !== '#savebar') {
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1120,10 +1130,12 @@
       cfg.templates = (p.templates || []).map((t) => normTpl(t));
       renderAll();
       touch();
+      const fallbackChiefMsg = (activeCountyCatalog && activeCountyCatalog.chiefPresetMsg)
+        || '已載入資訊組長範例（注意：範例檔號 019／141 需依貴校今年是否已立案調整，確認後再按「💾 儲存並套用」）。';
       setMsg(
         hadCls
           ? '已載入資訊組長範例（保留您原本填好的檔號與校網網址）。確認後記得按「💾 儲存並套用」。'
-          : '已載入資訊組長範例（注意：範例檔號 019／141 需依貴校今年是否已立案調整，確認後再按「💾 儲存並套用」）。',
+          : fallbackChiefMsg,
         ''
       );
     });
@@ -1148,6 +1160,12 @@
   }
   if ($('#test-create-url')) {
     $('#test-create-url').addEventListener('click', () => {
+      if (activeCountyCatalog && activeCountyCatalog.cmsTestUrl) {
+        const url = activeCountyCatalog.cmsTestUrl;
+        if (hasChrome && chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url });
+        else window.open(url, '_blank', 'noopener');
+        return;
+      }
       const raw = String((cfg && cfg.createUrl) || '').trim();
       if (raw && !normalizeCreateUrl(raw)) {
         $('#create-url').classList.add('bad');
@@ -1414,6 +1432,16 @@
     if (openBtn) {
       openBtn.textContent = (cat && cat.openOdisLabel) || ED.openOdisLabel || '📂 開啟桃園市公文系統查檔號';
     }
+    const testUrlBtn = $('#test-create-url');
+    if (testUrlBtn) {
+      if (!testUrlBtn.dataset.defaultLabel) testUrlBtn.dataset.defaultLabel = testUrlBtn.textContent;
+      testUrlBtn.textContent = (cat && cat.cmsTestLabel) || testUrlBtn.dataset.defaultLabel;
+    }
+    const allowDecCb = $('#allow-decision-send');
+    const allowDecRow = allowDecCb && allowDecCb.closest('label');
+    if (allowDecRow) allowDecRow.hidden = !!(cat && cat.hideAllowDecisionSend);
+    const storeBtn = $('#copy-store-url');
+    if (storeBtn) storeBtn.hidden = !!(cat && cat.hideStoreCopyBtn);
   }
   function initCountyClassPicker(cat) {
     const picker = $('#county-cls-picker');

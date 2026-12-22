@@ -9,20 +9,7 @@ const check = (name, ok, detail) => {
   results.push(`${ok ? '通過' : '失敗'}：${name}${!ok && detail ? ' (' + detail + ')' : ''}`);
 };
 
-// 1. 測試 parser.attachIndex 支援高雄 _ATT1/_ATT2 與桃園 _ATTACH1
-{
-  const ctx = { console, Buffer, URL, URLSearchParams, TextDecoder };
-  ctx.globalThis = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync('extension/parser.js', 'utf8'), ctx);
-  const P = ctx.GongwenParser;
-  check('parser.attachIndex 支援 _ATT1.odt', P.attachIndex('99990001_1159900001_ATT1.odt') === 1);
-  check('parser.attachIndex 支援 _ATT2.pdf', P.attachIndex('99990001_1159900001_ATT2.pdf') === 2);
-  check('parser.attachIndex 相容 _ATTACH1.pdf', P.attachIndex('99990001_1159900001_ATTACH1.pdf') === 1);
-  check('parser.attachIndex 本文 PDF 回傳 0', P.attachIndex('99990001_1159900001.pdf') === 0);
-}
-
-// 2. 精簡 Mock DOM 模擬 dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp
+// 1. 精簡 Mock DOM 模擬 dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp
 function makeEl(tag, attrs = {}, text = '') {
   const listeners = {};
   const classes = new Set((attrs.class || '').split(/\s+/).filter(Boolean));
@@ -308,12 +295,127 @@ async function runKaohsiungOdisTest() {
     JSON.stringify(sentMsg && sentMsg.files.map((f) => ({ name: f.name, isMain: f.isMain })))
   );
   assert.strictEqual(sentMsg.files[0].name, '880001_1159900001.pdf');
+
+  // P3：多附件均無 attchNo 時也只標記唯一一個 isMain:true，且下載遇到 text/html（逾時登出頁）應拋錯提示
+  {
+    const fetchHtmlLogin = async (url) => {
+      if (String(url).includes('/tdym/rest/tbkn/aosda006fs07/query')) {
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              success: true,
+              data: {
+                attachments: [
+                  { fileName: '來文本文', fileNo: 'f1', attchName: 'main.pdf', attchNo: '', serverId: '1' },
+                  { fileName: '另一PDF', fileNo: 'f2', attchName: 'extra.pdf', attchNo: '', serverId: '1' },
+                ],
+              },
+            };
+          },
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) },
+        async arrayBuffer() { return Buffer.from('<html>login</html>').buffer; },
+      };
+    };
+    win.fetch = fetchHtmlLogin;
+    sentMsg = null;
+    saveBtn.click();
+    await new Promise((r) => setTimeout(r, 80));
+    const msgTxt = (wrap.querySelector('.gw-msg') && wrap.querySelector('.gw-msg').textContent) || '';
+    check('P3：下載回傳 text/html 登入頁時拋錯並顯示逾時登出提醒',
+      msgTxt.includes('逾時登出') && !sentMsg,
+      msgTxt
+    );
+
+    // 驗證多 PDF 僅唯一 isMain: true
+    win.fetch = async (url) => {
+      if (String(url).includes('/tdym/rest/tbkn/aosda006fs07/query')) return fetchHtmlLogin(url);
+      const b = Buffer.from('%PDF-test');
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/pdf' },
+        async arrayBuffer() { return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); },
+      };
+    };
+    saveBtn.click();
+    await new Promise((r) => setTimeout(r, 80));
+    const mainCount = sentMsg && sentMsg.files ? sentMsg.files.filter((f) => f.isMain).length : -1;
+    check('P3：多個無 attchNo 的 PDF 僅標記唯一一個 isMain: true',
+      mainCount === 1 && sentMsg.files[0].isMain === true && sentMsg.files[1].isMain === false,
+      JSON.stringify(sentMsg && sentMsg.files)
+    );
+  }
 }
 
-runKaohsiungOdisTest().then(() => {
-  console.log(results.join('\n'));
-  process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
-}).catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+Promise.resolve()
+  .then(async () => {
+    // 1. 測試 parser.attachIndex 支援高雄 _ATT1/_ATT2 與桃園 _ATTACH1 + P2-3
+    const ctx = { console, Buffer, URL, URLSearchParams, TextDecoder };
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync('extension/parser.js', 'utf8'), ctx);
+    const P = ctx.GongwenParser;
+    check('parser.attachIndex 支援 _ATT1.odt', P.attachIndex('99990001_1159900001_ATT1.odt') === 1);
+    check('parser.attachIndex 支援 _ATT2.pdf', P.attachIndex('99990001_1159900001_ATT2.pdf') === 2);
+    check('parser.attachIndex 相容 _ATTACH1.pdf', P.attachIndex('99990001_1159900001_ATTACH1.pdf') === 1);
+    check('parser.attachIndex 本文 PDF 回傳 0', P.attachIndex('99990001_1159900001.pdf') === 0);
+
+    const mockPdfjs = {
+      getDocument() {
+        return {
+          promise: Promise.resolve({
+            numPages: 1,
+            async getPage() {
+              return {
+                getViewport: () => ({ width: 595, height: 842 }),
+                async getTextContent() { return { items: [{ str: '主旨：測試公文', transform: [1, 0, 0, 12, 60, 700], width: 80, height: 12 }] }; },
+                async getAnnotations() {
+                  return [
+                    { subtype: 'Link', url: 'javascript:alert(1)', rect: [0, 0, 10, 10] },
+                    { subtype: 'Link', url: 'data:text/html,<script>', rect: [0, 0, 10, 10] },
+                    { subtype: 'Link', url: 'https://example.com/ok', rect: [0, 0, 10, 10] },
+                  ];
+                },
+              };
+            },
+            async destroy() {},
+          }),
+        };
+      },
+    };
+    const parsedPdf = await P.readPdf(mockPdfjs, new Uint8Array([1, 2, 3]));
+    check('P2-3：parser.readPdf 濾掉 javascript:/data: 連結並保留 https://',
+      parsedPdf.pages[0].links.length === 1 && parsedPdf.pages[0].links[0].url === 'https://example.com/ok',
+      JSON.stringify(parsedPdf.pages[0].links)
+    );
+    const htmlOut = P.buildHtml(
+      { agency: '測試局', subject: '測試', sectionOrder: ['主旨'], paragraphs: {} },
+      {
+        links: [
+          { url: 'javascript:alert(1)', label: '壞連結1' },
+          { url: 'data:text/html,hi', label: '壞連結2' },
+          { url: 'https://example.com/signup', label: '報名表' },
+        ],
+      }
+    );
+    check('P2-3：parser.buildHtml 濾掉 javascript:/data: 連結並保留 https://',
+      !htmlOut.includes('javascript:') && !htmlOut.includes('data:text/html') && htmlOut.includes('https://example.com/signup'),
+      htmlOut
+    );
+  })
+  .then(runKaohsiungOdisTest)
+  .then(() => {
+    console.log(results.join('\n'));
+    process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

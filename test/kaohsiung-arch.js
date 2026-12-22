@@ -95,16 +95,47 @@ for (const target of ['tycg', 'public']) {
     forbidden.length === 0 && hostsOk && csOk && permsOk,
     JSON.stringify({ forbidden, hosts: mf.host_permissions, perms: mf.permissions })
   );
-  check("dist/kcg/edition.js 含 county: 'kcg'、空 defaultCreateUrl 與去識別化高雄範例檔號",
+  check("dist/kcg/edition.js 含 county: 'kcg'、獨立 convertHost、空 defaultCreateUrl 與去識別化高雄範例檔號（無桃園殘留）",
     ed.id === 'kcg' &&
     ed.county === 'kcg' &&
+    ed.convertHost === 'tw.edu.smes.gw_convert_kcg' &&
     ed.defaultCreateUrl === '' &&
+    !edSrc.includes('桃園各校通用版') &&
+    !edSrc.includes("'019'") &&
+    !edSrc.includes("'141'") &&
     Array.isArray(ed.defaults && ed.defaults.classes) &&
     ed.defaults.classes.length === 0 &&
     Array.isArray(ed.chiefPreset && ed.chiefPreset.classes) &&
     ed.chiefPreset.classes.some((c) => c.cls === '1499' && c.caseNo === '1'),
-    JSON.stringify({ id: ed.id, county: ed.county, defaultCreateUrl: ed.defaultCreateUrl, chiefClasses: ed.chiefPreset && ed.chiefPreset.classes })
+    JSON.stringify({ id: ed.id, county: ed.county, convertHost: ed.convertHost, defaultCreateUrl: ed.defaultCreateUrl, chiefClasses: ed.chiefPreset && ed.chiefPreset.classes })
   );
+
+  // 4b. 驗證 node scripts/build-county.js kcg --zip 產出合法 zip 且無 edms.js
+  let zipCheckOk = false;
+  let zipDetail = '';
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-county.js'), 'kcg', '--zip'], {
+      cwd: ROOT,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+    const zipPath = path.join(ROOT, 'dist', `公文自動填入-高雄版-v${mf.version}.zip`);
+    const pyCheck = [
+      'import sys, zipfile',
+      'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+      '    names = zf.namelist()',
+      '    assert "manifest.json" in names, "missing manifest.json"',
+      '    assert "kcg-odis.js" in names, "missing kcg-odis.js"',
+      '    assert all("\\\\" not in n for n in names), "backslash found"',
+      '    assert not any(n == "edms.js" or n.endswith("/edms.js") for n in names), "edms.js found"',
+      'print(len(names))',
+    ].join('\n');
+    const out = execFileSync('python', ['-c', pyCheck, zipPath], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
+    zipCheckOk = fs.existsSync(zipPath) && Number(out.trim()) > 0;
+  } catch (e) {
+    zipDetail = String((e && e.stderr) || (e && e.message) || e);
+  }
+  check('node scripts/build-county.js kcg --zip 產出合法 zip（根目錄含 manifest.json、POSIX 路徑、無 edms.js）', zipCheckOk, zipDetail);
 }
 
 // 5. 全專案（排除 vendor/、node_modules/、.git/）掃描敏感字串（含本測試檔案自身須避開直接寫出完整字面值外，已先定義 RegExp，故掃描時排除自身此行或改用動態組合）

@@ -26,7 +26,7 @@
     }
     const x = Number(msg && msg.x);
     const y = Number(msg && msg.y);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: '元件位置不明' };
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return { ok: false, error: '元件位置不明' };
     const target = { tabId };
     await chrome.debugger.attach(target, '1.3');
     try {
@@ -55,7 +55,8 @@
           await new Promise((r) => setTimeout(r, 50));
         }
         if (msg.text) {
-          await chrome.debugger.sendCommand(target, 'Input.insertText', { text: String(msg.text) });
+          const safeText = String(msg.text).slice(0, 2000);
+          await chrome.debugger.sendCommand(target, 'Input.insertText', { text: safeText });
           await new Promise((r) => setTimeout(r, 150));
         }
       } else {

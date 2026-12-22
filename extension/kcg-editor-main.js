@@ -77,22 +77,8 @@
     }
     return false;
   }
-  function topCoordsOf(el) {
-    if (!el || typeof el.getBoundingClientRect !== 'function') return null;
-    const r = el.getBoundingClientRect();
-    let x = r.left + r.width / 2;
-    let y = r.top + r.height / 2;
-    try {
-      if (window.frameElement && typeof window.frameElement.getBoundingClientRect === 'function') {
-        const fr = window.frameElement.getBoundingClientRect();
-        x += fr.left;
-        y += fr.top;
-      }
-    } catch (e) { /* 跨網域略過 */ }
-    return { x: Math.round(x), y: Math.round(y) };
-  }
   let _trustedSeq = 0;
-  function trustedAction(payload) {
+  function trustedAction(targetKind, action) {
     return new Promise((resolve) => {
       const reqId = 'kcg_' + (++_trustedSeq) + '_' + Date.now();
       const timer = setTimeout(() => {
@@ -106,14 +92,13 @@
         resolve({ ok: !!e.data.ok, error: e.data.error || '' });
       }
       window.addEventListener('message', onRes);
-      window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, payload }, location.origin);
+      window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, targetKind, action }, location.origin);
     });
   }
-  async function smartClick(el) {
+  async function smartClick(el, targetKind) {
     if (!el) return false;
-    const pt = topCoordsOf(el);
-    if (pt && (pt.x > 0 || pt.y > 0)) {
-      const res = await trustedAction({ action: 'click', x: pt.x, y: pt.y });
+    if (targetKind) {
+      const res = await trustedAction(targetKind, 'click');
       if (res && res.ok) return true;
     }
     return realClick(el);
@@ -122,11 +107,22 @@
     const el = document.getElementById('決行層級_title');
     return !!el && String(el.textContent || '').trim().includes(level);
   }
+  function textMatchesFull(actual, expected) {
+    const expLines = String(expected || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, '')).filter(Boolean);
+    if (!expLines.length) return true;
+    const actClean = String(actual || '').replace(/\s+/g, '');
+    return expLines.every((line) => actClean.includes(line));
+  }
   function canvasHasText(node, text) {
-    const clean = String(text || '').split(/\r?\n/)[0].replace(/\s+/g, '').trim();
-    if (!clean) return true;
-    const probe = clean.slice(0, Math.min(clean.length, 6));
-    return String((node && node.textContent) || '').replace(/\s+/g, '').includes(probe);
+    return textMatchesFull(node && node.textContent, text);
+  }
+  function findVisibleSendError() {
+    for (const box of document.querySelectorAll('.x-msgbox')) {
+      if (!isVisible(box) || box.classList.contains('x-item-hidden')) continue;
+      const txt = (box.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/空白|必填|錯誤|請輸入|尚未/.test(txt)) return txt;
+    }
+    return '';
   }
   function canvasHasClass(cls) {
     const el = document.getElementById('檔號');
@@ -209,12 +205,9 @@
     if (!node) throw new Error('找不到畫布上的「擬辦」編輯區');
 
     // 1. 優先走 Chrome debugger 真實滑鼠點擊＋全選清除＋Input.insertText（與人類打字等價）
-    const pt = topCoordsOf(node);
-    if (pt && (pt.x > 0 || pt.y > 0)) {
-      await trustedAction({ action: 'type', x: pt.x, y: pt.y, text: val, selectAll: true });
-      await sleep(220);
-      if (canvasHasText(node, val)) return true;
-    }
+    await trustedAction('draftCanvas', 'type');
+    await sleep(220);
+    if (canvasHasText(node, val)) return true;
 
     // 2. 備援：DOM 點擊＋execCommand / textarea
     realClick(node);
@@ -254,7 +247,7 @@
       return inp ? (inp.closest('.x-floating') || document.body) : null;
     }, 1000);
     if (!modal) {
-      await smartClick(trigger);
+      await smartClick(trigger, 'decisionTrigger');
       modal = await waitFor(() => {
         const m = document.getElementById('ext-FormDraftTopMark-1');
         if (m) return m;
@@ -283,16 +276,16 @@
       realClick(mask);
       let opt = await waitFor(() => findTextEl(document, '#ext-list-2 .x-list-item .x-innerhtml, .x-panel.x-floating .x-list-item .x-innerhtml', new RegExp('^' + level + '$')), 900);
       if (!opt) {
-        await smartClick(mask);
+        await smartClick(mask, 'decisionMask');
         opt = await waitFor(() => findTextEl(document, '#ext-list-2 .x-list-item .x-innerhtml, .x-panel.x-floating .x-list-item .x-innerhtml', new RegExp('^' + level + '$')), 5000);
       }
       if (!opt) throw new Error(`「決行層級」清單找不到「${level}」`);
-      await smartClick(opt);
+      await smartClick(opt, 'decisionOpt');
       await sleep(150);
     }
 
     const okLabel = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
-    if (okLabel) await smartClick(okLabel);
+    if (okLabel) await smartClick(okLabel, 'decisionOk');
     await sleep(300);
     if (!canvasHasLevel(level)) {
       throw new Error(`決行層級未更新為「${level}」，請手動確認後再按「送陳/會」`);
@@ -338,7 +331,7 @@
   async function pickFromCaseNoModal(modal, cls, caseNo) {
     const dropBtn = findKindnoDropBtn(modal);
     if (!dropBtn) throw new Error('找不到「分類號」下拉按鈕');
-    await smartClick(dropBtn.querySelector('.x-button-label') || dropBtn);
+    await smartClick(dropBtn.querySelector('.x-button-label') || dropBtn, 'fileDropBtn');
     let picker = await waitFor(() => document.getElementById('FormCaseNo'), 900);
     if (!picker && fireExtTap(dropBtn)) {
       picker = await waitFor(() => document.getElementById('FormCaseNo'), 5000);
@@ -350,7 +343,7 @@
       || picker.querySelector('.x-button .fa-search');
     if (searchInput && searchBtn) {
       setExtFieldValue(searchInput, cls);
-      await smartClick(searchBtn.querySelector('.x-button-label') || searchBtn);
+      await smartClick(searchBtn.querySelector('.x-button-label') || searchBtn, 'fileSearchBtn');
       await sleep(250);
     }
 
@@ -359,16 +352,16 @@
     if (!item) {
       const grpMask = picker.querySelector('#selectCaseNo .x-field-mask');
       if (grpMask) {
-        await smartClick(grpMask);
+        await smartClick(grpMask, 'fileGroupMask');
         const grpOpt = await waitFor(() => findTextEl(document, '.x-panel.x-floating .x-list-item .x-innerhtml', new RegExp('^' + cls[0] + '\\D')), 4000);
         if (grpOpt) {
-          await smartClick(grpOpt);
+          await smartClick(grpOpt, 'fileGroupOpt');
           item = await waitFor(() => findTextEl(picker, '.x-list-item .x-innerhtml', codeRe), 4000);
         }
       }
     }
     if (!item) throw new Error(`檔號分類表找不到「${cls}」`);
-    await smartClick(item);
+    await smartClick(item, 'fileItem');
     await sleep(200);
 
     const caseInput = modal.querySelector('input[name="案次號"]');
@@ -377,12 +370,11 @@
     }
   }
 
-  async function smartType(inputEl, val) {
+  async function smartType(inputEl, val, targetKind) {
     if (!inputEl) return false;
     const str = String(val == null ? '' : val);
-    const pt = topCoordsOf(inputEl);
-    if (pt && (pt.x > 0 || pt.y > 0)) {
-      await trustedAction({ action: 'type', x: pt.x, y: pt.y, text: str, selectAll: true });
+    if (targetKind) {
+      await trustedAction(targetKind, 'type');
       await sleep(150);
     }
     if (String(inputEl.value || '').trim() !== str) {
@@ -404,7 +396,7 @@
       realClick(trigger);
       m = await waitFor(() => document.getElementById('FormFileYear'), 1000);
       if (!m) {
-        await smartClick(trigger);
+        await smartClick(trigger, 'fileTrigger');
         m = await waitFor(() => document.getElementById('FormFileYear'), 7000);
       }
       if (!m) throw new Error('「檔號及年限視窗」沒有開啟');
@@ -418,11 +410,11 @@
 
     if (kindInput) {
       // 直接以真實鍵盤輸入分類號，並切換焦點至案次號讓系統自動帶出保存年限
-      await smartType(kindInput, cls);
+      await smartType(kindInput, cls, 'kindnoInput');
       if (caseNo && caseInput && !caseInput.readOnly) {
-        await smartType(caseInput, String(caseNo).trim());
+        await smartType(caseInput, String(caseNo).trim(), 'caseNoInput');
       } else if (caseInput || yearsInput) {
-        await smartClick(caseInput || yearsInput);
+        await smartClick(caseInput || yearsInput, 'caseNoInput');
       }
       try {
         kindInput.dispatchEvent(new Event('change', { bubbles: true }));
@@ -435,7 +427,7 @@
       const hasYears = !yearsInput || !!String(yearsInput.value || '').trim();
       if (hasYears) {
         const okLabel = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
-        if (okLabel) await smartClick(okLabel);
+        if (okLabel) await smartClick(okLabel, 'fileOk');
         if (await waitFor(() => canvasHasClass(cls), 1400)) return true;
         modal = await ensureModal();
       }
@@ -443,7 +435,7 @@
 
     await pickFromCaseNoModal(modal, cls, caseNo);
     const okLabel = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
-    if (okLabel) await smartClick(okLabel);
+    if (okLabel) await smartClick(okLabel, 'fileOk');
     if (!(await waitFor(() => canvasHasClass(cls), 1800))) {
       throw new Error(`已嘗試填入檔號「${cls}」，但畫布尚未更新，請確認檔號視窗後再按「確定」`);
     }
@@ -469,6 +461,9 @@
         || document.querySelector('[aria-label="送陳/會"]');
       if (!sendBtn) throw new Error('已填好欄位，但找不到「送陳/會」按鈕');
       realClick(sendBtn);
+      await sleep(350);
+      const sendErr = findVisibleSendError();
+      if (sendErr) throw new Error('送陳/會失敗：' + sendErr);
       sent = true;
     }
 
@@ -490,6 +485,7 @@
     try {
       const parentId = new URLSearchParams((window.parent && window.parent.location && window.parent.location.search) || '').get('id') || '';
       if (parentId === '1453' || parentId === '1456') return true;
+      if (parentId === '1442' || parentId === '1459' || parentId === '1452') return false;
     } catch (e) { /* 跨網域略過 */ }
     const ta = document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]');
     const hasHistory = document.querySelectorAll('#listSuggest .x-list-item').length > 0;
@@ -507,14 +503,13 @@
 
     const val = String(job.text || '').trim();
     if (val) {
-      await smartType(ta, val);
+      await smartType(ta, val, 'fieldNote');
       await sleep(150);
-      const probe = val.split(/\r?\n/)[0].replace(/\s+/g, '').slice(0, 6);
-      if (!String(ta.value || '').replace(/\s+/g, '').includes(probe)) {
+      if (!textMatchesFull(ta.value, val)) {
         setExtFieldValue(ta, val);
         await sleep(120);
       }
-      if (!String(ta.value || '').replace(/\s+/g, '').includes(probe)) {
+      if (!textMatchesFull(ta.value, val)) {
         throw new Error('「我的意見」欄位未能寫入文字，請手動輸入後再送出');
       }
     }
@@ -549,6 +544,9 @@
         };
       }
       realClick(sendBtn);
+      await sleep(350);
+      const sendErr = findVisibleSendError();
+      if (sendErr) throw new Error('送陳/會失敗：' + sendErr);
       return {
         ok: true,
         sent: true,
@@ -567,7 +565,8 @@
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN') return;
     const job = e.data.job || {};
     try {
-      const res = (job.mode === 'review' || detectReviewModeMain()) ? await runReview(job) : await runSign(job);
+      const isReview = job.mode === 'review' || (job.mode !== 'sign' && detectReviewModeMain());
+      const res = isReview ? await runReview(job) : await runSign(job);
       window.postMessage({ type: 'GW_KCG_SIGN_DONE', ...res }, location.origin);
     } catch (err) {
       window.postMessage({

@@ -18,7 +18,11 @@
   } catch (e) { /* ignore */ }
 
   const MAX_AGE = 3 * 60 * 1000;
+  const JOB_TIMEOUT_MS = 30 * 1000;
+  const MAX_TRUSTED_PER_JOB = 16;
+  const FORBIDDEN_TARGET_RE = /^(決行|送出|退回|撤回|刪除|送陳\/會)$/;
   const doSno = new URLSearchParams(location.search || '').get('doSno') || '';
+  let activeJob = null;
   const REVIEW_QUICK_TPLS = [
     { label: '如擬', text: '如擬。' },
     { label: '陳 鈞長 核示', text: '陳 鈞長 核示。' },
@@ -28,10 +32,172 @@
     { label: '同意會辦', text: '同意會辦。' },
   ];
 
+  function escapeRe(s) {
+    return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function findTextEl(root, sel, re) {
+    return [...(root || document).querySelectorAll(sel)].find((e) => re.test((e.textContent || '').trim())) || null;
+  }
+  function isForbiddenTarget(el) {
+    if (!el) return true;
+    const nodes = [el];
+    if (typeof el.closest === 'function') {
+      const btn = el.closest('.x-button');
+      if (btn && btn !== el) nodes.push(btn);
+    }
+    for (const n of nodes) {
+      const txt = String(n.textContent || '').replace(/\s+/g, '').trim();
+      const aria = String((n.getAttribute && n.getAttribute('aria-label')) || '').replace(/\s+/g, '').trim();
+      if (FORBIDDEN_TARGET_RE.test(txt) || FORBIDDEN_TARGET_RE.test(aria)) return true;
+    }
+    return false;
+  }
+  function topCoordsOfEl(el) {
+    if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0 && r.left === 0 && r.top === 0) return null;
+    let x = r.left + r.width / 2;
+    let y = r.top + r.height / 2;
+    let curWin = window;
+    for (let depth = 0; curWin && depth < 8; depth++) {
+      try {
+        const fe = curWin.frameElement;
+        if (!fe || typeof fe.getBoundingClientRect !== 'function') break;
+        const fr = fe.getBoundingClientRect();
+        x += fr.left;
+        y += fr.top;
+        curWin = curWin.parent;
+      } catch (e) {
+        break;
+      }
+    }
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return null;
+    return { x: Math.round(x), y: Math.round(y) };
+  }
+  function resolveTrustedTarget(targetKind, action, job) {
+    const isReview = job.mode === 'review';
+    let el = null;
+    let text = '';
+    switch (targetKind) {
+      case 'draftCanvas':
+        if (isReview || action !== 'type') return null;
+        el = document.getElementById('KDRichTextBlock_2_context');
+        text = String(job.text || '').trim();
+        break;
+      case 'fieldNote':
+        if (!isReview || action !== 'type') return null;
+        el = document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]');
+        text = String(job.text || '').trim();
+        break;
+      case 'decisionTrigger':
+        if (isReview || action !== 'click') return null;
+        el = document.getElementById('決行層級_title');
+        break;
+      case 'decisionMask': {
+        if (isReview || action !== 'click') return null;
+        const inp = document.querySelector('input[name="決行層級_title"]');
+        const modal = document.getElementById('ext-FormDraftTopMark-1')
+          || (inp ? (inp.closest('.x-floating') || document.body) : null);
+        if (!modal) return null;
+        el = modal.querySelector('#ext-selectfield-1 .x-field-mask, .x-field-mask')
+          || modal.querySelector('input[name="決行層級_title"]');
+        break;
+      }
+      case 'decisionOpt': {
+        if (isReview || action !== 'click') return null;
+        const lv = String(job.level || '').trim();
+        if (!lv) return null;
+        el = findTextEl(document, '#ext-list-2 .x-list-item .x-innerhtml, .x-panel.x-floating .x-list-item .x-innerhtml', new RegExp('^' + escapeRe(lv) + '$'));
+        break;
+      }
+      case 'decisionOk': {
+        if (isReview || action !== 'click') return null;
+        const inp = document.querySelector('input[name="決行層級_title"]');
+        const modal = document.getElementById('ext-FormDraftTopMark-1')
+          || (inp ? (inp.closest('.x-floating') || document.body) : null);
+        if (!modal) return null;
+        el = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
+        break;
+      }
+      case 'fileTrigger':
+        if (isReview || action !== 'click') return null;
+        el = document.getElementById('檔號');
+        break;
+      case 'kindnoInput':
+        if (isReview || action !== 'type') return null;
+        el = document.querySelector('#FormFileYear #txtKindno input[name="分類號"], #FormFileYear input[name="分類號"]');
+        text = String(job.fileClass || '').trim();
+        break;
+      case 'caseNoInput':
+        if (isReview || (action !== 'type' && action !== 'click')) return null;
+        el = document.querySelector('#FormFileYear input[name="案次號"]');
+        if (!el && action === 'click') el = document.querySelector('#FormFileYear input[name="保存年限"]');
+        if (action === 'type') text = String(job.caseNo || '').trim();
+        break;
+      case 'fileDropBtn': {
+        if (isReview || action !== 'click') return null;
+        const modal = document.getElementById('FormFileYear');
+        if (!modal) return null;
+        const kindBox = modal.querySelector('#txtKindno') || modal.querySelector('input[name="分類號"]');
+        const row = kindBox && (kindBox.closest('.x-layout-box, .x-inner, tr, .x-container') || modal);
+        const isDrop = (b) => (b.getAttribute('aria-label') || '').trim() === '▼' || (b.textContent || '').trim() === '▼';
+        const btn = (row && [...row.querySelectorAll('.x-button, button')].find(isDrop))
+          || [...modal.querySelectorAll('.x-button, button')].find(isDrop)
+          || null;
+        el = btn ? ((btn.querySelector && btn.querySelector('.x-button-label')) || btn) : null;
+        break;
+      }
+      case 'fileSearchBtn': {
+        if (isReview || action !== 'click') return null;
+        const picker = document.getElementById('FormCaseNo');
+        if (!picker) return null;
+        const fa = picker.querySelector('.fa-search');
+        const btn = (fa && fa.closest('.x-button')) || picker.querySelector('.x-button .fa-search') || fa;
+        el = btn ? ((btn.querySelector && btn.querySelector('.x-button-label')) || btn) : null;
+        break;
+      }
+      case 'fileGroupMask':
+        if (isReview || action !== 'click') return null;
+        el = document.querySelector('#FormCaseNo #selectCaseNo .x-field-mask');
+        break;
+      case 'fileGroupOpt': {
+        if (isReview || action !== 'click') return null;
+        const cls = String(job.fileClass || '').trim();
+        if (!cls) return null;
+        el = findTextEl(document, '.x-panel.x-floating .x-list-item .x-innerhtml', new RegExp('^' + escapeRe(cls[0]) + '\\D'));
+        break;
+      }
+      case 'fileItem': {
+        if (isReview || action !== 'click') return null;
+        const cls = String(job.fileClass || '').trim();
+        if (!cls) return null;
+        el = findTextEl(document, '#FormCaseNo .x-list-item .x-innerhtml', new RegExp('^' + escapeRe(cls) + '(?:\\D|$)'));
+        break;
+      }
+      case 'fileOk': {
+        if (isReview || action !== 'click') return null;
+        const modal = document.getElementById('FormFileYear');
+        if (!modal) return null;
+        el = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
+        break;
+      }
+      default:
+        return null;
+    }
+    if (!el || isForbiddenTarget(el)) return null;
+    if (action === 'type' && !text) return null;
+    const pt = topCoordsOfEl(el);
+    if (!pt) return null;
+    const out = { type: 'GW_KCG_TRUSTED_INPUT', action, x: pt.x, y: pt.y, selectAll: true };
+    if (action === 'type') out.text = text;
+    return out;
+  }
+
   function detectReviewMode() {
     try {
       const parentId = new URLSearchParams((window.parent && window.parent.location && window.parent.location.search) || '').get('id') || '';
       if (parentId === '1453' || parentId === '1456') return true;
+      if (parentId === '1442' || parentId === '1459' || parentId === '1452') return false;
     } catch (e) { /* 跨網域略過 */ }
     const ta = document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]');
     const hasHistory = document.querySelectorAll('#listSuggest .x-list-item').length > 0;
@@ -41,7 +207,21 @@
   // ---------- 接收 MAIN world 準備跳轉送陳/會的通知 ----------
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_PREPARE_ROUTE') return;
-    const hint = Object.assign({}, e.data.hint || {}, { docNo: (e.data.hint && e.data.hint.docNo) || doSno, ts: Date.now() });
+    if (!activeJob || !activeJob.autoSend || activeJob.routePrepared) return;
+    if (Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS) {
+      activeJob = null;
+      return;
+    }
+    activeJob.routePrepared = true;
+    const pageLevel = ((document.getElementById('決行層級_title') || {}).textContent || '').trim();
+    const hint = {
+      docNo: activeJob.docNo || doSno,
+      label: activeJob.label || '',
+      level: activeJob.mode === 'review' ? (pageLevel || activeJob.level || '') : (activeJob.level || ''),
+      fileClass: activeJob.mode === 'review' ? '' : (activeJob.fileClass || ''),
+      coUnits: Array.isArray(activeJob.coUnits) ? activeJob.coUnits : [],
+      ts: Date.now(),
+    };
     const ack = () => window.postMessage({ type: 'GW_KCG_ROUTE_READY' }, location.origin);
     try {
       chrome.storage.local.set({ kcgRoutingHint: hint }).then(ack, ack);
@@ -50,17 +230,27 @@
     }
   });
 
-  // ---------- 轉發單次真實點擊／輸入請求給 background（使用既有 debugger 權限） ----------
+  // ---------- 轉發單次真實點擊／輸入請求給 background（使用既有 debugger 權限，僅限白名單元素） ----------
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_REQ') return;
-    const reqId = e.data.reqId;
-    const payload = Object.assign({ type: 'GW_KCG_TRUSTED_INPUT' }, e.data.payload || {});
+    const { reqId, targetKind, action } = e.data;
     const reply = (res) => window.postMessage({
       type: 'GW_KCG_TRUSTED_RES',
       reqId,
       ok: !!(res && res.ok),
       error: (res && res.error) || '',
     }, location.origin);
+    if (!activeJob || Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS || activeJob.trustedCount >= MAX_TRUSTED_PER_JOB) {
+      if (activeJob && Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS) activeJob = null;
+      reply({ ok: false, error: '非擴充功能執行中的簽辦工作，拒絕模擬輸入' });
+      return;
+    }
+    const payload = resolveTrustedTarget(targetKind, action, activeJob);
+    if (!payload) {
+      reply({ ok: false, error: '非白名單目標或找不到指定元件，拒絕模擬輸入' });
+      return;
+    }
+    activeJob.trustedCount++;
     try {
       chrome.runtime.sendMessage(payload, (res) => {
         if (chrome.runtime.lastError) return reply({ ok: false, error: chrome.runtime.lastError.message });
@@ -125,10 +315,32 @@
     toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 6000);
   }
 
+  function isReviewEligibleTpl(t) {
+    if (!t || !t.label) return false;
+    if (/\{[^}]+\}/.test(String(t.text || ''))) return false;
+    if (Array.isArray(t.coUnits) && t.coUnits.some((x) => x && String(x.unit || '').trim())) return false;
+    if (String(t.coUnit || '').trim()) return false;
+    return true;
+  }
+
   function renderPanel() {
     const isReview = detectReviewMode();
     const baseT = globalThis.GW_SIGN_TEMPLATES || [];
-    const T = isReview ? [...REVIEW_QUICK_TPLS, ...baseT] : baseT;
+    const seenLabels = new Set();
+    const T = [];
+    const pushUnique = (list) => {
+      for (const item of list) {
+        if (!item || !item.label || seenLabels.has(item.label)) continue;
+        seenLabels.add(item.label);
+        T.push(item);
+      }
+    };
+    if (isReview) {
+      pushUnique(REVIEW_QUICK_TPLS);
+      pushUnique(baseT.filter(isReviewEligibleTpl));
+    } else {
+      pushUnique(baseT);
+    }
     const C = globalThis.GW_FILE_CLASSES || [];
     const titleEl = $('panel-title');
     const autoLabel = $('auto-label');
@@ -170,13 +382,26 @@
         sm.textContent = isReview ? '我的意見' : (t.level || '第二層決行');
         btn.append(document.createTextNode(t.label || '範本'), sm);
         btn.addEventListener('click', () => {
+          const existingEl = isReview
+            ? document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]')
+            : document.getElementById('KDRichTextBlock_2_context');
+          const existingText = existingEl
+            ? String((isReview ? existingEl.value : existingEl.textContent) || '').trim()
+            : '';
+          const nextText = String(t.text || '').trim();
+          if (existingText && existingText !== nextText) {
+            if (!window.confirm('畫面上已有擬辦／意見內容，確定要用所選範本覆蓋嗎？')) return;
+          }
           const picked = (!isReview && clsBox && clsBox.querySelector('input[name=kcg-cls]:checked'));
           const cls = picked ? picked.value : ((C[0] && C[0].cls) || '');
           const cObj = C.find((x) => x.cls === cls) || C[0] || { cls: '', caseNo: '1' };
+          const hasUnresolvedPlaceholder = /\{[^}]+\}/.test(String(t.text || ''));
+          const autoSend = hasUnresolvedPlaceholder ? false : !!(autoCb && autoCb.checked);
+          const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
           if (panelEl) panelEl.classList.remove('open');
           runKcgSign(isReview
-            ? { docNo: doSno, label: t.label, text: t.text, autoSend: !!(autoCb && autoCb.checked), mode: 'review' }
-            : { docNo: doSno, label: t.label, text: t.text, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', autoSend: !!(autoCb && autoCb.checked), mode: 'sign' });
+            ? { docNo: doSno, label: t.label, text: t.text, autoSend, mode: 'review' }
+            : { docNo: doSno, label: t.label, text: t.text, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', coUnits, autoSend, hasUnresolvedPlaceholder, mode: 'sign' });
         });
         tplBox.append(btn);
       });
@@ -185,18 +410,25 @@
 
   function runKcgSign(job) {
     return new Promise((resolve) => {
+      activeJob = Object.assign({}, job, { routePrepared: false, trustedCount: 0, startedAt: Date.now() });
       showToast(`✍ 正在填入「${job.label || '範本'}」…`, false);
       const timer = setTimeout(() => {
         window.removeEventListener('message', onDone);
+        activeJob = null;
         const msg = '✗ 編輯器逾時未回應，請確認畫面已載入完成後再試';
         showToast(msg, true);
         resolve({ ok: false, sent: false, msg });
-      }, 30000);
+      }, JOB_TIMEOUT_MS);
       function onDone(e) {
         if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN_DONE') return;
         clearTimeout(timer);
         window.removeEventListener('message', onDone);
-        const res = { docNo: job.docNo || doSno, ok: !!e.data.ok, sent: !!e.data.sent, msg: e.data.msg || '', ts: Date.now() };
+        activeJob = null;
+        let doneMsg = e.data.msg || '';
+        if (e.data.ok && job.hasUnresolvedPlaceholder) {
+          doneMsg += '（尚有未替換變數，已取消自動按「送陳/會」，請手動補填）';
+        }
+        const res = { docNo: job.docNo || doSno, ok: !!e.data.ok, sent: !!e.data.sent, msg: doneMsg, ts: Date.now() };
         showToast(res.msg, !res.ok);
         try { chrome.storage.local.set({ lastSign: res }).catch(() => {}); } catch (err) { /* ignore */ }
         resolve(res);
@@ -220,12 +452,16 @@
         if (autoCb && r && typeof r.signAutoSend === 'boolean') autoCb.checked = r.signAutoSend;
         const job = r && r.pendingSign;
         if (!job || job.source !== 'kcg') return;
-        if (!job.ts || Date.now() - job.ts > MAX_AGE) return;
-        if (job.docNo && doSno && job.docNo !== doSno) return;
+        if (!job.ts || Date.now() - job.ts > MAX_AGE || !job.docNo) {
+          chrome.storage.local.remove('pendingSign').catch(() => {});
+          return;
+        }
+        if (!doSno || String(job.docNo).trim() !== String(doSno).trim()) return;
         chrome.storage.local.remove('pendingSign').catch(() => {});
-        const safeJob = (job.mode === 'review' || detectReviewMode())
-          ? Object.assign({}, job, { mode: 'review' })
-          : job;
+        const resolvedMode = job.mode === 'sign' ? 'sign'
+          : job.mode === 'review' ? 'review'
+            : (detectReviewMode() ? 'review' : 'sign');
+        const safeJob = Object.assign({}, job, { mode: resolvedMode });
         runKcgSign(safeJob);
       });
     } catch (err) { /* ignore */ }

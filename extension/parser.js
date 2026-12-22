@@ -39,7 +39,7 @@
       try {
         const annots = await page.getAnnotations();
         links = annots
-          .filter((a) => a.subtype === 'Link' && a.url)
+          .filter((a) => a.subtype === 'Link' && a.url && /^https?:\/\//i.test(String(a.url || '').trim()))
           .map((a) => ({ url: a.url, rect: a.rect }));
       } catch (e) { /* 沒有連結就算了 */ }
       pages.push({ page: p, width: vp.width, height: vp.height, items, links });
@@ -496,7 +496,7 @@
     // 內文已經有同一個網址（已變成內文連結）就不再列一次
     const bodyText = keys.map((k) => (g.paragraphs[k] || []).map((p) => p.text).join('\n')).join('\n') + '\n' + (g.subject || '');
     const norm = (u) => u.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-    const links = (opts.links || []).filter((l) => l && l.url && !bodyText.includes(norm(l.url)));
+    const links = (opts.links || []).filter((l) => l && l.url && /^https?:\/\//i.test(String(l.url || '').trim()) && !bodyText.includes(norm(l.url)));
     if (links.length) {
       const allSignup = links.every((l) => /drp\.tyc\.edu\.tw|報名|forms\.gle|docs\.google\.com\/forms/i.test(l.url + l.label));
       const sameName = (l) => links.filter((x) => x.label && x.label === l.label);

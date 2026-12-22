@@ -13,12 +13,20 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'extension');
 const DIST = path.join(ROOT, 'dist');
 
 const KCG_DOMAIN_RE = /(?:kcg\.gov\.tw|kh\.edu\.tw)/i;
+
+function replaceRequired(text, re, replacement, label) {
+  if (!re.test(text)) {
+    throw new Error(`buildKcgEdition 替換失敗（找不到 ${label}）`);
+  }
+  return text.replace(re, replacement);
+}
 
 function copyTree(srcDir, dstDir, shouldSkipFile) {
   fs.mkdirSync(dstDir, { recursive: true });
@@ -61,7 +69,8 @@ function buildTaoyuan(targetName) {
 
 function buildKcgEdition(srcEditionText) {
   let out = srcEditionText;
-  out = out.replace(
+  out = replaceRequired(
+    out,
     /id:\s*'general',\s*\r?\n\s*label:\s*'桃園各校通用版',/,
     [
       "id: 'kcg',",
@@ -71,19 +80,56 @@ function buildKcgEdition(srcEditionText) {
       "    odisHomeLabel: '🚀 前往高雄市公文系統開工',",
       "    openOdisLabel: '📂 開啟高雄市公文系統查檔號',",
       "    defaultCaseNo: '1',",
-    ].join('\n    ')
+    ].join('\n    '),
+    'id/label'
   );
-  out = out.replace(
+  out = replaceRequired(
+    out,
+    /convertHost:\s*'tw\.edu\.smes\.gw_convert'/,
+    "convertHost: 'tw.edu.smes.gw_convert_kcg'",
+    'convertHost'
+  );
+  out = replaceRequired(
+    out,
     /classes:\s*\[\s*\r?\n[\s\S]*?\]\s*,/,
     [
       'classes: [',
       "        { cls: '1499', name: '其他', caseNo: '1' },",
       "        { cls: '1402', name: '資訊教育活動', caseNo: '1' },",
       '      ],',
-    ].join('\n')
+    ].join('\n'),
+    'chiefPreset.classes'
   );
-  out = out.replace(/\/\/\s*版本設定（桃園各校通用版）[^\r\n]*/, '// 版本設定（高雄市各校通用版）——預設完全乾淨、不含特定學校網址與真實人名。');
+  out = replaceRequired(
+    out,
+    /(?:\/\/|\*)\s*版本設定（桃園各校通用版）[^\r\n]*/,
+    '* 版本設定（高雄市各校通用版）——預設完全乾淨、不含特定學校網址與真實人名。',
+    'header comment'
+  );
   return out;
+}
+
+function packKcgZip(outDir) {
+  const mf = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
+  const zipPath = path.join(DIST, `公文自動填入-高雄版-v${mf.version}.zip`);
+  fs.rmSync(zipPath, { force: true });
+  const pyCode = [
+    'import os, sys, zipfile',
+    'src, dst = sys.argv[1], sys.argv[2]',
+    'with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:',
+    '    for root, _, files in os.walk(src):',
+    '        for fn in sorted(files):',
+    '            fp = os.path.join(root, fn)',
+    '            arc = os.path.relpath(fp, src).replace(os.sep, "/")',
+    '            zf.write(fp, arc)',
+    'with zipfile.ZipFile(dst, "r") as zf:',
+    '    names = zf.namelist()',
+    '    assert "manifest.json" in names, "missing manifest.json"',
+    '    assert all("\\\\" not in n for n in names), "backslash in zip path"',
+    '    assert not any(n == "edms.js" or n.endswith("/edms.js") for n in names), "edms.js leaked"',
+  ].join('\n');
+  execFileSync('python', ['-c', pyCode, outDir, zipPath], { stdio: 'pipe', encoding: 'utf8' });
+  return zipPath;
 }
 
 function buildKcg() {
@@ -115,20 +161,31 @@ function buildKcg() {
 }
 
 function main() {
-  const arg = (process.argv[2] || 'all').toLowerCase();
+  const args = process.argv.slice(2);
+  const wantZip = args.includes('--zip');
+  const targetArgs = args.filter((a) => !a.startsWith('-'));
+  const arg = (targetArgs[0] || 'all').toLowerCase();
   const valid = new Set(['tycg', 'public', 'kcg', 'all']);
   if (!valid.has(arg)) {
-    console.error(`未知的建置目標：${arg}（可用：tycg, public, kcg, all）`);
+    console.error(`未知的建置目標：${arg}（可用：tycg, public, kcg, all，可加 --zip）`);
     process.exit(1);
   }
   const built = [];
+  let kcgDir = null;
   if (arg === 'tycg' || arg === 'all') built.push(buildTaoyuan('tycg'));
   if (arg === 'public' || arg === 'all') built.push(buildTaoyuan('public'));
-  if (arg === 'kcg' || arg === 'all') built.push(buildKcg());
+  if (arg === 'kcg' || arg === 'all') {
+    kcgDir = buildKcg();
+    built.push(kcgDir);
+  }
   for (const dir of built) {
     console.log(`已建置：${path.relative(ROOT, dir)}`);
+  }
+  if (wantZip && kcgDir) {
+    const zipPath = packKcgZip(kcgDir);
+    console.log(`已封裝：${path.relative(ROOT, zipPath)}`);
   }
 }
 
 if (require.main === module) main();
-module.exports = { buildTaoyuan, buildKcg, buildKcgEdition };
+module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZip };
