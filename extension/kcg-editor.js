@@ -10,6 +10,12 @@
   if (window.__gwKcgEditor) return;
   if (!/app=editor/i.test(location.search || '')) return;
   window.__gwKcgEditor = true;
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      const p = chrome.storage.local.set({ gwCounty: 'kcg' });
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  } catch (e) { /* ignore */ }
 
   const MAX_AGE = 3 * 60 * 1000;
   const doSno = new URLSearchParams(location.search || '').get('doSno') || '';

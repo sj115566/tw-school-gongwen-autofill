@@ -1,5 +1,5 @@
 /*
- * 高雄市學校公文檔號分類表（0～9 大類，共 164 項，公開檔案分類代碼，不含任何個資）。
+ * 高雄市學校公文檔號分類表（0～9 大類，共 167 項，公開檔案分類代碼，不含任何個資）。
  * 供設定頁「我的檔號」速查與一鍵加入使用。
  */
 (function (root) {
@@ -242,7 +242,27 @@
     }
   }
 
+  const CATALOG = {
+    id: 'kcg',
+    label: '高雄市',
+    summary: '🏛 高雄市學校公文檔號速查（167 項一鍵加入）',
+    groupAriaLabel: '高雄市檔號大類',
+    searchPlaceholder: '搜尋檔號或名稱（例如 1499、資訊、研習）',
+    searchAriaLabel: '搜尋高雄市檔號',
+    emptyHint: '找不到符合條件的高雄市檔號。',
+    defaultCaseNo: '1',
+    decisionLevels: ['第一層決行', '第二層決行', '第三層決行', '第四層決行'],
+    cmsUrlHint: '高雄市學校網站（SWeb）免填校網網址：按「📤 送校網」會自動由高雄市教育局資訊服務入口單一簽入轉導。',
+    odisHomeUrl: 'https://dmedu.kcg.gov.tw/',
+    odisHomeLabel: '🚀 前往高雄市公文系統開工',
+    openOdisLabel: '📂 開啟高雄市公文系統查檔號',
+    groups: GROUPS,
+    list: LIST,
+  };
+
+  root.GW_COUNTY_CATALOGS = root.GW_COUNTY_CATALOGS || {};
+  root.GW_COUNTY_CATALOGS.kcg = CATALOG;
   root.GW_KCG_FILE_CLASSES = GROUPS;
   root.GW_KCG_CLASS_LIST = LIST;
-  if (typeof module !== 'undefined' && module.exports) module.exports = { groups: GROUPS, list: LIST };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { groups: GROUPS, list: LIST, catalog: CATALOG };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

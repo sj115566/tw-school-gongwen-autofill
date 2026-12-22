@@ -84,6 +84,7 @@
         "vendor/pdf.worker.min.js",
         "parser.js",
         "edition.js",
+        "kcg-sweb.js",
         "panel.js"
       ],
       "all_frames": true,
@@ -130,6 +131,7 @@
       "js": [
         "edition.js",
         "sign-templates.js",
+        "kcg-odis.js",
         "odis.js"
       ],
       "all_frames": true,

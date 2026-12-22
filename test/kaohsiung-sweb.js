@@ -95,6 +95,7 @@ async function testNonAddPageShowsPill() {
       sendMessage(msg) { if (msg && msg.type === 'GW_TAKE') took = true; },
     },
   };
+  w.eval(fs.readFileSync('extension/kcg-sweb.js', 'utf8'));
   w.eval(fs.readFileSync('extension/panel.js', 'utf8'));
   await sleep(50);
 
@@ -227,6 +228,7 @@ async function testSwebAddFormAutofill() {
   };
 
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-sweb.js', 'utf8'));
   w.eval(fs.readFileSync('extension/panel.js', 'utf8'));
   await sleep(150);
 
@@ -266,10 +268,12 @@ async function testSwebAddFormAutofill() {
 }
 
 function testBackgroundUsesPortalSsoRedirect() {
+  const kcgBgSrc = fs.readFileSync('extension/kcg-background.js', 'utf8');
   const bgSrc = fs.readFileSync('extension/background.js', 'utf8');
-  check('background.js 送校網透過資訊服務入口 SSO 轉導（portal.kh.edu.tw/redirect.php?func=kh:school）',
-    bgSrc.includes("https://portal.kh.edu.tw/redirect.php?func=kh:school") &&
-    !bgSrc.includes("targetUrl = 'https://schoolmgn.kh.edu.tw/manage/index.html'")
+  check('kcg-background.js 送校網透過資訊服務入口 SSO 轉導且 background.js 不含高雄網址',
+    kcgBgSrc.includes("https://portal.kh.edu.tw/redirect.php?func=kh:school") &&
+    !kcgBgSrc.includes("targetUrl = 'https://schoolmgn.kh.edu.tw/manage/index.html'") &&
+    !/(dmedu\.kcg\.gov\.tw|schoolmgn\.kh\.edu\.tw|portal\.kh\.edu\.tw)/.test(bgSrc)
   );
 }
 

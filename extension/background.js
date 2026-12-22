@@ -13,6 +13,39 @@ try { importScripts('vendor/pdf.min.js', 'vendor/pdf.worker.min.js'); } catch (e
 // 共用公告標題規則（去掉「檢送」「本校」「請查照」），讓資料夾名稱好找
 try { importScripts('parser.js'); } catch (e) { /* 沒載入就用原始主旨 */ }
 
+globalThis.GW_BG_ADAPTERS = globalThis.GW_BG_ADAPTERS || [];
+if (typeof importScripts === 'function') {
+  try { importScripts('kcg-background.js'); } catch (e) { /* 桃園版無此檔案 */ }
+}
+
+function findHandoffTarget(msg, sender) {
+  for (const ad of (globalThis.GW_BG_ADAPTERS || [])) {
+    if (ad && typeof ad.resolveHandoff === 'function') {
+      const hit = ad.resolveHandoff(msg, sender);
+      if (hit && hit.url) return hit;
+    }
+  }
+  return null;
+}
+function detectSenderCounty(sender) {
+  for (const ad of (globalThis.GW_BG_ADAPTERS || [])) {
+    if (ad && typeof ad.detectCounty === 'function') {
+      const cid = ad.detectCounty(sender);
+      if (cid) return cid;
+    }
+  }
+  return '';
+}
+function dispatchBgAdapter(msg, sender) {
+  for (const ad of (globalThis.GW_BG_ADAPTERS || [])) {
+    if (ad && typeof ad.onMessage === 'function') {
+      const job = ad.onMessage(msg, sender);
+      if (job) return job;
+    }
+  }
+  return null;
+}
+
 const DEFAULT_CREATE_URL = EDITION.defaultCreateUrl !== undefined
   ? EDITION.defaultCreateUrl
   : 'https://www.smes.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news';
@@ -323,12 +356,14 @@ async function saveCopies(meta, files, nameOpts = {}) {
 async function handleHandoff(msg, sender) {
   const { action, meta = {}, files = [] } = msg;
   if (!files.length) throw new Error('沒有收到檔案');
-  const isKcg = (meta && meta.source === 'kcg') || /^https:\/\/dmedu\.kcg\.gov\.tw\//i.test((sender && (sender.url || (sender.tab && sender.tab.url))) || '');
+  const adapterTarget = findHandoffTarget(msg, sender);
   const cfg = await chrome.storage.local.get(['createUrl', 'saveCopy', 'gwConfig']);
   let targetUrl = '';
+  let appendHash = true;
   if (action === 'post') {
-    if (isKcg) {
-      targetUrl = 'https://portal.kh.edu.tw/redirect.php?func=kh:school';
+    if (adapterTarget) {
+      targetUrl = adapterTarget.url;
+      appendHash = adapterTarget.appendHash !== false;
     } else {
       targetUrl = resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
       if (!targetUrl) {
@@ -352,7 +387,7 @@ async function handleHandoff(msg, sender) {
     const id = Date.now();
     await dbDo('readwrite', (s) => { s.clear(); return s.put({ id, ts: id, meta, files }); });
     await chrome.storage.local.set({ pendingHandoff: id });
-    await chrome.tabs.create({ url: isKcg ? targetUrl : targetUrl + '#gongwen-handoff' });
+    await chrome.tabs.create({ url: appendHash ? targetUrl + '#gongwen-handoff' : targetUrl });
   }
   return { ok: true, saved, folder };
 }
@@ -387,57 +422,6 @@ async function trustedClick(msg, sender) {
     await new Promise((r) => setTimeout(r, 60));
     await send('mouseReleased');
     await new Promise((r) => setTimeout(r, 400));
-  } finally {
-    try { await chrome.debugger.detach(target); } catch (e) { /* 已解除 */ }
-  }
-  return { ok: true };
-}
-
-// 高雄市第三代公文編輯器（dmedu.kcg.gov.tw/tdym/oa/）的 SVG 畫布與 Sencha Touch 下拉需要真實使用者輸入事件；
-// 透過既有 debugger 權限送出單次點擊／輸入後立刻 detach，嚴格限定僅在高雄編輯器網址運作，絕不碰憑證 PIN 碼。
-async function kcgTrustedInput(msg, sender) {
-  const tabId = sender && sender.tab && sender.tab.id;
-  const senderUrl = (sender && (sender.url || (sender.tab && sender.tab.url))) || '';
-  if (!tabId || !/^https:\/\/dmedu\.kcg\.gov\.tw\/tdym\/oa\//i.test(senderUrl)) {
-    return { ok: false, error: '只能在高雄公文編輯器使用' };
-  }
-  const x = Number(msg && msg.x);
-  const y = Number(msg && msg.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: '元件位置不明' };
-  const target = { tabId };
-  await chrome.debugger.attach(target, '1.3');
-  try {
-    const mouse = (type, extra) => chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent',
-      Object.assign({ type, x, y, button: 'left', clickCount: 1 }, extra || {}));
-    await mouse('mouseMoved', { button: 'none', clickCount: 0 });
-    await mouse('mousePressed');
-    await new Promise((r) => setTimeout(r, 50));
-    await mouse('mouseReleased');
-    if (msg.action === 'type') {
-      await new Promise((r) => setTimeout(r, 150));
-      if (msg.selectAll !== false) {
-        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
-          type: 'rawKeyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2,
-        });
-        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
-          type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2,
-        });
-        await new Promise((r) => setTimeout(r, 50));
-        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
-          type: 'rawKeyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8,
-        });
-        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
-          type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8,
-        });
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      if (msg.text) {
-        await chrome.debugger.sendCommand(target, 'Input.insertText', { text: String(msg.text) });
-        await new Promise((r) => setTimeout(r, 150));
-      }
-    } else {
-      await new Promise((r) => setTimeout(r, 180));
-    }
   } finally {
     try { await chrome.debugger.detach(target); } catch (e) { /* 已解除 */ }
   }
@@ -488,7 +472,8 @@ async function closeEditor(sender) {
 }
 
 // ---------- 我的設定：第一次安裝自動打開；按「立即套用更新」重啟後自動開啟公文系統分頁 ----------
-const ODIS_URL = 'https://odis.tycg.gov.tw/';
+const DEFAULT_ODIS_URL = 'https://odis.tycg.gov.tw/';
+const ODIS_URL = EDITION.odisHomeUrl || DEFAULT_ODIS_URL;
 async function handleInstalled(d) {
   if (d && d.reason === 'install' && EDITION.openOptionsOnInstall) {
     chrome.runtime.openOptionsPage();
@@ -557,7 +542,11 @@ async function openSchoolCreate(msg) {
 }
 
 // 打開「我的設定」；有帶 fix 代表哪一格出錯，先記下來讓設定頁停在那裡
-async function openOptions(fix) {
+async function openOptions(fix, sender) {
+  const cid = detectSenderCounty(sender);
+  if (cid) {
+    await chrome.storage.local.set({ gwCounty: cid }).catch(() => {});
+  }
   if (fix && ['unit', 'parent', 'cls'].includes(fix.field)) {
     const s = (v) => String(v || '').slice(0, 200);
     await chrome.storage.local.set({ gwFix: { field: fix.field, tpl: s(fix.tpl), unit: s(fix.unit), msg: s(fix.msg), ts: Date.now() } }).catch(() => {});
@@ -693,7 +682,7 @@ function probeConvertHost() {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  const job = msg && msg.type === 'GW_OPEN_OPTIONS' ? openOptions(msg.fix)
+  const job = msg && msg.type === 'GW_OPEN_OPTIONS' ? openOptions(msg.fix, sender)
     : msg && msg.type === 'GW_HANDOFF' ? handleHandoff(msg, sender)
     : msg && msg.type === 'GW_TAKE' ? handleTake()
       : msg && msg.type === 'GW_PREPARE_EMAIL' ? prepareEmail(msg)
@@ -701,13 +690,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           : msg && msg.type === 'GW_EMAIL_FROM_TEXT' ? emailFromText(msg)
             : msg && msg.type === 'GW_PROBE_CONVERT' ? probeConvertHost()
       : msg && msg.type === 'GW_TRUSTED_CLICK' ? trustedClick(msg, sender)
-        : msg && msg.type === 'GW_KCG_TRUSTED_INPUT' ? kcgTrustedInput(msg, sender)
         : msg && msg.type === 'GW_CONVERT' ? convertOffice(msg)
           : msg && msg.type === 'GW_CLOSE_EDITOR' ? closeEditor(sender)
             : msg && msg.type === 'GW_CHECK_UPDATE' ? checkStoreUpdate()
               : msg && msg.type === 'GW_APPLY_UPDATE' ? applyStoreUpdate()
                 : msg && msg.type === 'GW_OPEN_SCHOOL_CREATE' ? openSchoolCreate(msg)
-                  : null;
+                  : dispatchBgAdapter(msg, sender);
   if (!job) return false;
   job.then(sendResponse, (err) => sendResponse({ ok: false, error: String(err && err.message || err) }));
   return true; // 非同步回覆

@@ -30,34 +30,71 @@ function testFileClassTable() {
 
 async function testOptionsKcgPicker() {
   const html = fs.readFileSync('extension/options.html', 'utf8');
-  const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'chrome-extension://test-ext-id/options.html' });
-  const w = dom.window;
-  w.HTMLElement.prototype.scrollIntoView = () => {};
-  w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-  w.chrome = {
-    storage: {
-      local: {
-        get: (k, cb) => { const r = {}; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
-        set: () => Promise.resolve(),
-        remove: () => Promise.resolve(),
+  const mountOptions = async (seedStorage) => {
+    const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'chrome-extension://test-ext-id/options.html' });
+    const w = dom.window;
+    w.HTMLElement.prototype.scrollIntoView = () => {};
+    w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+    w.chrome = {
+      storage: {
+        local: {
+          get: (k, cb) => {
+            const r = { ...seedStorage };
+            if (typeof cb === 'function') cb(r);
+            return Promise.resolve(r);
+          },
+          set: () => Promise.resolve(),
+          remove: () => Promise.resolve(),
+        },
+        onChanged: { addListener() {} },
       },
-      onChanged: { addListener() {} },
-    },
-    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-file-classes.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/options.js', 'utf8'));
+    await sleep(100);
+    return w;
   };
-  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
-  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
-  w.eval(fs.readFileSync('extension/kcg-file-classes.js', 'utf8'));
-  w.eval(fs.readFileSync('extension/options.js', 'utf8'));
-  await sleep(100);
 
-  const d = w.document;
-  const search = d.getElementById('kcg-cls-search');
+  // (a) 桃園預設（無 gwCounty）
+  const tw = await mountOptions({});
+  const td = tw.document;
+  const tyPicker = td.getElementById('county-cls-picker');
+  const tyLevels = [...td.querySelectorAll('#tpl-list .tpl select option')].map((o) => o.value);
+  const tyFirstTplLevels = td.querySelectorAll('#tpl-list .tpl select')[0]
+    ? [...td.querySelectorAll('#tpl-list .tpl select')[0].options].map((o) => o.value)
+    : [];
+  const tyCaseInputs = [...td.querySelectorAll('#cls-list .cls-row input')];
+  check('設定頁桃園預設（無 gwCounty）：隱藏縣市檔號速查、3 個決行層級、預設案次號 01',
+    !!tyPicker && tyPicker.hidden === true &&
+    tyFirstTplLevels.length === 3 &&
+    !tyLevels.includes('第四層決行') &&
+    tyCaseInputs.length >= 3 && tyCaseInputs[2].value === '01',
+    JSON.stringify({ hidden: tyPicker && tyPicker.hidden, levels: tyFirstTplLevels, caseNo: tyCaseInputs[2] && tyCaseInputs[2].value })
+  );
+
+  // (b) 高雄（gwCounty: 'kcg'）
+  const kw = await mountOptions({ gwCounty: 'kcg' });
+  const d = kw.document;
+  const kcgPicker = d.getElementById('county-cls-picker');
+  const kcgFirstTplLevels = d.querySelectorAll('#tpl-list .tpl select')[0]
+    ? [...d.querySelectorAll('#tpl-list .tpl select')[0].options].map((o) => o.value)
+    : [];
+  check('設定頁高雄環境（gwCounty=kcg）：顯示縣市檔號速查且具備 4 個決行層級',
+    !!kcgPicker && kcgPicker.hidden === false &&
+    kcgFirstTplLevels.length === 4 &&
+    kcgFirstTplLevels.includes('第四層決行'),
+    JSON.stringify({ hidden: kcgPicker && kcgPicker.hidden, levels: kcgFirstTplLevels })
+  );
+
+  const search = d.getElementById('county-cls-search');
   search.value = '1499';
-  search.dispatchEvent(new w.Event('input', { bubbles: true }));
-  const addBtn = d.querySelector('#kcg-cls-results button');
+  search.dispatchEvent(new kw.Event('input', { bubbles: true }));
+  const addBtn = d.querySelector('#county-cls-results button');
   check('設定頁檔號速查搜尋 1499 顯示唯一結果與「＋ 加入」鈕',
-    d.querySelectorAll('#kcg-cls-results button').length === 1 && !!addBtn
+    d.querySelectorAll('#county-cls-results button').length === 1 && !!addBtn
   );
   addBtn.click();
   await sleep(40);
@@ -116,6 +153,7 @@ async function testOdisSignAndRouting() {
     classes: [{ cls: '1499', name: '其他', caseNo: '1' }],
     templates: [{ label: '文存', text: '文存。', level: '第二層決行' }],
   });
+  w.eval(fs.readFileSync('extension/kcg-odis.js', 'utf8'));
   w.eval(fs.readFileSync('extension/odis.js', 'utf8'));
   await sleep(80);
 
@@ -169,6 +207,7 @@ async function testOdisSignAndRouting() {
   };
   rw.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   rw.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  rw.eval(fs.readFileSync('extension/kcg-odis.js', 'utf8'));
   rw.eval(fs.readFileSync('extension/odis.js', 'utf8'));
   await sleep(60);
 
@@ -591,6 +630,7 @@ async function testReviewListAndMenu() {
   w.document.getElementById('mainSpan').addEventListener('click', () => { opened = true; });
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-odis.js', 'utf8'));
   w.eval(fs.readFileSync('extension/odis.js', 'utf8'));
   await sleep(60);
 

@@ -9,6 +9,7 @@ const check = (name, ok, detail) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const kcgOdisSrc = fs.readFileSync('extension/kcg-odis.js', 'utf8');
 const odisSrc = fs.readFileSync('extension/odis.js', 'utf8');
 const editionSrc = fs.readFileSync('extension/edition.js', 'utf8');
 const tplSrc = fs.readFileSync('extension/sign-templates.js', 'utf8');
@@ -54,6 +55,7 @@ function mountPage(html, url) {
   };
   w.eval(editionSrc);
   w.eval(tplSrc);
+  w.eval(kcgOdisSrc);
   w.eval(odisSrc);
   return dom;
 }

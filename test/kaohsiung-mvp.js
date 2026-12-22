@@ -270,6 +270,7 @@ async function runKaohsiungOdisTest() {
   vm.createContext(win);
   vm.runInContext(fs.readFileSync('extension/edition.js', 'utf8'), win);
   vm.runInContext(fs.readFileSync('extension/sign-templates.js', 'utf8'), win);
+  vm.runInContext(fs.readFileSync('extension/kcg-odis.js', 'utf8'), win);
   vm.runInContext(fs.readFileSync('extension/odis.js', 'utf8'), win);
 
   const wrap = tdDocNo.querySelector('.gw-btns');

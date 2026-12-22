@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  const LEVELS = ['第一層決行', '第二層決行', '第三層決行', '第四層決行'];
+  const BASE_LEVELS = ['第一層決行', '第二層決行', '第三層決行'];
   const KEY = 'gwConfig';
   const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
   // 不在擴充功能裡（本機預覽）時用 localStorage，方便測試版面
@@ -37,6 +37,16 @@
   let dirty = false;
   const ED = globalThis.GW_EDITION || {};
   const DEF = ED.defaults || {};
+  let activeCountyCatalog = null;
+  const getCatalog = (countyId) => {
+    const map = globalThis.GW_COUNTY_CATALOGS || {};
+    return countyId && map[countyId] ? map[countyId] : null;
+  };
+  const getLevels = () => (activeCountyCatalog && Array.isArray(activeCountyCatalog.decisionLevels) && activeCountyCatalog.decisionLevels.length)
+    ? activeCountyCatalog.decisionLevels
+    : BASE_LEVELS;
+  const getDefaultCaseNo = () => (activeCountyCatalog && activeCountyCatalog.defaultCaseNo) || ED.defaultCaseNo || '01';
+  const getOdisHomeUrl = () => (activeCountyCatalog && activeCountyCatalog.odisHomeUrl) || ED.odisHomeUrl || 'https://odis.tycg.gov.tw/';
   function normCoUnits(t) {
     if (t && Array.isArray(t.coUnits)) {
       return t.coUnits.map((x) => ({ unit: String(x && x.unit || '').trim(), parent: String(x && x.parent || '').trim() }));
@@ -48,10 +58,11 @@
   function normTpl(t) {
     const coUnits = normCoUnits(t);
     const first = coUnits.find((x) => x.unit) || { unit: '', parent: '' };
+    const levels = getLevels();
     return {
       label: String(t && t.label || ''),
       text: String(t && t.text || ''),
-      level: LEVELS.includes(t && t.level) ? t.level : '第二層決行',
+      level: levels.includes(t && t.level) ? t.level : '第二層決行',
       coUnits,
       coUnit: first.unit,
       coUnitParent: first.parent,
@@ -90,7 +101,7 @@
     allowDecisionSend: !!DEF.allowDecisionSend,
     uiButtons: normUiBtns(DEF.uiButtons),
     emailGroups: rawEmailGroups(DEF.emailGroups),
-    classes: (DEF.classes && DEF.classes.length ? DEF.classes : [{ cls: '', name: '', caseNo: '01' }]).map((c) => ({ ...c })),
+    classes: (DEF.classes && DEF.classes.length ? DEF.classes : [{ cls: '', name: '', caseNo: getDefaultCaseNo() }]).map((c) => ({ ...c })),
     templates: (DEF.templates || SUGGESTED).map((t) => normTpl(t)),
   });
   function shortSchoolUrl(u) {
@@ -160,6 +171,8 @@
       h.textContent = '請輸入桃園市學校的 *.tyc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw 或貴校處室公告頁網址），或先留空。';
     } else if (fallback) {
       h.textContent = `目前留空，按「📤 送校網」會使用${autoCreateUrl ? '上次自動記住的校網' : '本版預設校網'}：${shortSchoolUrl(fallback)}`;
+    } else if (activeCountyCatalog && activeCountyCatalog.cmsUrlHint) {
+      h.textContent = activeCountyCatalog.cmsUrlHint;
     } else {
       h.textContent = '可貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw），或直接貼上貴校該處室的公告頁網址指定處室；若貴校不是桃園市 XOOPS 校網可留空，不影響簽辦、存檔與歸檔。';
     }
@@ -187,11 +200,12 @@
     const box = $('#cls-list');
     box.textContent = '';
     const n = cfg.classes.length;
+    const defCase = getDefaultCaseNo();
     cfg.classes.forEach((c, i) => {
       const move = (d) => { const j = i + d; [cfg.classes[i], cfg.classes[j]] = [cfg.classes[j], cfg.classes[i]]; renderClasses(); touch(); box.children[j].querySelector('input').focus(); };
       const cls = el('input', { type: 'text', value: c.cls, inputmode: 'numeric', placeholder: '例如 019', 'aria-label': `第 ${i + 1} 個檔號`, oninput: (e) => { c.cls = e.target.value.trim(); e.target.classList.remove('bad'); touch(); } });
       const name = el('input', { type: 'text', value: c.name, placeholder: '例如 綜合業務', 'aria-label': `第 ${i + 1} 個檔號名稱`, oninput: (e) => { c.name = e.target.value; touch(); } });
-      const caseNo = el('input', { type: 'text', value: c.caseNo || '01', placeholder: '01 或 1', inputmode: 'numeric', 'aria-label': `第 ${i + 1} 個案次號`, oninput: (e) => { c.caseNo = e.target.value.trim(); touch(); } });
+      const caseNo = el('input', { type: 'text', value: c.caseNo || defCase, placeholder: '01 或 1', inputmode: 'numeric', 'aria-label': `第 ${i + 1} 個案次號`, oninput: (e) => { c.caseNo = e.target.value.trim(); touch(); } });
       const up = el('button', { type: 'button', class: 'btn sm', text: '↑ 上移', disabled: i === 0, 'aria-label': `將第 ${i + 1} 個檔號往上移`, onclick: () => move(-1) });
       const down = el('button', { type: 'button', class: 'btn sm', text: '↓ 下移', disabled: i === n - 1, 'aria-label': `將第 ${i + 1} 個檔號往下移`, onclick: () => move(1) });
       const del = el('button', { type: 'button', class: 'btn sm danger', text: '刪除', 'aria-label': `刪除第 ${i + 1} 個檔號`, onclick: () => { cfg.classes.splice(i, 1); renderClasses(); touch(); } });
@@ -213,7 +227,7 @@
       const label = el('input', { type: 'text', value: t.label, placeholder: '例如：網路公告周知', oninput: (e) => { t.label = e.target.value; e.target.classList.remove('bad'); touch(); } });
       const text = el('textarea', { placeholder: '例如：網路公告周知，請各班導師協助宣導', oninput: (e) => { t.text = e.target.value; e.target.classList.remove('bad'); touch(); } });
       text.value = t.text || '';
-      const level = el('select', { onchange: (e) => { t.level = e.target.value; touch(); } }, LEVELS.map((v) => el('option', { value: v, text: v, selected: v === (t.level || '第二層決行') })));
+      const level = el('select', { onchange: (e) => { t.level = e.target.value; touch(); } }, getLevels().map((v) => el('option', { value: v, text: v, selected: v === (t.level || '第二層決行') })));
       if (!Array.isArray(t.coUnits)) t.coUnits = normCoUnits(t);
       const on = t.coUnits.length > 0;
       const syncFirstCo = () => {
@@ -349,7 +363,7 @@
 
   function refreshSide() {
     const curUrl = String((cfg && cfg.createUrl) || '').trim();
-    const hasValidUrl = !!(curUrl && normalizeCreateUrl(curUrl)) || !!(autoCreateUrl || ED.defaultCreateUrl);
+    const hasValidUrl = !!(curUrl && normalizeCreateUrl(curUrl)) || !!(autoCreateUrl || ED.defaultCreateUrl || (activeCountyCatalog && activeCountyCatalog.cmsUrlHint));
     const ok = {
       me: !!cfg.title.trim(),
       cls: cfg.classes.some((c) => /^\d{1,6}$/.test(c.cls)),
@@ -549,12 +563,29 @@
               classes: (next.classes || []).map((c) => ({ ...c })),
               templates: (next.templates || []).map((t) => normTpl(t)),
             };
-            if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: '01' });
+            if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: getDefaultCaseNo() });
             setBadge(true);
             renderAll();
             setMsg('✓ 已同步剛從公文系統存進來的檔號／設定！', 'ok');
           } else {
             setMsg('⚠ 公文系統那邊剛剛有新增檔號；目前本頁有未儲存修改，可點「↺ 放棄修改」重載以免覆蓋。', 'err');
+          }
+        }
+      }
+      if (ch.gwCounty) {
+        const nextCat = getCatalog(ED.county || ch.gwCounty.newValue || '');
+        if (nextCat !== activeCountyCatalog) {
+          activeCountyCatalog = nextCat;
+          applyCountyCatalogUi(activeCountyCatalog);
+          initCountyClassPicker(activeCountyCatalog);
+          if (!dirty) {
+            const defCase = getDefaultCaseNo();
+            if (cfg && Array.isArray(cfg.classes)) {
+              cfg.classes.forEach((c) => {
+                if (!String(c.cls || '').trim() && !String(c.name || '').trim()) c.caseNo = defCase;
+              });
+            }
+            renderAll();
           }
         }
       }
@@ -572,6 +603,7 @@
 
   // ---------- 檢查與儲存 ----------
   function clean() {
+    const defCase = getDefaultCaseNo();
     return {
       version: 1,
       office: cfg.office || '',
@@ -589,7 +621,7 @@
       allowDecisionSend: !!cfg.allowDecisionSend,
       uiButtons: normUiBtns(cfg.uiButtons),
       emailGroups: normEmailGroups(cfg.emailGroups),
-      classes: cfg.classes.map((c) => ({ cls: c.cls.trim(), name: c.name.trim(), caseNo: (c.caseNo || '01').trim() || '01' })).filter((c) => c.cls),
+      classes: cfg.classes.map((c) => ({ cls: c.cls.trim(), name: c.name.trim(), caseNo: (c.caseNo || defCase).trim() || defCase })).filter((c) => c.cls),
       templates: cfg.templates.map((t) => {
         const coUnits = normCoUnits(t).filter((x) => x.unit);
         const first = coUnits[0] || { unit: '', parent: '' };
@@ -696,16 +728,17 @@
       try {
         const v = JSON.parse(r.result);
         if (!v || !Array.isArray(v.templates) || !Array.isArray(v.classes)) throw new Error('檔案格式不對');
+        const defCase = getDefaultCaseNo();
         cfg = {
           version: 1, office: String(v.office || ''), title: String(v.title || ''), createUrl: String(v.createUrl || ''),
           appendFileType: !!v.appendFileType, includeDocNoInMain: !!v.includeDocNoInMain,
           allowDecisionSend: !!v.allowDecisionSend,
           uiButtons: normUiBtns(v.uiButtons),
           emailGroups: rawEmailGroups(v.emailGroups),
-          classes: v.classes.map((c) => ({ cls: String(c.cls || ''), name: String(c.name || ''), caseNo: String(c.caseNo || '01') })),
+          classes: v.classes.map((c) => ({ cls: String(c.cls || ''), name: String(c.name || ''), caseNo: String(c.caseNo || defCase) })),
           templates: v.templates.map((t) => normTpl(t)),
         };
-        if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: '01' });
+        if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: defCase });
         renderAll();
         touch();
         setMsg('已匯入，確認沒問題後按「儲存並套用」。', '');
@@ -1071,7 +1104,7 @@
   }
   if ($('#go-odis-after-save')) {
     $('#go-odis-after-save').addEventListener('click', () => {
-      const url = 'https://odis.tycg.gov.tw/';
+      const url = getOdisHomeUrl();
       if (hasChrome && chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url });
       else window.open(url, '_blank', 'noopener');
     });
@@ -1149,7 +1182,7 @@
   }
   if ($('#open-odis')) {
     $('#open-odis').addEventListener('click', () => {
-      const url = 'https://odis.tycg.gov.tw/';
+      const url = getOdisHomeUrl();
       if (hasChrome && chrome.tabs && chrome.tabs.create) {
         chrome.tabs.create({ url });
       } else {
@@ -1244,7 +1277,7 @@
       else if (!e.shiftKey && document.activeElement === tail) { e.preventDefault(); head.focus(); }
     });
   }
-  $('#add-cls').addEventListener('click', () => { cfg.classes.push({ cls: '', name: '', caseNo: '01' }); renderClasses(); touch(); const rows = document.querySelectorAll('#cls-list .cls-row'); rows[rows.length - 1].querySelector('input').focus(); });
+  $('#add-cls').addEventListener('click', () => { cfg.classes.push({ cls: '', name: '', caseNo: getDefaultCaseNo() }); renderClasses(); touch(); const rows = document.querySelectorAll('#cls-list .cls-row'); rows[rows.length - 1].querySelector('input').focus(); });
   $('#add-tpl').addEventListener('click', () => {
     cfg.templates.push({ label: '', text: '', level: '第二層決行', coUnit: '', coUnitParent: '', coUnits: [] });
     renderTemplates(); touch();
@@ -1306,6 +1339,20 @@
   });
 
   async function load() {
+    let storedGwCounty = '';
+    if (hasChrome) {
+      try {
+        storedGwCounty = (await chrome.storage.local.get('gwCounty')).gwCounty || '';
+      } catch (e) { /* ignore */ }
+    }
+    const urlCounty = (() => {
+      try { return new URLSearchParams(location.search || '').get('county') || ''; } catch (e) { return ''; }
+    })();
+    const countyId = ED.county || storedGwCounty || urlCounty || '';
+    activeCountyCatalog = getCatalog(countyId);
+    applyCountyCatalogUi(activeCountyCatalog);
+    initCountyClassPicker(activeCountyCatalog);
+
     const [saved, autoUrl] = await Promise.all([store.get(), store.getAutoCreateUrl()]);
     autoCreateUrl = autoUrl || '';
     cfg = saved ? {
@@ -1317,7 +1364,7 @@
       classes: (saved.classes || []).map((c) => ({ ...c })),
       templates: (saved.templates || []).map((t) => normTpl(t)),
     } : blank();
-    if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: '01' });
+    if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: getDefaultCaseNo() });
     lastSavedOffice = cfg.office || '';
     lastSavedCreateUrl = cfg.createUrl || '';
     dirty = false;
@@ -1358,18 +1405,43 @@
       applyTheme(next);
     });
   }
-  function initKcgClassPicker() {
-    const groupSel = $('#kcg-cls-group');
-    const searchIn = $('#kcg-cls-search');
-    const resultsBox = $('#kcg-cls-results');
-    const groups = globalThis.GW_KCG_FILE_CLASSES || [];
-    const list = globalThis.GW_KCG_CLASS_LIST || [];
-    if (!groupSel || !searchIn || !resultsBox || !groups.length) return;
+  function applyCountyCatalogUi(cat) {
+    const goBtn = $('#go-odis-after-save');
+    if (goBtn) {
+      goBtn.textContent = (cat && cat.odisHomeLabel) || ED.odisHomeLabel || '🚀 前往桃園市公文系統開工';
+    }
+    const openBtn = $('#open-odis');
+    if (openBtn) {
+      openBtn.textContent = (cat && cat.openOdisLabel) || ED.openOdisLabel || '📂 開啟桃園市公文系統查檔號';
+    }
+  }
+  function initCountyClassPicker(cat) {
+    const picker = $('#county-cls-picker');
+    const summary = $('#county-cls-summary');
+    const groupSel = $('#county-cls-group');
+    const searchIn = $('#county-cls-search');
+    const resultsBox = $('#county-cls-results');
+    if (!picker) return;
+    const groups = (cat && Array.isArray(cat.groups)) ? cat.groups : [];
+    const list = (cat && Array.isArray(cat.list)) ? cat.list : [];
+    if (!cat || !groups.length || !list.length) {
+      picker.hidden = true;
+      if (resultsBox) resultsBox.textContent = '';
+      return;
+    }
+    picker.hidden = false;
+    if (summary && cat.summary) summary.textContent = cat.summary;
+    if (!groupSel || !searchIn || !resultsBox) return;
+    if (cat.groupAriaLabel) groupSel.setAttribute('aria-label', cat.groupAriaLabel);
+    if (cat.searchPlaceholder) searchIn.placeholder = cat.searchPlaceholder;
+    if (cat.searchAriaLabel) searchIn.setAttribute('aria-label', cat.searchAriaLabel);
     groupSel.textContent = '';
     groupSel.append(el('option', { value: '', text: `全部大類（${list.length} 項）` }));
     for (const g of groups) {
       groupSel.append(el('option', { value: g.code, text: `${g.code} ${g.name}（${g.items.length}）` }));
     }
+    const catLabel = cat.label ? `${cat.label}檔號` : '檔號';
+    const defCase = cat.defaultCaseNo || '1';
     const render = () => {
       const gCode = groupSel.value;
       const q = (searchIn.value || '').trim().toLowerCase();
@@ -1380,7 +1452,7 @@
       });
       resultsBox.textContent = '';
       if (!matched.length) {
-        resultsBox.append(el('p', { class: 'hint', text: '找不到符合條件的高雄市檔號。' }));
+        resultsBox.append(el('p', { class: 'hint', text: cat.emptyHint || '找不到符合條件的檔號。' }));
         return;
       }
       matched.slice(0, 50).forEach((it) => {
@@ -1388,14 +1460,14 @@
           type: 'button',
           class: 'btn sm',
           text: '＋ 加入',
-          'aria-label': `加入高雄市檔號 ${it.cls} ${it.name}`,
+          'aria-label': `加入${catLabel} ${it.cls} ${it.name}`,
           onclick: () => {
             if (!cfg) return;
             if (cfg.classes.some((c) => String(c.cls || '').trim() === it.cls)) {
               setMsg(`檔號 ${it.cls} 已在清單中。`, '');
               return;
             }
-            const entry = { cls: it.cls, name: it.name, caseNo: '1' };
+            const entry = { cls: it.cls, name: it.name, caseNo: defCase };
             if (cfg.classes.length === 1 && !String(cfg.classes[0].cls || '').trim() && !String(cfg.classes[0].name || '').trim()) {
               cfg.classes[0] = entry;
             } else {
@@ -1403,7 +1475,7 @@
             }
             renderClasses();
             touch();
-            setMsg(`已加入高雄市檔號 ${it.cls} ${it.name}（保存 ${it.years} 年），記得按下方「儲存並套用」。`, 'ok');
+            setMsg(`已加入${catLabel} ${it.cls} ${it.name}（保存 ${it.years} 年），記得按下方「儲存並套用」。`, 'ok');
           },
         });
         const row = el('div', {
@@ -1418,11 +1490,10 @@
         resultsBox.append(el('p', { class: 'hint', text: `共有 ${matched.length} 項，目前顯示前 50 項，請輸入關鍵字或選擇大類縮小範圍。` }));
       }
     };
-    groupSel.addEventListener('change', render);
-    searchIn.addEventListener('input', render);
+    groupSel.onchange = render;
+    searchIn.oninput = render;
     render();
   }
-  initKcgClassPicker();
   initUpdateBanner();
   loadStats();
   load();

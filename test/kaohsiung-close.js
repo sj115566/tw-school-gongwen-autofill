@@ -17,6 +17,7 @@ const waitUntil = async (fn, timeoutMs = 2000) => {
   }
   return !!fn();
 };
+const kcgOdisSrc = fs.readFileSync('extension/kcg-odis.js', 'utf8');
 const odisSrc = fs.readFileSync('extension/odis.js', 'utf8');
 const editionSrc = fs.readFileSync('extension/edition.js', 'utf8');
 const tplSrc = fs.readFileSync('extension/sign-templates.js', 'utf8');
@@ -108,6 +109,7 @@ function mountPage(html, url, { storage = makeStorage(), fetchFn = null, viewerH
   };
   w.eval(editionSrc);
   w.eval(tplSrc);
+  w.eval(kcgOdisSrc);
   w.eval(odisSrc);
   return { dom, storage, getIframesCreated: () => iframesCreated, getIframesLeft: iframesLeft };
 }
@@ -315,6 +317,53 @@ async function run() {
     JSON.stringify({ stAfterStart, nativeClicks, checkedSnapshot })
   );
 
+  // Test 4b: 帶有「未補簽」警示的列即使批核為「如擬。」，點「只勾『如擬』」也絕不勾選
+  {
+    const rowWarnOk = buildRowHtml({
+      id: '991003',
+      docNo: '1159900003',
+      subject: '測試如擬但未補簽之案件，不應被自動勾選。',
+      agency: '高雄市範例教育局',
+      sendTime: '115/12/21 15:00:00',
+      statusText: '陳核決行(待結案)',
+      warn: '主任未補簽',
+      doSnoTitle: '主任未補簽',
+    });
+    const warnHtml = `<!doctype html><html><body>
+      <div class="panel btnLine nowrap">
+        <button type="button" class="btn btn-primary" name="000011803" id="native-close" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+      </div>
+      <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+      <tbody>${row1}${rowWarnOk}</tbody></table>
+    </body></html>`;
+    const mWarn = mountPage(
+      warnHtml,
+      'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452',
+      {
+        storage: makeStorage(),
+        fetchFn: makeMockFetch(),
+        viewerHtmlByDocNo: { ...viewerHtmlByDocNo, '1159900003': viewerHtmlByDocNo['1159900001'] },
+      }
+    );
+    await sleep(60);
+    const dw = mWarn.dom.window.document;
+    dw.querySelector('.gw-btn.batch-archive').click();
+    await waitUntil(() => {
+      const m = dw.getElementById('gw-batch-modal');
+      if (!m) return false;
+      const ps = [...m.querySelectorAll('[data-pill]')];
+      return ps.length === 2 && ps.every((p) => !p.textContent.includes('讀取批核中'));
+    }, 2000);
+    const bmw = dw.getElementById('gw-batch-modal');
+    const boxesW = [...bmw.querySelectorAll('#gw-bm-list input[type="checkbox"]')];
+    bmw.querySelector('#gw-bm-only-ok').click();
+    check('安全底線：帶有「主任未補簽」警示的列即使批核為「如擬。」，點「只勾『如擬』」絕不勾選',
+      boxesW[0].checked === true && boxesW[1].checked === false,
+      JSON.stringify(boxesW.map((b) => b.checked))
+    );
+    bmw.querySelector('.gw-modal-x').click();
+  }
+
   // Test 5: AOSDA062F_s18.jsp — 啟用中批次 + 文號相符 + 4 欄齊全 → 自動點擊 #updateSubmit
   {
     const dom5 = new JSDOM(buildConfirmHtml({ docNo: '1159900001' }), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
@@ -333,6 +382,7 @@ async function run() {
     };
     dom5.window.eval(editionSrc);
     dom5.window.eval(tplSrc);
+    dom5.window.eval(kcgOdisSrc);
     dom5.window.eval(odisSrc);
     await sleep(60);
     check('存查確認頁：文號相符且 4 必填欄皆齊全時記錄 submitted 並點擊 #updateSubmit',
@@ -357,6 +407,7 @@ async function run() {
     };
     dom5p.window.eval(editionSrc);
     dom5p.window.eval(tplSrc);
+    dom5p.window.eval(kcgOdisSrc);
     dom5p.window.eval(odisSrc);
     await sleep(80);
     check('存查確認頁 POST-back 中繼頁（已 submitted）不誤設暫停也不顯示警告',
@@ -383,6 +434,7 @@ async function run() {
     };
     dom6.window.eval(editionSrc);
     dom6.window.eval(tplSrc);
+    dom6.window.eval(kcgOdisSrc);
     dom6.window.eval(odisSrc);
     await waitUntil(() => st6.data.kcgCloseBatch.paused === true, 2500);
     const warnBar = dom6.window.document.getElementById('gw-kcg-close-warn');
@@ -404,6 +456,7 @@ async function run() {
     };
     dom7.window.eval(editionSrc);
     dom7.window.eval(tplSrc);
+    dom7.window.eval(kcgOdisSrc);
     dom7.window.eval(odisSrc);
     await sleep(60);
     check('存查確認頁：無啟用批次時（單筆手動存查）不自動點擊 #updateSubmit',
@@ -441,6 +494,7 @@ async function run() {
     };
     dom8.window.eval(editionSrc);
     dom8.window.eval(tplSrc);
+    dom8.window.eval(kcgOdisSrc);
     dom8.window.eval(odisSrc);
     await waitUntil(() => nextCloseClicked === 1, 2000);
     check('返回待結案清單後自動完成第 1 件、清除非手動暫停並推進第 2 件存查',
@@ -478,6 +532,7 @@ async function run() {
     };
     dom8b.window.eval(editionSrc);
     dom8b.window.eval(tplSrc);
+    dom8b.window.eval(kcgOdisSrc);
     dom8b.window.eval(odisSrc);
     await sleep(800);
     check('使用者手動暫停（pausedByUser）時：完成第 1 件但維持暫停不自動推進第 2 件',
@@ -513,6 +568,7 @@ async function run() {
     };
     dom9.window.eval(editionSrc);
     dom9.window.eval(tplSrc);
+    dom9.window.eval(kcgOdisSrc);
     dom9.window.eval(odisSrc);
     await sleep(60);
     // 模擬延遲掛載 #toDoBtnLine（不需手動 F5）
