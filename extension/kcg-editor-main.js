@@ -77,6 +77,19 @@
     }
     return false;
   }
+  // 目前執行中的工作與已被 ISOLATED world 取消（逾時）的工作
+  let runningJobId = null;
+  const cancelledJobs = new Set();
+  function assertNotCancelled(job) {
+    if (job && job.jobId && cancelledJobs.has(job.jobId)) {
+      throw new Error('已逾時中止，未自動送出');
+    }
+  }
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_CANCEL' || !e.data.jobId) return;
+    cancelledJobs.add(e.data.jobId);
+  });
+
   let _trustedSeq = 0;
   function trustedAction(targetKind, action) {
     return new Promise((resolve) => {
@@ -84,7 +97,7 @@
       const timer = setTimeout(() => {
         window.removeEventListener('message', onRes);
         resolve({ ok: false, error: 'timeout' });
-      }, 4000);
+      }, targetKind === 'draftCanvas' ? 12000 : 4000); // 擬辦多行要逐段按 Enter、刪舊子項，給比較長的時間
       function onRes(e) {
         if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_RES' || e.data.reqId !== reqId) return;
         clearTimeout(timer);
@@ -92,7 +105,7 @@
         resolve({ ok: !!e.data.ok, error: e.data.error || '' });
       }
       window.addEventListener('message', onRes);
-      window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, targetKind, action }, location.origin);
+      window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, targetKind, action, jobId: runningJobId && runningJobId !== 'anon' ? runningJobId : '' }, location.origin);
     });
   }
   async function smartClick(el, targetKind) {
@@ -102,6 +115,26 @@
       if (res && res.ok) return true;
     }
     return realClick(el);
+  }
+  // 模擬真實點擊回報成功不代表真的點中（例如視窗還在滑入），按完一定要確認結果；
+  // 沒達成就改用一般點擊再按一次。換範本時這裡沒確認，曾導致決行層級視窗卡住、檔號也沒改。
+  async function clickUntil(el, targetKind, doneFn, ms = 1500) {
+    if (!el) return false;
+    await smartClick(el, targetKind);
+    if (await waitFor(doneFn, ms)) return true;
+    if (el.isConnected) {
+      realClick(el);
+      if (await waitFor(doneFn, ms)) return true;
+    }
+    return false;
+  }
+  // 失敗時把視窗收起來（等同取消，不套用），避免畫面卡在對話框
+  function dismissExtModal(modal) {
+    if (!modal || !modal.isConnected) return;
+    try {
+      const cmp = window.Ext && typeof window.Ext.getCmp === 'function' && modal.id ? window.Ext.getCmp(modal.id) : null;
+      if (cmp && typeof cmp.hide === 'function') cmp.hide();
+    } catch (e) { /* ignore */ }
   }
   function canvasHasLevel(level) {
     const el = document.getElementById('決行層級_title');
@@ -113,8 +146,15 @@
     const actClean = String(actual || '').replace(/\s+/g, '');
     return expLines.every((line) => actClean.includes(line));
   }
+  // 擬辦段落＝「擬辦：」本段＋其下「一、」「二、」子項；範本的「1.」「2.」編號會由系統改成一、二、，比對時忽略
+  const LEAD_NUM_RE = /^(?:\d+\s*[.、．)）]|[（(]\s*\d+\s*[)）]|[一二三四五六七八九十]+、|[（(][一二三四五六七八九十]+[)）])\s*/;
+  function draftSectionText(node) {
+    const items = [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => /^KDRichTextBlock-2\d{3}_context$/.test(e.id || ''));
+    return [node ? node.textContent : '', ...items.map((e) => e.textContent)].join('\n');
+  }
   function canvasHasText(node, text) {
-    return textMatchesFull(node && node.textContent, text);
+    const plain = String(text || '').split(/\r?\n/).map((l) => l.trim().replace(LEAD_NUM_RE, '')).join('\n');
+    return textMatchesFull(draftSectionText(node), plain);
   }
   function findVisibleSendError() {
     for (const box of document.querySelectorAll('.x-msgbox')) {
@@ -142,7 +182,7 @@
         resolve();
       }
       window.addEventListener('message', onMsg);
-      window.postMessage({ type: 'GW_KCG_PREPARE_ROUTE', hint }, location.origin);
+      window.postMessage({ type: 'GW_KCG_PREPARE_ROUTE', hint, jobId: runningJobId && runningJobId !== 'anon' ? runningJobId : '' }, location.origin);
     });
   }
 
@@ -201,16 +241,18 @@
   async function fillDraftText(text) {
     const val = String(text || '').trim();
     if (!val) return true;
-    const node = document.getElementById('KDRichTextBlock_2_context');
+    const canvasNode = () => document.getElementById('KDRichTextBlock_2_context');
+    const node = canvasNode();
     if (!node) throw new Error('找不到畫布上的「擬辦」編輯區');
+    // 編輯器重新繪製時會換掉 SVG 文字元素，而且會延遲一下才畫好：每次都重新抓元素、最多等幾秒再判斷
+    const written = (ms) => waitFor(() => canvasHasText(canvasNode(), val), ms, 200);
 
     // 1. 優先走 Chrome debugger 真實滑鼠點擊＋全選清除＋Input.insertText（與人類打字等價）
-    await trustedAction('draftCanvas', 'type');
-    await sleep(220);
-    if (canvasHasText(node, val)) return true;
+    const typed = await trustedAction('draftCanvas', 'type');
+    if (await written(typed && typed.ok ? 4000 : 600)) return true;
 
     // 2. 備援：DOM 點擊＋execCommand / textarea
-    realClick(node);
+    realClick(canvasNode() || node);
     await sleep(150);
     try {
       if (typeof document.execCommand === 'function') {
@@ -224,10 +266,8 @@
       active.dispatchEvent(new Event('input', { bubbles: true }));
       active.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    await sleep(180);
-
     // 嚴格驗證畫布文字是否確實寫入，避免送陳/會跳「內容不可空白！」
-    if (!canvasHasText(node, val)) {
+    if (!(await written(2500))) {
       throw new Error('擬辦文字未能寫入畫布，請手動點一下「擬辦：」確認後再按「送陳/會」');
     }
     return true;
@@ -279,15 +319,19 @@
         await smartClick(mask, 'decisionMask');
         opt = await waitFor(() => findTextEl(document, '#ext-list-2 .x-list-item .x-innerhtml, .x-panel.x-floating .x-list-item .x-innerhtml', new RegExp('^' + level + '$')), 5000);
       }
-      if (!opt) throw new Error(`「決行層級」清單找不到「${level}」`);
-      await smartClick(opt, 'decisionOpt');
+      if (!opt) {
+        dismissExtModal(modal);
+        throw new Error(`「決行層級」清單找不到「${level}」`);
+      }
+      await clickUntil(opt, 'decisionOpt', () => (inpEl ? String(inpEl.value || '').trim() === level : !opt.isConnected), 1000);
       await sleep(150);
     }
 
     const okLabel = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
-    if (okLabel) await smartClick(okLabel, 'decisionOk');
-    await sleep(300);
-    if (!canvasHasLevel(level)) {
+    await sleep(250);
+    const closedWithLevel = () => canvasHasLevel(level) && !isVisible(modal);
+    if (!okLabel || !(await clickUntil(okLabel, 'decisionOk', closedWithLevel))) {
+      dismissExtModal(modal);
       throw new Error(`決行層級未更新為「${level}」，請手動確認後再按「送陳/會」`);
     }
     return true;
@@ -427,16 +471,16 @@
       const hasYears = !yearsInput || !!String(yearsInput.value || '').trim();
       if (hasYears) {
         const okLabel = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
-        if (okLabel) await smartClick(okLabel, 'fileOk');
-        if (await waitFor(() => canvasHasClass(cls), 1400)) return true;
+        if (okLabel && await clickUntil(okLabel, 'fileOk', () => canvasHasClass(cls), 1400)) return true;
         modal = await ensureModal();
       }
     }
 
     await pickFromCaseNoModal(modal, cls, caseNo);
     const okLabel = findTextEl(modal, '.x-button-label', /^確定$/) || findTextEl(modal, '.x-button', /^確定$/);
-    if (okLabel) await smartClick(okLabel, 'fileOk');
-    if (!(await waitFor(() => canvasHasClass(cls), 1800))) {
+    if (!okLabel || !(await clickUntil(okLabel, 'fileOk', () => canvasHasClass(cls), 1800))) {
+      dismissExtModal(document.getElementById('FormCaseNo'));
+      dismissExtModal(modal);
       throw new Error(`已嘗試填入檔號「${cls}」，但畫布尚未更新，請確認檔號視窗後再按「確定」`);
     }
     return true;
@@ -444,9 +488,13 @@
 
   async function runSign(job) {
     await ensureDraft();
+    assertNotCancelled(job);
     const textOk = await fillDraftText(job.text || '');
+    assertNotCancelled(job);
     await selectDecisionLevel(job.level || '');
+    assertNotCancelled(job);
     await selectFileClass(job.fileClass || '', job.caseNo || '');
+    assertNotCancelled(job);
 
     let sent = false;
     if (job.autoSend) {
@@ -460,6 +508,7 @@
         || document.querySelector('#toolActions1 [aria-label="送陳/會"]')
         || document.querySelector('[aria-label="送陳/會"]');
       if (!sendBtn) throw new Error('已填好欄位，但找不到「送陳/會」按鈕');
+      assertNotCancelled(job);
       realClick(sendBtn);
       await sleep(350);
       const sendErr = findVisibleSendError();
@@ -543,6 +592,7 @@
           msg: `✓ 已於「我的意見」填入「${job.label || '意見'}」（找不到「送陳/會」，請自行確認送出）`,
         };
       }
+      assertNotCancelled(job);
       realClick(sendBtn);
       await sleep(350);
       const sendErr = findVisibleSendError();
@@ -564,17 +614,30 @@
   window.addEventListener('message', async (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN') return;
     const job = e.data.job || {};
+    const jobId = job.jobId || '';
+    // 防重入：已有工作在跑就直接拒絕，避免兩個流程同時操作同一組視窗
+    if (runningJobId) {
+      window.postMessage({
+        type: 'GW_KCG_SIGN_DONE', jobId, ok: false, sent: false, msg: '✗ 上一個範本還在填入中，請等它完成後再試',
+      }, location.origin);
+      return;
+    }
+    runningJobId = jobId || 'anon';
     try {
       const isReview = job.mode === 'review' || (job.mode !== 'sign' && detectReviewModeMain());
       const res = isReview ? await runReview(job) : await runSign(job);
-      window.postMessage({ type: 'GW_KCG_SIGN_DONE', ...res }, location.origin);
+      window.postMessage({ type: 'GW_KCG_SIGN_DONE', jobId, ...res }, location.origin);
     } catch (err) {
       window.postMessage({
         type: 'GW_KCG_SIGN_DONE',
+        jobId,
         ok: false,
         sent: false,
         msg: '✗ ' + String((err && err.message) || err),
       }, location.origin);
+    } finally {
+      runningJobId = null;
+      if (jobId) cancelledJobs.delete(jobId);
     }
   });
 })();

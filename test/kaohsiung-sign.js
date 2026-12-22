@@ -571,6 +571,8 @@ async function testStrictGateStopsBeforeSendWhenBlank() {
   };
   // 給 #KDRichTextBlock_2_context 一個非零座標以確認 smart/trusted input 有被呼叫
   d.getElementById('KDRichTextBlock_2_context').getBoundingClientRect = () => ({ left: 100, top: 200, width: 80, height: 20 });
+  // jsdom 沒有 elementFromPoint：模擬座標上最上層就是擬辦畫布
+  d.elementFromPoint = () => d.getElementById('KDRichTextBlock_2_context');
 
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
@@ -1030,7 +1032,7 @@ async function testFullTextMatchAndSendErrorBox() {
     w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
     w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
     w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
-    for (let i = 0; i < 40; i++) { await sleep(80); if (store.lastSign) break; }
+    for (let i = 0; i < 120; i++) { await sleep(80); if (store.lastSign) break; }
     check('P2-1：前 6 字相同但後半段不同時，不誤判寫入成功且不按送陳/會',
       !!store.lastSign && store.lastSign.ok === false && sentClicked === false,
       JSON.stringify({ lastSign: store.lastSign, sentClicked })
@@ -1212,6 +1214,602 @@ async function testExplicitSignModeWithSuggestAndFieldNote() {
   );
 }
 
+// 真實點擊座標被其他元素（如「決行」）蓋住時拒絕；同時連點兩個範本只會派出一件工作
+async function testTrustedCoveredAndReentry() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="canvas"><div id="KDRichTextBlock_2_context"></div></div>
+    <div class="x-button" id="decideBtn"><span class="x-button-label">決行</span></div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  d.getElementById('KDRichTextBlock_2_context').getBoundingClientRect = () => ({ left: 50, top: 60, width: 100, height: 20 });
+  d.elementFromPoint = () => d.querySelector('#decideBtn .x-button-label');
+  let sendCount = 0;
+  const store = {};
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+        remove: (k) => { delete store[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: {
+      id: 'test-ext-id',
+      getManifest: () => ({ version: '1.9.66' }),
+      sendMessage(msg, cb) {
+        if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') sendCount++;
+        if (typeof cb === 'function') cb({ ok: true });
+      },
+    },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  await sleep(60);
+  const resList = [];
+  let signCount = 0;
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'GW_KCG_TRUSTED_RES') resList.push(e.data);
+    if (e.data && e.data.type === 'GW_KCG_SIGN') signCount++;
+  });
+  const hostShadow = d.getElementById('gw-kcg-sign-host').shadowRoot;
+  hostShadow.getElementById('fab').click();
+  await sleep(20);
+  hostShadow.querySelector('#tpl-box .tpl').click();
+  await sleep(20);
+  hostShadow.getElementById('fab').click();
+  await sleep(20);
+  hostShadow.querySelector('#tpl-box .tpl').click();
+  await sleep(30);
+  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'covered', targetKind: 'draftCanvas', action: 'type' }, w.location.origin);
+  await sleep(50);
+  check('真實點擊座標被「決行」蓋住時拒絕，且不送出 GW_KCG_TRUSTED_INPUT',
+    resList.some((r) => r.reqId === 'covered' && r.ok === false) && sendCount === 0,
+    JSON.stringify({ resList, sendCount })
+  );
+  check('工作執行中再點範本不會派出第二件 GW_KCG_SIGN',
+    signCount === 1,
+    JSON.stringify({ signCount })
+  );
+}
+
+// ISOLATED 逾時送出 GW_KCG_CANCEL 後，MAIN 絕不再自動按「送陳/會」
+async function testCancelStopsAutoSend() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="toolActions1"><div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div></div>
+    <div id="canvas">
+      <div id="KDRichTextBlock_2_context">網路公告周知。</div>
+      <div id="決行層級_title">第二層決行</div>
+      <div id="檔號">115/1499/1</div>
+    </div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  let sentClicked = false;
+  d.querySelector('#toolActions1 [aria-label="送陳/會"] .x-button-label').addEventListener('click', () => { sentClicked = true; });
+  let done = null;
+  w.addEventListener('message', (e) => {
+    if (!e.data) return;
+    if (e.data.type === 'GW_KCG_TRUSTED_REQ') w.postMessage({ type: 'GW_KCG_TRUSTED_RES', reqId: e.data.reqId, ok: false }, w.location.origin);
+    if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
+  });
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  const job = { jobId: 'job_cancel_1', docNo: '1159900001', label: '網路公告周知', text: '網路公告周知。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: true, mode: 'sign' };
+  w.postMessage({ type: 'GW_KCG_SIGN', job }, w.location.origin);
+  w.postMessage({ type: 'GW_KCG_CANCEL', jobId: 'job_cancel_1' }, w.location.origin);
+  for (let i = 0; i < 60 && !done; i++) await sleep(100);
+  check('逾時取消後 MAIN 回報失敗且絕不按「送陳/會」',
+    !!done && done.ok === false && done.jobId === 'job_cancel_1' && sentClicked === false,
+    JSON.stringify({ done, sentClicked })
+  );
+}
+
+// 同一個 Chrome 裝了兩份擴充功能：只能有一個「✍ 簽辦範本」，別份工作的模擬輸入請求不回應；
+// 編輯器範本的 {活動}{時間} 從「來文」PDF 文字層帶入（全虛構來文）
+async function testDuplicateInstallAndTemplateVars() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="canvas"><div id="KDRichTextBlock_2_context"></div></div>
+    <iframe class="kd-pdf-frame"></iframe>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  const pdfDoc = d.querySelector('iframe.kd-pdf-frame').contentDocument;
+  pdfDoc.body.innerHTML = '<div class="textLayer">'
+    + ['第 1 頁，共 1 頁', '主旨：檢送本局辦理「115年度虛構資訊研習」實施計畫，請查', '照。', '說明：', '.', '一、研習時間：115年12月10日(星期四)下午1時30分至4時30分。', '二、研習地點：虛構國小電腦教室。']
+      .map((l) => `<span>${l}</span><br>`).join('') + '</div>';
+  // jsdom 沒有排版，innerText 不會依 <br> 換行；用 textContent 模擬檢視器文字層每行換行的樣子
+  for (const tl of pdfDoc.querySelectorAll('.textLayer')) {
+    Object.defineProperty(tl, 'innerText', { get: () => [...tl.querySelectorAll('span')].map((x) => x.textContent).join('\n') });
+  }
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  const store = {};
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+        remove: (k) => { delete store[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.66' }), sendMessage(msg, cb) { if (typeof cb === 'function') cb({ ok: true }); } },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.GW_SIGN_TEMPLATES = [{ label: '出差研習', text: '擬：\n1.職將報名參加「{活動}」，會議時間為{時間}，已完成線上報名登記', level: '第二層決行' }];
+  w.eval(fs.readFileSync('extension/kcg-incoming.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  // 第二份擴充功能：各自的 ISOLATED world 旗標是分開的，但 DOM 共用
+  w.__gwKcgEditor = false;
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  await sleep(60);
+  check('裝了兩份時只出現一個「✍ 簽辦範本」並顯示重複安裝提醒',
+    d.querySelectorAll('#gw-kcg-sign-host').length === 1 && !!d.getElementById('gw-kcg-dup-warn'),
+    JSON.stringify({ hosts: d.querySelectorAll('#gw-kcg-sign-host').length, warn: !!d.getElementById('gw-kcg-dup-warn') })
+  );
+
+  const signs = [];
+  const resList = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'GW_KCG_SIGN') signs.push(e.data.job);
+    if (e.data && e.data.type === 'GW_KCG_TRUSTED_RES') resList.push(e.data);
+  });
+  const sh = d.getElementById('gw-kcg-sign-host').shadowRoot;
+  sh.getElementById('fab').click();
+  await sleep(20);
+  const btn = [...sh.querySelectorAll('#tpl-box .tpl')].find((b) => b.textContent.startsWith('出差研習'));
+  btn.click();
+  for (let i = 0; i < 50 && !signs.length; i++) await sleep(20);
+  const job = signs[0] || {};
+  check('編輯器範本的 {活動}{時間} 從來文 PDF 文字層帶入',
+    job.text === '擬：\n1.職將報名參加「115年度虛構資訊研習」，會議時間為115年12月10日（星期四）下午1時30分至4時30分，已完成線上報名登記'
+      && job.hasUnresolvedPlaceholder === false,
+    JSON.stringify(job)
+  );
+  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'otherJob', targetKind: 'draftCanvas', action: 'type', jobId: 'job_of_other_copy' }, w.location.origin);
+  await sleep(50);
+  check('別份擴充功能的工作（jobId 不符）送來的模擬輸入請求不回應',
+    !resList.some((r) => r.reqId === 'otherJob'),
+    JSON.stringify(resList)
+  );
+}
+
+// 畫面停在「簽」時：先切到「來文」讀 PDF 文字層帶入變數、再切回「簽」；
+// MAIN 寫入畫布時，編輯器延遲重繪並換掉 SVG 文字元素也要判斷為寫入成功（全虛構來文）
+async function testIncomingSwitchAndDelayedCanvas() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="segDocSelector">
+      <div class="x-button" id="segIn"><span class="x-button-label">來文</span></div>
+      <div class="x-button x-button-pressed" id="segSign"><span class="x-button-label">簽(1)</span></div>
+    </div>
+    <div id="canvas"><div id="KDRichTextBlock_2_context"></div></div>
+    <iframe class="kd-pdf-frame"></iframe>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  const pdfDoc = d.querySelector('iframe.kd-pdf-frame').contentDocument;
+  const taps = [];
+  d.querySelector('#segIn .x-button-label').addEventListener('click', () => {
+    taps.push('來文');
+    setTimeout(() => {
+      pdfDoc.body.innerHTML = '<div class="textLayer"></div>';
+      const tl = pdfDoc.querySelector('.textLayer');
+      const lines = ['主旨：檢送虛構國中辦理115學年度1月「虛構領域」教師研習，請查照。', '說明：', '一、研習時間：116年1月25日(一)9時00分至12時30分', '二、研習地點：虛構國中電腦教室'];
+      Object.defineProperty(tl, 'innerText', { get: () => lines.join('\n') });
+    }, 150);
+  });
+  d.querySelector('#segSign .x-button-label').addEventListener('click', () => taps.push('簽'));
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  const store = {};
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+        remove: (k) => { delete store[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.66' }), sendMessage(msg, cb) { if (typeof cb === 'function') cb({ ok: true }); } },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.GW_SIGN_TEMPLATES = [{ label: '出差研習', text: '擬：\n1.職將報名參加「{活動}」，會議時間為{時間}', level: '第二層決行' }];
+  w.eval(fs.readFileSync('extension/kcg-incoming.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  await sleep(60);
+  const signs = [];
+  w.addEventListener('message', (e) => { if (e.data && e.data.type === 'GW_KCG_SIGN') signs.push(e.data.job); });
+  const sh = d.getElementById('gw-kcg-sign-host').shadowRoot;
+  sh.getElementById('fab').click();
+  await sleep(20);
+  [...sh.querySelectorAll('#tpl-box .tpl')].find((b) => b.textContent.startsWith('出差研習')).click();
+  for (let i = 0; i < 40 && !signs.length; i++) await sleep(100);
+  const job = signs[0] || {};
+  check('畫面停在「簽」時先切到「來文」讀取變數、讀完切回「簽」',
+    job.text === '擬：\n1.職將報名參加「115學年度1月「虛構領域」教師研習」，會議時間為116年1月25日（一）9時00分至12時30分'
+      && taps.join(',') === '來文,簽',
+    JSON.stringify({ text: job.text, taps })
+  );
+
+  // MAIN：模擬輸入回報成功後 0.8 秒，編輯器才把整個 SVG 文字元素換成新的
+  const dom2 = new JSDOM(`<!doctype html><html><body>
+    <div id="canvas">
+      <div id="KDRichTextBlock_2_context"></div>
+      <div id="決行層級_title">第二層決行</div>
+      <div id="檔號">115/1499/1</div>
+    </div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w2 = dom2.window;
+  const d2 = w2.document;
+  w2.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w2.dispatchEvent(new w2.MessageEvent('message', { data, origin: origin || w2.location.origin, source: w2 }));
+    }, 0);
+  };
+  let done = null;
+  w2.addEventListener('message', (e) => {
+    if (!e.data) return;
+    if (e.data.type === 'GW_KCG_TRUSTED_REQ') {
+      w2.postMessage({ type: 'GW_KCG_TRUSTED_RES', reqId: e.data.reqId, ok: true }, w2.location.origin);
+      if (e.data.targetKind === 'draftCanvas') {
+        setTimeout(() => {
+          const old = d2.getElementById('KDRichTextBlock_2_context');
+          const fresh = d2.createElement('div');
+          fresh.id = 'KDRichTextBlock_2_context';
+          fresh.textContent = '網路公告周知。';
+          old.replaceWith(fresh);
+        }, 800);
+      }
+    }
+    if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
+  });
+  w2.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w2.postMessage({ type: 'GW_KCG_SIGN', job: { jobId: 'job_delay_1', docNo: '1159900001', label: '網路公告周知', text: '網路公告周知。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: false, mode: 'sign' } }, w2.location.origin);
+  for (let i = 0; i < 150 && !done; i++) await sleep(100);
+  check('畫布延遲重繪並換掉文字元素時仍判斷為寫入成功（不誤報「未能寫入畫布」）',
+    !!done && done.ok === true && !/未能寫入畫布/.test(done.msg || ''),
+    JSON.stringify(done)
+  );
+}
+
+// 陳會流程清單頁：依範本會辦對象自動在「流程變更」裡排會辦（一位順會、多位分會、第一層決行最後陳校長）並按「儲存」；
+// 找不到對象時關閉視窗不動流程；絕不按「送出」（模擬公文系統的流程設計視窗函式，姓名皆虛構）
+async function testRoutingAutoCoFlow() {
+  async function run({ level, coUnits, withPrincipal = false, mode = 'sign', noPersonnel = false, vagueGuidance = false }) {
+    const dom = new JSDOM(`<!doctype html><html><body>
+      <main><div>公文文號：1159900001</div><form name="form1">
+        <select name="oddf09Id"><option value="-1">一層決行</option><option value="-2" selected>二層決行</option></select>
+        <input type="hidden" name="workFlowXml" value="<陳核流程>預設</陳核流程>">
+        <button type="button" id="doOpenWorkFlow">流程變更</button>
+        <button type="submit" id="updateSubmit">送出</button>
+      </form></main>
+    </body></html>`, { runScripts: 'outside-only', url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s08.jsp' });
+    const w = dom.window;
+    const d = w.document;
+    Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    w.postMessage = (data, origin) => {
+      setTimeout(() => { w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w })); }, 0);
+    };
+    const log = [];
+    d.getElementById('updateSubmit').addEventListener('click', (e) => { e.preventDefault(); log.push('送出'); });
+    // 模擬 workFlow.js：全域 _flowArrays/_flowObjs/_flowCurrent 與 addJsonToFlow（分會連續成一組，接在組尾）
+    w.eval(`
+      var _flowArrays = [], _flowObjs = [], _flowCurrent = null;
+      function _rebuild() { _flowObjs = _flowArrays.map(function (f) { return { f: f, setCurrent: function () { _flowCurrent = this; } }; }); }
+      function addJsonToFlow(o) {
+        var idx = _flowObjs.indexOf(_flowCurrent);
+        var c = _flowArrays[idx];
+        if (c.nodeType === '2' && c.nodeMethod === '2') {
+          while (idx + 1 < _flowArrays.length && _flowArrays[idx + 1].nodeType === '2' && _flowArrays[idx + 1].nodeMethod === '2') idx++;
+        }
+        _flowArrays.splice(idx + 1, 0, o);
+        _rebuild();
+        _flowCurrent = _flowObjs[idx + 1];
+      }
+      function getXmlData() {
+        return '<陳核流程>' + _flowArrays.map(function (f) { return '<收件者 JobType="' + f.jobType + '"  JobNo="' + f.jobNo + '" JobName="' + f.jobName + '" NodeType="' + f.nodeType + '" NodeMethod="' + f.nodeMethod + '" />'; }).join('') + '</陳核流程>';
+      }
+      var _depts = { '1': [['校長室', 'D01']], '2': [['教務處', 'D02'], ['學務處', 'D03'], ['總務處', 'D04'], ['輔導室', 'D05'], ['人事室', 'D06'], ['幼兒園', 'D07'], ['教師會', 'D08']] };
+      if (${noPersonnel ? 'true' : 'false'}) _depts['2'] = _depts['2'].filter(function (x) { return x[0] !== '人事室'; });
+      var _members = {
+        'D01': [{ empName: '王校長', jobName: '校長', jobNo: 'P01', roleName: '核稿主管' }],
+        'D03': [{ empName: '陳乙', jobName: '生教組長', jobNo: 'S02', roleName: '承辦人' }, { empName: '林甲', jobName: '學務主任', jobNo: 'S01', roleName: '基層主管' }],
+        'D04': [{ empName: '張丙', jobName: '總務主任', jobNo: 'G01', roleName: '基層主管' }, { empName: '鄭庚', jobName: '幹事', jobNo: 'G02', roleName: '承辦人' }],
+        'D05': ${vagueGuidance ? "[{ empName: '李丁', jobName: '輔導組長', jobNo: 'C01', roleName: '基層主管' }, { empName: '趙癸', jobName: '特教組長', jobNo: 'C02', roleName: '基層主管' }]" : "[{ empName: '李丁', jobName: '輔導主任', jobNo: 'C01', roleName: '基層主管' }]"},
+        'D06': [{ empName: '吳戊', jobName: '人事主任', jobNo: 'H01', roleName: '基層主管' }, { empName: '吳戊', jobName: '人事主任', jobNo: 'H01', roleName: '基層主管' }],
+        'D02': [{ empName: '周己', jobName: '教務主任', jobNo: 'A01', roleName: '基層主管' }],
+        'D08': [{ empName: '鄧子', jobName: '教師會長', jobNo: 'U01', roleName: '承辦人' }],
+        'D07': [{ empName: '何辛', jobName: '教保員', jobNo: 'K02', roleName: '承辦人' }, { empName: '許壬', jobName: '教保員兼幼兒園主任', jobNo: 'K01', roleName: '基層主管' }],
+      };
+      function loadDepartment(kind) {
+        return JSON.stringify([{ depName: '虛構國小', depNo: 'D00', isLink: false, jobType: '單位', children: _depts[kind].map(function (x, i) { return { depName: x[0], depNo: x[1], id: String(i + 1), isLink: true, jobType: '單位', jobNo: '*' + x[1] + '08', jobName: x[0], empName: x[0], children: [] }; }) }]);
+      }
+      function loadMember(node) {
+        var dep = node.original;
+        return (_members[dep.depNo] || []).map(function (m) { return Object.assign({ depNo: dep.depNo, depName: dep.depName }, m); });
+      }
+    `);
+    const base = [
+      { jobType: '人員', jobNo: 'T01', jobName: '資訊組長', empName: '承辦', nodeType: '1', nodeMethod: '1', flag: '目前' },
+      { jobType: '人員', jobNo: 'A01', jobName: '教務主任', empName: '周己', nodeType: '1', nodeMethod: '1' },
+    ];
+    if (withPrincipal) base.push({ jobType: '人員', jobNo: 'P01', jobName: '校長', empName: '王校長', nodeType: '1', nodeMethod: '1' });
+    d.getElementById('doOpenWorkFlow').addEventListener('click', () => {
+      log.push('流程變更');
+      setTimeout(() => {
+        w._flowArrays = base.map((x) => ({ ...x }));
+        w._rebuild();
+        w._flowCurrent = w._flowObjs[0];
+        const win = d.createElement('div');
+        win.id = 'workflowWindow';
+        win.innerHTML = '<div class="popup-workflow"><button type="button" class="btn-close">close</button><div id="workflow-body"><button name="doCommit">儲存</button></div></div>';
+        d.body.appendChild(win);
+        win.querySelector('button[name="doCommit"]').addEventListener('click', () => {
+          log.push('儲存');
+          d.querySelector('input[name="workFlowXml"]').value = w.getXmlData();
+          win.remove();
+        });
+        win.querySelector('.btn-close').addEventListener('click', () => { log.push('關閉'); win.remove(); });
+      }, 100);
+    });
+    const store = { kcgRoutingHint: { docNo: '1159900001', label: '研習', level, fileClass: '1499', coUnits, mode, ts: Date.now() } };
+    w.chrome = {
+      storage: {
+        local: {
+          get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+          set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+          remove: (k) => { delete store[k]; return Promise.resolve(); },
+        },
+        onChanged: { addListener() {} },
+      },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    w.eval(fs.readFileSync('extension/kcg-co-units.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-flow-main.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-odis.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/odis.js', 'utf8'));
+    for (let i = 0; i < 80 && !d.getElementById('gw-kcg-routing-banner'); i++) await sleep(100);
+    const xml = d.querySelector('input[name="workFlowXml"]').value;
+    const nodes = [...xml.matchAll(/JobName="([^"]*)" NodeType="(\d)" NodeMethod="(\d)"/g)].map((m) => `${m[1]}:${m[2]}${m[3]}`);
+    const warns = [...d.querySelectorAll('.gw-kcg-flow-warn')].map((x) => x.textContent);
+    return { log, banner: (d.getElementById('gw-kcg-routing-banner') || {}).textContent || '', xml, nodes, warns };
+  }
+  const a = await run({ level: '第一層決行', coUnits: [{ unit: '人事主任', parent: '人事室' }] });
+  check('自動排流程：只會辦人事主任時用順會並在最後陳校長，按「儲存」但不按「送出」',
+    a.log.join(',') === '流程變更,儲存' && a.nodes.join('>') === '資訊組長:11>教務主任:11>人事主任:21>校長:11' &&
+      a.banner.includes('已自動排好會辦流程：人事主任') && !a.banner.includes('會辦提醒'),
+    JSON.stringify(a)
+  );
+  const b = await run({ level: '第二層決行', coUnits: [{ unit: '學務處', parent: '' }, { unit: '總務處', parent: '' }, { unit: '輔導處', parent: '' }] });
+  check('自動排流程：文會多個處室時選各處主任並用「分會」，二層決行不加校長',
+    b.log.join(',') === '流程變更,儲存' && b.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:22>總務主任:22>輔導主任:22' && b.banner.includes('（分會）'),
+    JSON.stringify(b)
+  );
+  const c = await run({ level: '第一層決行', coUnits: [{ unit: '人事主任', parent: '人事室' }], withPrincipal: true });
+  check('自動排流程：流程原本已有校長時，會辦插在校長之前且不重複加校長',
+    c.nodes.join('>') === '資訊組長:11>教務主任:11>人事主任:21>校長:11' && !c.log.includes('送出'),
+    JSON.stringify(c)
+  );
+  const e = await run({ level: '第二層決行', coUnits: [{ unit: '不存在處', parent: '' }] });
+  check('自動排流程：找不到會辦對象時關閉視窗、流程不變並提醒手動排，不按「送出」',
+    e.log.join(',') === '流程變更,關閉' && e.xml.includes('預設') && e.banner.includes('找不到「不存在處」') && e.banner.includes('會辦提醒'),
+    JSON.stringify(e)
+  );
+  const g = await run({ level: '第二層決行', coUnits: [{ unit: '人事主任', parent: '人事室' }, { unit: '幼兒園', parent: '' }, { unit: '輔導處', parent: '' }] });
+  check('自動排流程：「人事主任／人事室」會人事室主管、幼兒園靠「主管」角色找到「教保員兼幼兒園主任」、輔導處對到輔導室',
+    g.nodes.join('>') === '資訊組長:11>教務主任:11>人事主任:22>教保員兼幼兒園主任:22>輔導主任:22' && !g.log.includes('送出'),
+    JSON.stringify(g)
+  );
+  const demo = await run({ level: '第一層決行', coUnits: [{ unit: '人事主任（請改姓名）', parent: '人事室' }] });
+  check('自動排流程：會辦對象還是範例字「人事主任（請改姓名）」時不排流程、不儲存，提醒到設定頁修改',
+    demo.log.join(',') === '流程變更,關閉' && demo.xml.includes('預設') && demo.banner.includes('範例字「人事主任（請改姓名）」'),
+    JSON.stringify(demo)
+  );
+  const h = await run({ level: '第二層決行', coUnits: [{ unit: '人事室', parent: '' }], noPersonnel: true });
+  check('自動排流程：本校沒有人事室時依分層負責明細表改會總務處主管，並用紅框請使用者核對',
+    h.nodes.join('>') === '資訊組長:11>教務主任:11>總務主任:21' && h.warns.length === 1 && h.warns[0].includes('本校沒有人事室，依分層負責明細表改會總務處'),
+    JSON.stringify(h)
+  );
+  const k = await run({ level: '第二層決行', coUnits: [{ unit: '陳乙', parent: '學務處' }, { unit: '不在名單的人', parent: '學務處' }] });
+  check('自動排流程：指定人員找得到就會本人；找不到的那位不加、也不改找處室主管，用紅框提醒自行加入',
+    k.nodes.join('>') === '資訊組長:11>教務主任:11>生教組長:21' && k.log.join(',') === '流程變更,儲存' &&
+      k.warns.length === 1 && k.warns[0].includes('學務處裡找不到「不在名單的人」或不只一位，沒有加入'),
+    JSON.stringify(k)
+  );
+  const v = await run({ level: '第二層決行', coUnits: [{ unit: '學務處', parent: '' }, { unit: '輔導處', parent: '' }], vagueGuidance: true });
+  check('自動排流程：處室有好幾位主管又對不到主任職稱時不猜，只加確定的學務主任並用紅框提醒',
+    v.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:21' && v.warns.length === 1 && v.warns[0].includes('輔導室的主管不確定是哪一位'),
+    JSON.stringify(v)
+  );
+  const x = await run({ level: '第二層決行', coUnits: [{ unit: '生教組長', parent: '' }, { unit: '教師會', parent: '' }, { unit: '人事', parent: '' }] });
+  check('自動排流程：沒填所屬單位時只認完全相同的職稱／姓名；「教師會」「人事」這種部分相同不加，用紅框提醒',
+    x.nodes.join('>') === '資訊組長:11>教務主任:11>生教組長:21' && x.warns.length === 2 &&
+      x.warns.some((w) => w.includes('找不到「教師會」')) && x.warns.some((w) => w.includes('找不到「人事」')),
+    JSON.stringify(x)
+  );
+  const f = await run({ level: '第二層決行', coUnits: [{ unit: '人事主任', parent: '人事室' }], mode: 'review' });
+  check('自動排流程：主管核稿／會辦意見模式不動流程',
+    !f.log.length && f.xml.includes('預設'),
+    JSON.stringify(f)
+  );
+}
+
+// 換範本（決行層級／檔號不同）：模擬真實點擊回報成功卻沒點中「確定」時，要改用一般點擊補按，不可卡在決行層級視窗
+async function testSwitchTemplateLevelWhenTrustedMisses() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="canvas">
+      <div id="KDRichTextBlock_2_context">舊範本文字。</div>
+      <div id="決行層級_title">第一層決行必填</div>
+      <div id="檔號">115/1499/1</div>
+    </div>
+    <div id="ext-FormDraftTopMark-1" class="x-floating" style="display:none" data-gw-visible-mock="1">
+      <div id="ext-selectfield-1" class="x-field"><input name="決行層級_title" value="第一層決行"><div class="x-field-mask" data-gw-visible-mock="1"></div></div>
+      <div class="x-button"><span class="x-button-label">確定</span></div>
+    </div>
+    <div class="x-panel x-floating" id="lvList" style="display:none"><div class="x-list-item"><div class="x-innerhtml">第一層決行</div></div><div class="x-list-item"><div class="x-innerhtml">第二層決行</div></div></div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  const modal = d.getElementById('ext-FormDraftTopMark-1');
+  const inp = modal.querySelector('input');
+  const list = d.getElementById('lvList');
+  // jsdom 沒有排版：用 display 判斷顯示與否
+  w.Element.prototype.getClientRects = function () { return this.isConnected && w.getComputedStyle(this).display !== 'none' && !(this.closest && this.closest('[style*="display:none"]')) ? [{}] : []; };
+  d.getElementById('決行層級_title').addEventListener('click', () => { modal.style.display = ''; });
+  modal.querySelector('.x-field-mask').addEventListener('click', () => { list.style.display = ''; });
+  for (const it of list.querySelectorAll('.x-innerhtml')) it.addEventListener('click', () => { inp.value = it.textContent; list.style.display = 'none'; });
+  let okSynthetic = 0;
+  modal.querySelector('.x-button-label').addEventListener('click', () => {
+    okSynthetic++;
+    d.getElementById('決行層級_title').textContent = inp.value + '必填';
+    modal.style.display = 'none';
+  });
+  let done = null;
+  w.addEventListener('message', (e) => {
+    if (!e.data) return;
+    if (e.data.type === 'GW_KCG_TRUSTED_REQ') {
+      // 文字照常寫入；其餘模擬點擊都「回報成功但沒點中」
+      if (e.data.targetKind === 'draftCanvas') d.getElementById('KDRichTextBlock_2_context').textContent = '新範本文字。';
+      w.postMessage({ type: 'GW_KCG_TRUSTED_RES', reqId: e.data.reqId, ok: true }, w.location.origin);
+    }
+    if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
+  });
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.postMessage({ type: 'GW_KCG_SIGN', job: { jobId: 'job_switch_1', docNo: '1159900001', label: '新範本', text: '新範本文字。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: false, mode: 'sign' } }, w.location.origin);
+  for (let i = 0; i < 150 && !done; i++) await sleep(100);
+  check('換範本時模擬點擊沒點中「確定」會改用一般點擊補按，決行層級改成功且視窗關閉',
+    !!done && done.ok === true && /第二層決行/.test(d.getElementById('決行層級_title').textContent) && modal.style.display === 'none' && okSynthetic >= 1,
+    JSON.stringify({ done, level: d.getElementById('決行層級_title').textContent, modal: modal.style.display, okSynthetic })
+  );
+}
+
+// 擬辦多行：第一行進「擬辦：」本段、其餘各行按 Enter 成為一、二、子項（去掉範本自己的 1. 2. 編號）；
+// 覆蓋時先從最後一個舊子項往回刪；MAIN 比對整個擬辦段落（全虛構文字）
+async function testMultiLineDraftSteps() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="canvas">
+      <div id="KDRichTextBlock_2_context">舊擬辦</div>
+      <div id="KDRichTextBlock-2001_context">舊子項一</div>
+      <div id="KDRichTextBlock-2002_context">舊子項二</div>
+    </div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  for (const id of ['KDRichTextBlock_2_context', 'KDRichTextBlock-2001_context', 'KDRichTextBlock-2002_context']) {
+    d.getElementById(id).getBoundingClientRect = () => ({ left: 50, top: 60, width: 100, height: 20 });
+  }
+  d.elementFromPoint = () => d.getElementById('KDRichTextBlock-2002_context');
+  const sent = [];
+  w.confirm = () => true;
+  w.chrome = {
+    storage: { local: { get: (k, cb) => { if (typeof cb === 'function') cb({}); return Promise.resolve({}); }, set: () => Promise.resolve(), remove: () => Promise.resolve() }, onChanged: { addListener() {} } },
+    runtime: {
+      id: 'test-ext-id', getManifest: () => ({ version: '1.9.66' }),
+      sendMessage(msg, cb) {
+        if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') {
+          sent.push(msg);
+          // 模擬編輯器：清掉舊子項、本段寫第一行、Enter 長出子項
+          for (const e of d.querySelectorAll('[id^="KDRichTextBlock-2"]')) e.remove();
+          const texts = (msg.steps || []).filter((x) => typeof x.t === 'string').map((x) => x.t);
+          d.getElementById('KDRichTextBlock_2_context').textContent = texts[0] || '';
+          texts.slice(1).forEach((t, i) => {
+            const it = d.createElement('div');
+            it.id = `KDRichTextBlock-20${String(i + 1).padStart(2, '0')}_context`;
+            it.textContent = t;
+            d.getElementById('canvas').appendChild(it);
+          });
+        }
+        if (typeof cb === 'function') cb({ ok: true });
+      },
+    },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.GW_SIGN_TEMPLATES = [{ label: '兩點', text: '擬：\n1.職將參加虛構研習\n2.敬會人事主任', level: '第二層決行' }];
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  await sleep(60);
+  let done = null;
+  w.addEventListener('message', (e) => { if (e.data && e.data.type === 'GW_KCG_SIGN_DONE') done = e.data; });
+  const sh = d.getElementById('gw-kcg-sign-host').shadowRoot;
+  sh.getElementById('fab').click();
+  await sleep(20);
+  const auto = sh.getElementById('auto-send');
+  if (auto) auto.checked = false;
+  [...sh.querySelectorAll('#tpl-box .tpl')].find((b) => b.textContent.startsWith('兩點')).click();
+  for (let i = 0; i < 100 && !sent.length; i++) await sleep(50);
+  const steps = (sent[0] && sent[0].steps) || [];
+  const expect = [
+    { k: 'selectAll' }, { k: 'backspace' }, { k: 'backspace' },
+    { k: 'selectAll' }, { k: 'backspace' }, { k: 'backspace' },
+    { k: 'selectAll' }, { k: 'backspace' },
+    { t: '擬：' }, { k: 'enter' }, { t: '職將參加虛構研習' }, { k: 'enter' }, { t: '敬會人事主任' },
+  ];
+  check('擬辦多行轉成按鍵步驟：先刪 2 個舊子項、清本段，再逐行 Enter 成一、二、子項並去掉 1. 2. 編號',
+    JSON.stringify(steps) === JSON.stringify(expect) && sent[0].text === undefined,
+    JSON.stringify(sent[0])
+  );
+  for (let i = 0; i < 100 && !done; i++) await sleep(100);
+  check('MAIN 以「擬辦：」本段＋子項比對，多行擬辦判定寫入成功',
+    !!done && !/未能寫入畫布/.test(done.msg || '') && d.getElementById('KDRichTextBlock-2002_context').textContent === '敬會人事主任',
+    JSON.stringify(done)
+  );
+}
+
 Promise.resolve()
   .then(testFileClassTable)
   .then(testOptionsKcgPicker)
@@ -1230,6 +1828,13 @@ Promise.resolve()
   .then(testTemplateVarsAndReviewFilter)
   .then(testFullTextMatchAndSendErrorBox)
   .then(testExplicitSignModeWithSuggestAndFieldNote)
+  .then(testTrustedCoveredAndReentry)
+  .then(testCancelStopsAutoSend)
+  .then(testDuplicateInstallAndTemplateVars)
+  .then(testIncomingSwitchAndDelayedCanvas)
+  .then(testRoutingAutoCoFlow)
+  .then(testSwitchTemplateLevelWhenTrustedMisses)
+  .then(testMultiLineDraftSteps)
   .then(() => {
     console.log(results.join('\n'));
     process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);

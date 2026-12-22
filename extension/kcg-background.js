@@ -54,7 +54,34 @@
           });
           await new Promise((r) => setTimeout(r, 50));
         }
-        if (msg.text) {
+        // 擬辦多行：依序執行白名單按鍵（全選、Backspace、Enter）與文字輸入，總長與步數都有上限
+        if (Array.isArray(msg.steps) && msg.steps.length <= 120) {
+          const KEYS = {
+            backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
+            enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
+          };
+          let budget = 2000;
+          for (const st of msg.steps) {
+            if (st && st.k === 'selectAll') {
+              await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+              await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+            } else if (st && KEYS[st.k]) {
+              const k = KEYS[st.k];
+              // Enter 照真實鍵盤送 keyDown（帶 \r），與手動按 Enter 一樣產生新子項
+              await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent',
+                Object.assign(st.k === 'enter' ? { type: 'keyDown', text: '\r', unmodifiedText: '\r' } : { type: 'rawKeyDown' }, k));
+              await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, k));
+            } else if (st && typeof st.t === 'string' && st.t && budget > 0) {
+              const piece = st.t.slice(0, budget);
+              budget -= piece.length;
+              await chrome.debugger.sendCommand(target, 'Input.insertText', { text: piece });
+            } else {
+              continue;
+            }
+            // 每一步讓編輯器有時間重繪（新增／移除子項會重建 SVG）
+            await new Promise((r) => setTimeout(r, st && st.k ? 160 : 120));
+          }
+        } else if (msg.text) {
           const safeText = String(msg.text).slice(0, 2000);
           await chrome.debugger.sendCommand(target, 'Input.insertText', { text: safeText });
           await new Promise((r) => setTimeout(r, 150));

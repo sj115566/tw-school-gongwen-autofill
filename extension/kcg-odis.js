@@ -137,8 +137,10 @@
         isMain: false,
       }));
     if (rawItems.length) {
-      const mainIdx = rawItems.findIndex((it) => /本文/.test(it.rawFileName));
-      const pdfIdx = mainIdx >= 0 ? mainIdx : rawItems.findIndex((it) => !it.attchNo && /\.pdf$/i.test(it.name));
+      // 主文只標記 PDF：本文若只有 .odt/.docx，交給 panel 依內容判斷，避免走轉檔路徑
+      const isPdf = (it) => /\.pdf$/i.test(it.name) || /\.pdf$/i.test(it.rawFileName);
+      const mainIdx = rawItems.findIndex((it) => /本文/.test(it.rawFileName) && isPdf(it));
+      const pdfIdx = mainIdx >= 0 ? mainIdx : rawItems.findIndex((it) => !it.attchNo && isPdf(it));
       if (pdfIdx >= 0) rawItems[pdfIdx].isMain = true;
     }
     const items = rawItems.map(({ fileNo, serverId, name, isMain }) => ({ fileNo, serverId, name, isMain }));
@@ -369,10 +371,37 @@
     back.querySelector('.gw-modal-x').addEventListener('click', close);
     back.querySelector('#gw-bm-cancel').addEventListener('click', close);
     go.addEventListener('click', () => {
-      const selectedTrs = boxes.filter((cb) => cb.checked).map((cb) => cands[Number(cb.dataset.i)].tr);
-      if (!selectedTrs.length) return;
+      const picked = boxes.filter((cb) => cb.checked).map((cb) => cands[Number(cb.dataset.i)]);
+      if (!picked.length) return;
+      // 視窗開著時清單可能已重新整理：依文號重新找回目前畫面上的列，找不到就不送
+      const fresh = getKcgArchiveCandidates(doc, helpers && helpers.cleanCellText);
+      const selectedTrs = [];
+      const missing = [];
+      for (const c of picked) {
+        const hit = c.tr.isConnected ? c : fresh.find((f) => f.docNo === c.docNo);
+        if (hit) selectedTrs.push(hit.tr);
+        else missing.push(c.docNo);
+      }
+      const fail = (msg) => {
+        const old = doc.getElementById('gw-kcg-archive-fail');
+        if (old) old.remove();
+        const bar = doc.createElement('div');
+        bar.id = 'gw-kcg-archive-fail';
+        bar.className = 'gw-kcg-close-warn';
+        bar.setAttribute('role', 'alert');
+        bar.textContent = msg;
+        const target = doc.querySelector('main') || doc.body;
+        if (target) target.insertBefore(bar, target.firstChild);
+      };
+      if (missing.length) {
+        refresh();
+        count.textContent = `✗ 清單已更新，找不到：${missing.join('、')}，請關閉後重新開啟批次歸檔`;
+        return;
+      }
       close();
-      submitKcgArchiveSelection(doc, selectedTrs);
+      if (!submitKcgArchiveSelection(doc, selectedTrs)) {
+        fail('✗ 批次歸檔未送出：勾選核對失敗或找不到系統的「送歸檔」按鈕，請重新整理清單後再試');
+      }
     });
     doc.body.appendChild(back);
     if (helpers && helpers.trapFocus) releaseFocus = helpers.trapFocus(back, doc.querySelector('.gw-btn.batch-archive'));
@@ -1303,10 +1332,90 @@
     '第四層決行': { val: '-4', textRe: /四層|第四層/ },
   };
 
+  // 依範本的會辦對象自動排「流程變更」：開視窗 → 請 kcg-flow-main.js（MAIN）用公文系統自己的函式加會辦關卡
+  // （一位用順會、兩位以上用分會；第一層決行再接校長陳核）→ 按「儲存」。
+  // 「儲存」只把流程寫回本頁（workFlowXml）並關閉視窗，不會送出；最後的「送出」永遠留給使用者。
+  const kcgSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function kcgWaitFor(fn, timeout = 8000, step = 150) {
+    const end = Date.now() + timeout;
+    for (;;) {
+      let v = null;
+      try { v = fn(); } catch (e) { v = null; }
+      if (v) return v;
+      if (Date.now() > end) return null;
+      await kcgSleep(step);
+    }
+  }
+  function kcgFlowXml(doc) {
+    const inp = doc.querySelector('input[name="workFlowXml"]');
+    return inp ? String(inp.value || '') : '';
+  }
+  function kcgAskFlowBuild(coUnits, addPrincipal, timeoutMs = 20000) {
+    const jobId = 'flow_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    return new Promise((resolve) => {
+      const off = () => { clearTimeout(timer); window.removeEventListener('message', on); };
+      const timer = setTimeout(() => { off(); resolve({ ok: false, msg: '「流程變更」視窗沒有回應' }); }, timeoutMs);
+      function on(e) {
+        if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_FLOW_BUILT' || e.data.jobId !== jobId) return;
+        off();
+        resolve(e.data);
+      }
+      window.addEventListener('message', on);
+      window.postMessage({ type: 'GW_KCG_FLOW_BUILD', jobId, coUnits, addPrincipal: !!addPrincipal }, location.origin);
+    });
+  }
+  async function applyKcgAutoRoute(doc, coList, addPrincipal) {
+    const openBtn = doc.getElementById('doOpenWorkFlow');
+    if (!openBtn) return { ok: false, msg: '找不到「流程變更」按鈕' };
+    openBtn.click();
+    const body = await kcgWaitFor(() => {
+      const b = doc.getElementById('workflow-body');
+      return b && b.querySelector('button[name="doCommit"]') ? b : null;
+    }, 10000);
+    const closeWin = () => {
+      const x = doc.querySelector('#workflowWindow .btn-close');
+      if (x) x.click();
+    };
+    if (!body) return { ok: false, msg: '「流程變更」視窗沒有開啟' };
+    const res = await kcgAskFlowBuild(coList.map((c) => ({ unit: String(c.unit || '').trim(), parent: String(c.parent || '').trim() })), addPrincipal);
+    if (!res || !res.ok) {
+      closeWin();
+      return { ok: false, msg: `沒辦法自動排會辦流程（${(res && res.msg) || '未知原因'}），流程維持原樣` };
+    }
+    const jobNos = Array.isArray(res.jobNos) ? res.jobNos : [];
+    if (!jobNos.length) {
+      closeWin();
+      return { ok: true, msg: '流程裡已經有這些會辦對象' };
+    }
+    const commit = body.querySelector('button[name="doCommit"]');
+    if (!commit || !commit.isConnected) {
+      closeWin();
+      return { ok: false, msg: '找不到「流程變更」視窗的「儲存」按鈕' };
+    }
+    commit.click();
+    const closed = await kcgWaitFor(() => {
+      const win = doc.getElementById('workflowWindow');
+      return !win || !win.isConnected || win.style.display === 'none' ? true : null;
+    }, 5000);
+    const after = kcgFlowXml(doc);
+    if (!closed || !jobNos.every((no) => after.includes(`"${no}"`))) {
+      return { ok: false, msg: '按「儲存」時公文系統跳出提示，請看畫面訊息後自行調整流程' };
+    }
+    const names = (res.added || []).filter(Boolean).join('、');
+    const how = (res.added || []).length >= 2 ? (res.method === '2' ? '分會' : '順會') : '';
+    const tail = res.principal ? `，最後陳${res.principal}` : '';
+    // 自動改變（沒有人事室改會總務處）與沒加入的對象，都要使用者自行核對
+    const warns = [
+      ...(Array.isArray(res.notes) ? res.notes : []),
+      ...(Array.isArray(res.skipped) ? res.skipped.map((x) => `${x}，沒有加入，請自行到「流程變更」加入`) : []),
+    ];
+    return { ok: true, warns, msg: `已自動排好會辦流程：${names}${how ? `（${how}）` : ''}${tail}` };
+  }
+
   function handleKcgRoutingPage(doc) {
     if (!/AOSDA062F_s08\.jsp/i.test(location.pathname || '')) return;
     try {
-      chrome.storage.local.get('kcgRoutingHint', (r) => {
+      chrome.storage.local.get('kcgRoutingHint', async (r) => {
         const hint = r && r.kcgRoutingHint;
         if (!hint) return;
         if (!hint.ts || Date.now() - hint.ts > 3 * 60 * 1000 || !hint.docNo) {
@@ -1317,14 +1426,27 @@
         chrome.storage.local.remove('kcgRoutingHint').catch(() => {});
         const sel = doc.querySelector('select[name="oddf09Id"]');
         const spec = KCG_ROUTING_LEVEL_MAP[hint.level];
+        let levelChanged = false;
+        const xmlBefore = kcgFlowXml(doc);
         if (sel && spec) {
           const opt = [...(sel.options || [])].find((o) => o.value === spec.val || spec.textRe.test((o.textContent || '').trim()));
           if (opt && sel.value !== opt.value) {
             sel.value = opt.value;
             sel.dispatchEvent(new Event('change', { bubbles: true }));
+            levelChanged = true;
           }
         }
         if (doc.getElementById('gw-kcg-routing-banner')) return;
+        const coList = Array.isArray(hint.coUnits) ? hint.coUnits.filter((x) => x && String(x.unit || '').trim()) : [];
+        let flow = null;
+        if (coList.length && hint.mode !== 'review' && doc.getElementById('doOpenWorkFlow')) {
+          // 換決行層級會讓公文系統重載預設流程：等它換好再排會辦，免得被蓋掉
+          if (levelChanged) {
+            await kcgWaitFor(() => kcgFlowXml(doc) !== xmlBefore, 2500);
+            await kcgSleep(300);
+          }
+          flow = await applyKcgAutoRoute(doc, coList, hint.level === '第一層決行');
+        }
         const bar = doc.createElement('div');
         bar.id = 'gw-kcg-routing-banner';
         bar.className = 'gw-odis-guide';
@@ -1335,8 +1457,23 @@
         const span = doc.createElement('span');
         span.textContent = ' 請核對流程（可點「流程變更」調整）後，親自按下「送出」。';
         bar.append(strong, span);
-        const coList = Array.isArray(hint.coUnits) ? hint.coUnits.filter((x) => x && String(x.unit || '').trim()) : [];
-        if (coList.length) {
+        const redBox = 'width:100%;margin-top:4px;padding:4px 8px;background:#fef2f2;border:2px solid #ef4444;border-radius:6px;color:#991b1b;font-weight:700;';
+        if (flow) {
+          const fl = doc.createElement('div');
+          fl.style.cssText = flow.ok
+            ? 'width:100%;margin-top:4px;padding:4px 8px;background:#ecfdf5;border:1px solid #10b981;border-radius:6px;color:#065f46;font-weight:700;'
+            : redBox;
+          fl.textContent = flow.ok ? `✓ ${flow.msg}，請核對下方流程後再按「送出」` : `⚠ ${flow.msg}`;
+          bar.appendChild(fl);
+          for (const wmsg of (flow.ok && flow.warns) || []) {
+            const wl = doc.createElement('div');
+            wl.className = 'gw-kcg-flow-warn';
+            wl.style.cssText = redBox;
+            wl.textContent = `⚠ 請自行核對：${wmsg}`;
+            bar.appendChild(wl);
+          }
+        }
+        if (coList.length && !(flow && flow.ok)) {
           const coNames = coList.map((x) => (x.parent ? `${x.unit}（${x.parent}）` : x.unit)).join('、');
           const coWarn = doc.createElement('div');
           coWarn.style.cssText = 'width:100%;margin-top:4px;padding:4px 8px;background:#fef2f2;border:1px solid #ef4444;border-radius:6px;color:#991b1b;font-weight:700;';
@@ -1432,7 +1569,7 @@
           const finalAutoSend = resolved.hasUnresolved ? false : autoSend;
           const pending = kcgReviewMode
             ? { docNo, ts: Date.now(), label: t.label, text: t.text, autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
-            : { docNo, ts: Date.now(), label: t.label, text: resolved.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, autoSend: finalAutoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
+            : { docNo, ts: Date.now(), label: t.label, text: resolved.text, rawText: t.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, autoSend: finalAutoSend, wantAutoSend: !!autoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
           try {
             await chrome.storage.local.set(kcgReviewMode ? { pendingSign: pending } : { signAutoSend: autoSend, pendingSign: pending });
           } catch (err) {

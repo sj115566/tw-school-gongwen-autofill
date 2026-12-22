@@ -1512,9 +1512,14 @@
         closeSignMenu();
         const em = document.getElementById('gw-email-modal');
         if (em) em.remove();
+        // 有自己關閉流程的視窗（data-gw-esc）改按它的 ✕，讓它中止背景讀取並釋放焦點鎖定
+        [...document.querySelectorAll('.gw-modal-back[data-gw-esc="1"]')].forEach((el) => {
+          const x = el.querySelector('.gw-modal-x');
+          if (x) x.click();
+          if (el.isConnected) el.remove();
+        });
         const bm = document.getElementById('gw-batch-modal');
         if (bm) bm.remove();
-        [...document.querySelectorAll('.gw-modal-back[data-gw-esc="1"]')].forEach((el) => el.remove());
       }
     });
     // 點選單以外的地方也關閉（選單自己擋掉 mousedown，所以這裡只會收到外面的點擊）

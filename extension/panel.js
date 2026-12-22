@@ -309,7 +309,7 @@
     ui.result.classList.remove('show');
     try {
       const pdfs = files.filter((f) => /\.pdf$/i.test(f.name));
-      let main = files.find((f) => f._gwIsMain) || pdfs.find((f) => P.isMainDocName(f.name));
+      let main = pdfs.find((f) => f._gwIsMain) || pdfs.find((f) => P.isMainDocName(f.name));
       let mainPdf = null;
       if (main) {
         mainPdf = await readPdfFile(main, 30);

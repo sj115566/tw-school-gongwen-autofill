@@ -306,7 +306,7 @@ async function chineseNames(files, nameOpts = {}) {
   const names = files.map((f) => f.name);
   if (!P || !lib) return { names, g: null };
   try {
-    const main = files.find((f) => f.isMain) || files.find((f) => P.isMainDocName(f.name)) || files.find((f) => /\.pdf$/i.test(f.name) && !(P.attachIndex && P.attachIndex(f.name)));
+    const main = files.find((f) => f.isMain && /\.pdf$/i.test(f.name)) || files.find((f) => P.isMainDocName(f.name)) || files.find((f) => /\.pdf$/i.test(f.name) && !(P.attachIndex && P.attachIndex(f.name)));
     if (!main) return { names, g: null };
     const g = P.parseGongwen(await P.readPdf(lib, b64ToBytes(main.b64), { maxPages: 5 }));
     if (!g.subject) return { names, g: null };
@@ -574,7 +574,7 @@ async function prepareEmail(msg) {
       skipped.push(f.name);
       continue;
     }
-    if (!main && (f.isMain || P.isMainDocName(f.name))) main = f;
+    if (!main && ((f.isMain && /\.pdf$/i.test(f.name)) || P.isMainDocName(f.name))) main = f;
     kept.push(f);
   }
   if (!main && kept.length) main = kept.find((f) => /\.pdf$/i.test(f.name)) || null;
