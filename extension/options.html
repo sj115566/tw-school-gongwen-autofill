@@ -345,6 +345,16 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
         </div>
         <div class="cls-list" id="cls-list"></div>
         <div class="row-act"><button class="btn" type="button" id="add-cls">＋ 新增檔號</button></div>
+        <details class="qa" id="kcg-cls-picker">
+          <summary>🏛 高雄市學校公文檔號速查（167 項一鍵加入）</summary>
+          <div style="display:grid;gap:8px;margin-top:10px;">
+            <div class="grid2">
+              <select id="kcg-cls-group" aria-label="高雄市檔號大類"></select>
+              <input type="search" id="kcg-cls-search" placeholder="搜尋檔號或名稱（例如 1499、資訊、研習）" aria-label="搜尋高雄市檔號" style="font:inherit;font-size:var(--fs-base);color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px;width:100%;">
+            </div>
+            <div id="kcg-cls-results" style="max-height:240px;overflow-y:auto;display:grid;gap:6px;"></div>
+          </div>
+        </details>
       </section>
 
       <section class="card" id="sec-tpl" aria-labelledby="h-tpl">
@@ -539,6 +549,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
 </div>
 <script src="edition.js"></script>
 <script src="sign-templates.js"></script>
+<script src="kcg-file-classes.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

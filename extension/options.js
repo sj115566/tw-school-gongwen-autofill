@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  const LEVELS = ['第一層決行', '第二層決行', '第三層決行'];
+  const LEVELS = ['第一層決行', '第二層決行', '第三層決行', '第四層決行'];
   const KEY = 'gwConfig';
   const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
   // 不在擴充功能裡（本機預覽）時用 localStorage，方便測試版面
@@ -1308,6 +1308,71 @@
       applyTheme(next);
     });
   }
+  function initKcgClassPicker() {
+    const groupSel = $('#kcg-cls-group');
+    const searchIn = $('#kcg-cls-search');
+    const resultsBox = $('#kcg-cls-results');
+    const groups = globalThis.GW_KCG_FILE_CLASSES || [];
+    const list = globalThis.GW_KCG_CLASS_LIST || [];
+    if (!groupSel || !searchIn || !resultsBox || !groups.length) return;
+    groupSel.textContent = '';
+    groupSel.append(el('option', { value: '', text: `全部大類（${list.length} 項）` }));
+    for (const g of groups) {
+      groupSel.append(el('option', { value: g.code, text: `${g.code} ${g.name}（${g.items.length}）` }));
+    }
+    const render = () => {
+      const gCode = groupSel.value;
+      const q = (searchIn.value || '').trim().toLowerCase();
+      const matched = list.filter((it) => {
+        if (gCode && it.group !== gCode) return false;
+        if (!q) return true;
+        return it.cls.toLowerCase().includes(q) || it.name.toLowerCase().includes(q) || it.groupName.toLowerCase().includes(q);
+      });
+      resultsBox.textContent = '';
+      if (!matched.length) {
+        resultsBox.append(el('p', { class: 'hint', text: '找不到符合條件的高雄市檔號。' }));
+        return;
+      }
+      matched.slice(0, 50).forEach((it) => {
+        const addBtn = el('button', {
+          type: 'button',
+          class: 'btn sm',
+          text: '＋ 加入',
+          'aria-label': `加入高雄市檔號 ${it.cls} ${it.name}`,
+          onclick: () => {
+            if (!cfg) return;
+            if (cfg.classes.some((c) => String(c.cls || '').trim() === it.cls)) {
+              setMsg(`檔號 ${it.cls} 已在清單中。`, '');
+              return;
+            }
+            const entry = { cls: it.cls, name: it.name, caseNo: '1' };
+            if (cfg.classes.length === 1 && !String(cfg.classes[0].cls || '').trim() && !String(cfg.classes[0].name || '').trim()) {
+              cfg.classes[0] = entry;
+            } else {
+              cfg.classes.push(entry);
+            }
+            renderClasses();
+            touch();
+            setMsg(`已加入高雄市檔號 ${it.cls} ${it.name}（保存 ${it.years} 年），記得按下方「儲存並套用」。`, 'ok');
+          },
+        });
+        const row = el('div', {
+          style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:var(--fs-sm);',
+        }, [
+          el('span', { text: `${it.cls}　${it.name}（${it.years}年）` }),
+          addBtn,
+        ]);
+        resultsBox.append(row);
+      });
+      if (matched.length > 50) {
+        resultsBox.append(el('p', { class: 'hint', text: `共有 ${matched.length} 項，目前顯示前 50 項，請輸入關鍵字或選擇大類縮小範圍。` }));
+      }
+    };
+    groupSel.addEventListener('change', render);
+    searchIn.addEventListener('input', render);
+    render();
+  }
+  initKcgClassPicker();
   initUpdateBanner();
   loadStats();
   load();

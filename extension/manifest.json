@@ -102,6 +102,29 @@
     },
     {
       "matches": [
+        "https://dmedu.kcg.gov.tw/tdym/oa/*"
+      ],
+      "js": [
+        "edition.js",
+        "sign-templates.js",
+        "kcg-editor.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://dmedu.kcg.gov.tw/tdym/oa/*"
+      ],
+      "js": [
+        "kcg-editor-main.js"
+      ],
+      "all_frames": true,
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/*"
       ],
       "js": [

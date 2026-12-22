@@ -1454,6 +1454,58 @@
     releaseFocus = trapFocus(back, doc.querySelector('.gw-btn.batch-archive'));
   }
 
+  // ---------- 高雄市「承辦中」清單：✍ 一鍵簽辦 ＋ 會辦流程清單提示（絕不自動按最終送出） ----------
+  function isKcgSignList(doc) {
+    if (!isKaohsiung()) return false;
+    return [...doc.querySelectorAll('button, input[type="button"], input[type="submit"]')].some((el) => {
+      const oc = el.getAttribute('onclick') || '';
+      const label = (el.textContent || el.value || '').trim();
+      return /subActionName["']?\s*:\s*["']?開啟公文|AOSDA062F_s08/.test(oc) || label === '開啟公文' || label === '送陳/會';
+    });
+  }
+
+  function addKcgSignButton(doc, wrap, tr) {
+    if (wrap.querySelector('.gw-btn.sign') || !tr.querySelector('#mainSpan')) return;
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = 'gw-btn sign';
+    b.textContent = '✍ 簽辦';
+    b.title = '選擬辦範本與檔號，自動開啟高雄公文編輯器填入（可選自動進送陳/會，絕不自動送出）';
+    for (const ev of ['mousedown', 'mouseup', 'dblclick']) b.addEventListener(ev, (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openSignMenu(doc, b, tr, false); });
+    wrap.insertBefore(b, wrap.querySelector('.gw-msg'));
+  }
+
+  function handleKcgRoutingPage(doc) {
+    if (!isKaohsiung() || !/AOSDA062F_s08\.jsp/i.test(location.pathname || '')) return;
+    try {
+      chrome.storage.local.get('kcgRoutingHint', (r) => {
+        const hint = r && r.kcgRoutingHint;
+        if (!hint || !hint.ts || Date.now() - hint.ts > 3 * 60 * 1000) return;
+        chrome.storage.local.remove('kcgRoutingHint').catch(() => {});
+        const sel = doc.querySelector('select[name="oddf09Id"]');
+        const levelVal = hint.level === '第一層決行' ? '-1' : hint.level === '第二層決行' ? '-2' : '';
+        if (sel && levelVal && sel.value !== levelVal) {
+          sel.value = levelVal;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (doc.getElementById('gw-kcg-routing-banner')) return;
+        const bar = doc.createElement('div');
+        bar.id = 'gw-kcg-routing-banner';
+        bar.className = 'gw-odis-guide';
+        bar.setAttribute('role', 'status');
+        const detail = [hint.level, hint.fileClass ? `檔號 ${hint.fileClass}` : ''].filter(Boolean).join('、');
+        const strong = doc.createElement('b');
+        strong.textContent = `✓ 已自動填好擬辦「${hint.label || '範本'}」${detail ? `（${detail}）` : ''}並進入會辦流程清單！`;
+        const span = doc.createElement('span');
+        span.textContent = ' 請核對流程（可點「流程變更」調整）後，親自按下「送出」。';
+        bar.append(strong, span);
+        const target = doc.querySelector('main') || doc.body;
+        if (target) target.insertBefore(bar, target.firstChild);
+      });
+    } catch (e) { /* ignore */ }
+  }
+
   function placeBatchArchiveBtn(doc) {
     const kcg = isKaohsiung();
     if (kcg ? !findKcgArchiveSubmitBtn(doc) : !isCommitList()) return;
@@ -1518,9 +1570,9 @@
     m.setAttribute('aria-label', `${docNo} ${isReview ? '會辦意見' : '簽辦範本'}`);
     // 會辦對象是個人（有所屬單位）時，選單只顯示單位，不把姓名直接寫在畫面上（2026-11-15 使用者要求）
     const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
-    m.innerHTML = `<div class="gw-sm-h">✍ ${docNo} ${isReview ? '會辦／會核意見（處室主管常用）' : '簽辦（自動填便簽）'}</div>
+    m.innerHTML = `<div class="gw-sm-h">✍ ${docNo} ${isReview ? '會辦／會核意見（處室主管常用）' : (isKaohsiung() ? '簽辦（自動填擬辦）' : '簽辦（自動填便簽）')}</div>
       ${ready ? `${rec ? `<div class="gw-rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : ''}
-      <label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${isReview ? '' : 'checked'}> 填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）</label>
+      <label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${isReview ? '' : 'checked'}> ${isKaohsiung() ? '填好後自動按「送陳/會」（停在流程頁由您確認送出）' : `填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）`}</label>
       ${C.length ? `<div class="gw-sm-cls">${C.map((c, i) => `<label><input type="radio" name="gw-cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('')}</div>` : ''}
       ${T.map((t, i) => `<button type="button" class="gw-sm-tpl${rec && rec.index === i ? ' rec' : ''}" data-i="${i}">${rec && rec.index === i ? '<span class="gw-rec-pill">推薦</span>' : ''}${esc(t.label)}<small>${esc(t.level)}${esc(coTag(t))}</small></button>`).join('')}
       <button type="button" class="gw-sm-tpl gw-sm-setup"><small>⚙ 修改我的範本與檔號（遇 306 未立案點這裡改）${EXT_VER ? '・v' + EXT_VER : ''}</small></button>`
@@ -1542,6 +1594,35 @@
       if (!t) return;
       const cls = (m.querySelector('input[name=gw-cls]:checked') || {}).value || (C[0] && C[0].cls) || '';
       const c = C.find((x) => x.cls === cls) || C[0] || { cls: '', caseNo: '01' };
+      const autoSend = !!(m.querySelector('input[name=gw-auto]') || {}).checked;
+      if (isKaohsiung()) {
+        const opener = tr.querySelector('#mainSpan') || tr.querySelector('#mainSpan p');
+        if (!opener) { b.textContent = '找不到這列的開啟公文連結'; return; }
+        try {
+          await chrome.storage.local.set({
+            signAutoSend: autoSend,
+            pendingSign: {
+              docNo,
+              ts: Date.now(),
+              label: t.label,
+              text: t.text,
+              level: t.level,
+              fileClass: c.cls,
+              caseNo: c.caseNo || '1',
+              autoSend,
+              source: 'kcg',
+            },
+          });
+        } catch (err) {
+          if (isCtxInvalid(err)) { showReloadCard(doc); closeSignMenu(); return; }
+          b.textContent = '擴充功能已更新，請重新整理公文系統'; return;
+        }
+        closeSignMenu();
+        const msg = tr.querySelector('.gw-msg');
+        if (msg) msg.textContent = `✍ 開啟公文編輯器，填入「${t.label}」${autoSend ? '並進送陳/會' : ''}…`;
+        opener.click();
+        return;
+      }
       // 設定有問題就不打開公文製作，直接帶到「我的設定」那一格
       const fix = globalThis.GW_CHECK_CO && globalThis.GW_CHECK_CO(t);
       if (fix) {
@@ -1553,7 +1634,6 @@
       }
       const pencil = tr.querySelector(SEL_EDMS_OPEN);
       if (!pencil) { b.textContent = '找不到這列的「公文製作」按鈕'; return; }
-      const autoSend = !!(m.querySelector('input[name=gw-auto]') || {}).checked;
       try {
         await chrome.storage.local.set({ signAutoSend: autoSend, pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
       } catch (err) {
@@ -1654,6 +1734,7 @@
   function decorateList(doc) {
     if (isKaohsiung()) {
       const kcgArchive = !!findKcgArchiveSubmitBtn(doc);
+      const kcgSign = isKcgSignList(doc);
       const inputs = [...doc.querySelectorAll('input[name="gbDocflowObj"]')];
       for (const inp of inputs) {
         const tr = inp.closest('tr');
@@ -1672,6 +1753,7 @@
           numCell.appendChild(wrap);
         }
         const wrap = tr.querySelector('.gw-btns');
+        if (kcgSign && wrap) addKcgSignButton(doc, wrap, tr);
         if (kcgArchive && wrap) addKcgArchiveButton(doc, wrap, tr);
       }
       markDueDates(doc);
@@ -1776,6 +1858,7 @@
     document.addEventListener('mousedown', (e) => { if (signMenu && !signMenu.contains(e.target)) closeSignMenu(); });
     if (location.pathname.toUpperCase().includes('USER_SHOW_EATTFILE')) decorateEattPage(document);
     handleArchiveConfirm();
+    handleKcgRoutingPage(document);
     decorateList(document);
     // 全部常數與函式都已初始化後才檢查剛重整完的歸檔／傳送成功橫幅，避免 TDZ
     try {
