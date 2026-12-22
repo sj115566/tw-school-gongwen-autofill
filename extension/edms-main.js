@@ -155,8 +155,11 @@
     if (ok && ok.click) ok.click(); else d.getElementById('RadButtonOK').click();
     await waitFor(() => !fileFrame(), 8000);
     await sleep(300);
-    // 確認便簽上的「保存年限：」真的有值；沒有就重選一次
-    const keep = await waitFor(() => keepYear() !== '' , 5000);
+    // 確認便簽上的「保存年限：」真的有值；若此時跳出系統警告就立刻停手，否則最多重選一次
+    const keep = await waitFor(() => keepYear() !== '' || anySystemAlert(), 5000);
+    if (keep && keep.alertText) {
+      throw new Error('設定檔號時公文系統提示「' + keep.alertText + '」，已安全暫停');
+    }
     if (!keep && keepYear() === '') {
       if (!retry) return setFileNo(cls, caseNo, true);
       throw new Error('保存年限沒有帶入，請自己按「檔號」重新點一次分類號 ' + cls);
@@ -685,8 +688,11 @@
     }
     return false;
   }
-  // 用公文系統自己的儲存（＝選單「簽稿 > 儲存」的 docFileManage.saveDoc(1)），等它存完
+  // 優先透過畫面上真正的「儲存」選單項目存檔（完整走完公文系統前端驗證）；若畫面上沒有才退回 docFileManage.saveDoc(1)
   function saveDocNow() {
+    if (hasTopMenuReady('儲存') && clickTopMenu('儲存')) {
+      return Promise.resolve(true);
+    }
     const fm = window.docFileManage;
     const $j = window.jQuery;
     if (fm && fm.saveDoc && $j && $j.Deferred) {
@@ -699,7 +705,22 @@
     return Promise.resolve(clickTopMenu('儲存'));
   }
 
-  // 各校案次號格式不同（有的學校建「01」、有的建「1」沒有前面的 0），遇 306 未立案時自動對切嘗試一次
+  // 畫面健康檢查：開工前若公文系統已跳 404／Token 失效／錯誤警告，立刻安全停手，絕不硬點或硬存檔
+  function preflightGuard() {
+    const al = anySystemAlert() || fileNoError();
+    if (!al) return;
+    const txt = al.alertText || al.text || '';
+    if (/Token\s*\(\)\s*已失效|已失效.*F5/i.test(txt)) {
+      throw new Error('公文編輯視窗的登入憑證已過期（Token 失效），已安全停止。請關掉這個編輯視窗，回公文清單重新打開即可');
+    }
+    if (/狀態碼\s*[：:]\s*404|檔案不存在/i.test(txt)) {
+      throw new Error('公文系統回報此份公文的編輯檔找不到（' + txt + '），已安全停止。可試點右側「文稿總管」或報文號與 404 訊息給公文系統客服重建');
+    }
+    throw new Error('公文系統已顯示提示「' + txt + '」，為保護公文已安全暫停');
+  }
+  window.__gwPreflightGuard = preflightGuard; // 給測試用
+
+  // 各校案次號格式不同（有的學校建「01」、有的建「1」沒有前面的 0），用來在 306 提示中給出明確修改建議
   function altCaseNo(c) {
     const s = String(c || '').trim();
     if (/^0\d+$/.test(s)) return s.replace(/^0+/, '') || '1';
@@ -709,39 +730,35 @@
   window.__gwAltCaseNo = altCaseNo; // 給測試用
 
   // 簽辦填好後的「傳送」：系統預設的陳核／會辦對象，對象不能空白
-  // 2026-12-01：上方本來就有「傳送」時，以前會跳過存檔直接按傳送；傳送自動存檔跳「『檔號』不可為空白」，
-  //   程式只等傳送視窗，最後停在「線上簽核傳送視窗沒有開出來」。現在一律先自己存檔並檢查，
-  //   傳送時才跳的也一樣處理：關掉訊息 → 重填檔號（等久一點）→ 再存再送，只重試一次。
+  // 2026-12-22 安全護欄：遇 306 分類號未立案或任何「儲存失敗」立刻安全煞車，絕不自動重填案次號連續撞擊第 2 次存檔，
+  // 避免踩到公文系統後端交易競態；僅「檔號不可為空白（406）」尚未寫入伺服器時允許安全重填檔號 1 次。
   async function sendSign(job) {
     let retried = false;
-    let triedAltCase = false;
-    let curCaseNo = (job && job.caseNo) || '01';
+    const curCaseNo = (job && job.caseNo) || '01';
     const fixFileNo = async (err, where) => {
       const text = err.text || err.alertText || '';
       const isUnfiled = err.fixField === 'cls' || /分類號未立案|狀態碼\s*[：:]\s*306/.test(text);
       if (isUnfiled) {
-        const alt = !triedAltCase && job && job.fileClass ? altCaseNo(curCaseNo) : '';
-        if (alt) {
-          triedAltCase = true;
-          curCaseNo = alt;
-          if (err.close) err.close();
-          await sleep(500);
-          await setFileNo(job.fileClass, alt, true);
-          await sleep(1000);
-          return;
-        }
-        throw needFix('公文系統說「' + text + '」：分類號 ' + ((job && job.fileClass) || '') + '（案次號試過 01 與 1）在貴校今年可能尚未立案或案次號不同，請到「我的設定」改成貴校案名維護表上的號碼', 'cls');
+        const alt = altCaseNo(curCaseNo);
+        const hint = alt ? `（目前案次號 ${curCaseNo}，貴校立案格式可能是 ${alt}）` : '';
+        throw needFix(
+          '公文系統說「' + text + '」：分類號 ' + ((job && job.fileClass) || '') + hint +
+          '在貴校今年可能尚未立案或案次號位數不同。為保護公文不重複存檔，已安全暫停！請到「⚙ 我的設定」調整案次號或改用貴校已立案檔號後再試',
+          'cls'
+        );
       }
       if (err.fatal || err.alertText) {
-        throw new Error(where + '時公文系統說「' + text + '」');
+        throw new Error(where + '時公文系統說「' + text + '」，已安全暫停');
       }
       if (err.close) err.close();
-      await sleep(500);
+      await sleep(600);
+      await waitFor(() => !inPostBack(window), 8000);
       if (retried || !job || !job.fileClass) {
         throw new Error(where + '時系統說「' + text + '」：請自己按「檔號」點一下分類號 ' + ((job && job.fileClass) || '') + '，按確定後再按「儲存」「傳送」');
       }
       retried = true;
       await setFileNo(job.fileClass, curCaseNo, true);
+      await waitFor(() => !inPostBack(window), 8000);
       await sleep(1000);
     };
     const allowDecision = !!(job && job.allowDecisionSend);
@@ -755,10 +772,12 @@
       return !user ? '傳送對象是空的，請自己選好後傳送' : '';
     };
     for (;;) {
-      // 前面幾步（會辦單位、檔號）可能還在跟伺服器來回，等系統忙完再存，不然檔號可能還沒算數
+      // 前面幾步（會辦單位、檔號）可能還在跟伺服器來回，等系統完全閒置再存，避免競態
       await waitFor(() => !inPostBack(window), 8000);
+      preflightGuard();
       await sleep(800);
       await saveDocNow();
+      await waitFor(() => !inPostBack(window), 10000);
       // 錯誤訊息會晚一點才跳；「傳送」本來就在時也要等一下看有沒有訊息（含任何系統訊息彈窗）
       const done = await waitFor(() => fileNoError() || anySystemAlert() || (hasTopMenu('傳送') && 'ok'), 20000, 300);
       const late = done === 'ok' ? await waitFor(() => fileNoError() || anySystemAlert(), 2000, 250) : null;
@@ -768,7 +787,13 @@
         continue;
       }
       if (!done) throw new Error('存檔後還沒有出現「傳送」按鈕（內容都已幫您填好，請切到「便簽」分頁確認有無系統提示窗，或手動按上方「儲存」→「傳送」）');
-      await sleep(800);
+      await waitFor(() => !inPostBack(window), 8000);
+      await sleep(1000);
+      const postErr = fileNoError() || anySystemAlert();
+      if (postErr) {
+        await fixFileNo(postErr, '存檔');
+        continue;
+      }
       try {
         return await sendNext('傳送', check, '傳送：');
       } catch (e) {
@@ -814,6 +839,7 @@
     busy = true;
     try {
       await waitFor(() => document.readyState === 'complete' && !inPostBack(window), 20000, 200);
+      preflightGuard();
       await waitFor(() => hasTopMenuReady('傳送歸檔'), 10000, 200);
       await archive();
       window.postMessage({ type: 'GW_ARCHIVE_DONE', ok: true, msg: '' }, '*');
@@ -830,7 +856,9 @@
     const steps = [];
     const reply = (ok, msg, fix) => window.postMessage({ type: 'GW_SIGN_DONE', ok, msg, steps, fix }, '*');
     try {
+      preflightGuard();
       await waitFor(() => window.CKEDITOR && document.readyState === 'complete', 20000);
+      preflightGuard();
       if (job.sendOnly) {
         steps.push('便簽', '檔號', '決行層級', '內容'); // 頁面存檔後重新載入，接著只做傳送
       } else {

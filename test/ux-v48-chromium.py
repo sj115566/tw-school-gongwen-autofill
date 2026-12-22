@@ -438,6 +438,38 @@ def main():
                 assert co_res["added"] == ["王小明", "李小華"] and co_res["mode"] == 1 and co_res["closed"], co_res
                 print("通過：多位會辦對象（總務處＋會計室）在 PostBack 重建樹狀清單後仍全部成功加入並切平行會辦")
 
+                # Regression v1.9.65: 決行存查頁若未顯示「文號1150008501」但有「傳送歸檔」與相符主旨，應自動觸發 GW_ARCHIVE；若有別份文號則絕不誤動
+                edms_arch = ctx.new_page()
+                edms_arch.on("pageerror", lambda e: errors.append(str(e)))
+                edms_arch.route("https://edms.tycg.gov.tw/DocEditorHome*", lambda route: route.fulfill(
+                    content_type="text/html; charset=utf-8",
+                    body="""<!doctype html><html><body>
+                    <div><span>檔案</span><span>簽稿</span><span>傳送歸檔</span></div>
+                    <div id="docArea">發文字號：桃市教工字第1150000127號<br>主旨：歡迎本會各校支會申請承辦「必要性會務研習」，詳如說明，請查照。</div>
+                    <script>
+                      window.__gwArchiveCalls = [];
+                      window.addEventListener('message', (ev) => {
+                        if (ev.data && ev.data.type === 'GW_ARCHIVE') {
+                          window.__gwArchiveCalls.push(ev.data.docNo);
+                          window.postMessage({ type: 'GW_ARCHIVE_DONE', ok: true, msg: '' }, '*');
+                        }
+                      });
+                    </script>
+                    </body></html>"""
+                ))
+                edms_arch.goto("https://edms.tycg.gov.tw/DocEditorHome?archive_test=1", wait_until="domcontentloaded")
+                edms_arch.wait_for_function("() => !!document.getElementById('gw-sign-host')", timeout=8000)
+                page.evaluate("() => chrome.storage.local.set({ pendingArchive: { docNo: '1150008501', subject: '歡迎本會各校支會申請承辦「必要性會務研習」，詳如說明，請查照。', ts: Date.now() } })")
+                edms_arch.wait_for_function("() => window.__gwArchiveCalls.includes('1150008501')", timeout=6000)
+                # 反向安全檢查：頁面明確顯示別份文號 1150009999 時，絕不可誤歸檔 1150008502
+                edms_arch.evaluate("() => { const s = document.createElement('span'); s.textContent = '文號1150009999'; document.body.prepend(s); }")
+                page.evaluate("() => chrome.storage.local.set({ pendingArchive: { docNo: '1150008502', subject: '歡迎本會各校支會申請承辦「必要性會務研習」，詳如說明，請查照。', ts: Date.now() } })")
+                edms_arch.wait_for_timeout(1600)
+                arch_calls = edms_arch.evaluate("() => window.__gwArchiveCalls")
+                assert arch_calls == ["1150008501"], arch_calls
+                page.evaluate("() => chrome.storage.local.remove('pendingArchive')")
+                print("通過：決行頁無文號字樣時可透過主旨自動啟動歸檔，且遇衝突文號絕不誤動")
+
                 assert not errors, f"JS errors: {errors}"
                 print(f"ux-v48-chromium 全部通過（v{VER}）！")
             finally:

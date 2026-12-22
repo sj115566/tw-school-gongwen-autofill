@@ -887,10 +887,16 @@
     }
     return '';
   }
+  // 整句真的是「如擬」才算同意；「請修正後如擬」「不宜如擬」「如擬，惟…」這類帶條件或否定的批示都要人看過（不能只看有沒有這兩個字）
+  function isApprovedNote(note) {
+    const t = String(note || '')
+      .replace(/\d{2,3}\/\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g, '')
+      .replace(/[\s。．.，,、；;：:！!「」『』"']/g, '');
+    return /^(?:擬|擬辦|准)?如擬(?:辦理)?(?:文存|存查|文存查)?$/.test(t);
+  }
   function noteBadgeInfo(note) {
-    if (/如擬/.test(note)) return { cls: 'good', label: note };
-    if (/^(悉|閱|准|可|照辦|依擬)/.test(note)) return { cls: 'warn', label: note };
-    if (note) return { cls: 'warn', label: note.slice(0, 16) };
+    if (isApprovedNote(note)) return { cls: 'good', label: note };
+    if (note) return { cls: 'warn', label: note };
     return { cls: 'none', label: '未讀到批示・請人工確認' };
   }
   // ---------- 相容 input／a／img 的公文系統按鈕選取器 ----------
@@ -982,7 +988,7 @@
     if (b) { b.disabled = true; b.textContent = '🗄 歸檔中…'; }
     const msg = item.tr && item.tr.querySelector('.gw-msg');
     if (msg) msg.textContent = `🗄 ${item.docNo} 批次歸檔中…`;
-    await chrome.storage.local.set({ pendingArchive: { docNo: item.docNo, ts: Date.now() } });
+    await chrome.storage.local.set({ pendingArchive: { docNo: item.docNo, subject: item.subject || '', ts: Date.now() } });
     item.send.click();
   }
   async function stopArchiveBatch(doc) {
@@ -1108,13 +1114,13 @@
     back.id = 'gw-batch-modal';
     back.className = 'gw-modal-back';
     const hasAnyNote = cands.some((c) => !!(c.note || '').trim());
-    const hasRuNi = cands.some((c) => /如擬/.test(c.note || ''));
+    const hasRuNi = cands.some((c) => isApprovedNote(c.note));
     const introHtml = hasAnyNote
-      ? `為確保安全，下方名單<b>預設全部不勾選</b>！請核對主管批示（<span class="gw-note-pill good">如擬</span> 綠標、<span class="gw-note-pill warn">悉／閱</span> 黃標）後再勾選要歸檔的公文。系統會逐件依序送出，遇憑證視窗會自動暫停等您確認。`
+      ? `為確保安全，下方名單<b>預設全部不勾選</b>！請核對主管批示（<span class="gw-note-pill good">如擬</span> 綠標、<span class="gw-note-pill warn">悉／閱／請修正後如擬</span> 等其他批示黃標）後再勾選要歸檔的公文。系統會逐件依序送出，遇憑證視窗會自動暫停等您確認。`
       : `為確保安全，下方名單<b>預設全部不勾選</b>！本頁清單未顯示主管批示欄，請直接核對主旨與決行時間後再勾選或按「全選」。系統會逐件依序送出，遇憑證視窗會自動暫停等您確認。`;
     const onlyOkTitle = hasRuNi
-      ? '只勾選批示含「如擬」的可見公文'
-      : (hasAnyNote ? '本頁沒有批示含「如擬」的公文' : '本頁清單未顯示批示欄，請核對主旨後勾選或按「全選」');
+      ? '只勾選批示整句就是「如擬」的可見公文（帶條件或否定的批示不會勾）'
+      : (hasAnyNote ? '本頁沒有批示整句是「如擬」的公文' : '本頁清單未顯示批示欄，請核對主旨後勾選或按「全選」');
     back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="決行存查批次歸檔核對">
       <div class="gw-modal-h"><span>🗄 決行存查・批次歸檔核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
       <div class="gw-modal-b">
@@ -1180,7 +1186,7 @@
       if (!hasRuNi) return;
       boxes.forEach((cb) => {
         const row = cb.closest('.gw-batch-row');
-        if (row && row.style.display !== 'none') cb.checked = /如擬/.test(cb.dataset.note || '');
+        if (row && row.style.display !== 'none') cb.checked = isApprovedNote(cb.dataset.note);
       });
       refresh();
     });
@@ -1385,7 +1391,8 @@
       b.disabled = true;
       b.textContent = '🗄 歸檔中…';
       try {
-        await chrome.storage.local.set({ pendingArchive: { docNo, ts: Date.now() } });
+        const meta = rowMeta(tr);
+        await chrome.storage.local.set({ pendingArchive: { docNo, subject: (meta && meta.subject) || '', ts: Date.now() } });
       } catch (err) {
         if (isCtxInvalid(err)) { showReloadCard(doc); }
         if (msg) msg.textContent = '✗ 擴充功能已更新，請按上方「立即重新整理」';
@@ -1485,7 +1492,8 @@
           chrome.storage.local.get(BATCH_KEY, (br) => {
             const batchActive = !!(br && br[BATCH_KEY] && br[BATCH_KEY].active);
             if (batchActive) {
-              setTimeout(() => tickArchiveBatch(document), 600);
+              // 等上一個編輯視窗在 2.2 秒安全關閉完成後再啟動下一件，避免關窗計時器誤關新開視窗
+              setTimeout(() => tickArchiveBatch(document), 2800);
             } else if (r.ok) {
               setTimeout(() => location.reload(), 2500);
             }

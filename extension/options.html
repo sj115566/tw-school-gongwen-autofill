@@ -336,7 +336,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
           <b>⚠️ 各校最常卡關的 1 件事：分類表看得到 ≠ 今年已立案！</b>
           <ol>
             <li><b>最快不踩雷查法</b>：打開自己以前<b>已經簽辦／存檔過的公文</b>，照右上角那組「<code>檔號：115/分類號/案次號</code>」填寫。</li>
-            <li><b>注意「案次號」是否補 0</b>：有的學校立案成 <code>01</code>，也有學校立案成 <code>1</code>（例如 <code>115/149/1</code>），請依貴校「案名資料維護」實際位數填寫（遇 306 未立案時外掛新版也會自動幫您互試 <code>01</code> 與 <code>1</code>）。</li>
+            <li><b>注意「案次號」是否補 0</b>：有的學校立案成 <code>01</code>，也有學校立案成 <code>1</code>（例如 <code>115/149/1</code>），請依貴校「案名資料維護」實際位數填寫（遇 306 未立案時外掛會立即安全暫停並提示修正，絕不重複強制存檔）。</li>
             <li><b>或進公文系統查</b>：點進任一件「主辦公文」→ 點右下角<b>「簽」</b>→ 按左側<b>「檔號」</b>看清單（若出現「<b>狀態碼 306 分類號未立案</b>」，代表該號今年度尚未向貴校文書／檔管人員立案，請改用其他已立案號碼）。</li>
           </ol>
           <div class="row-act">
@@ -502,7 +502,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
       </details>
       <details class="qa">
         <summary>案次號填 <code>01</code> 跟 <code>1</code> 會有差別嗎？</summary>
-        <p>會的！桃園各校檔管立案格式不同，有的學校建 <code>01</code>、有的建單數字 <code>1</code>。外掛遇 306 未立案時會自動幫你互試一次 <code>01 ↔ 1</code>，建議平時直接照貴校案名表格式填寫最穩。</p>
+        <p>會的！桃園各校檔管立案格式不同，有的學校建 <code>01</code>、有的建單數字 <code>1</code>。若填錯位數跳出 306 未立案，外掛會立刻安全煞車並提示貴校可能使用的案次號格式，避免重複存檔造成系統異常，建議直接照貴校案名表格式填寫最穩。</p>
       </details>
       <details class="qa">
         <summary>自然人憑證 PIN 碼歸檔會不會有安全疑慮？</summary>
@@ -510,7 +510,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
       </details>
       <details class="qa">
         <summary>決行「批次一鍵歸檔」怎麼用最安全？</summary>
-        <p>進「決行公文」清單後點上方藍色「<b>🗄 批次歸檔</b>」，彈窗會先讀主管批示（<code>如擬</code> 綠標、<code>悉／閱</code> 黃標），且<b>預設全部不勾選</b>，讓你親眼確認後才依序送出，遇憑證視窗會自動暫停。</p>
+        <p>進「決行公文」清單後點上方藍色「<b>🗄 批次歸檔</b>」，彈窗會先讀主管批示（整句是<code>如擬</code>才綠標，<code>悉／閱</code>、<code>請修正後如擬</code>等其他批示一律黃標），且<b>預設全部不勾選</b>，讓你親眼確認後才依序送出，遇憑證視窗會自動暫停。</p>
       </details>
       <details class="qa">
         <summary>我們學校不是用桃園 XOOPS 校網，也能用嗎？</summary>

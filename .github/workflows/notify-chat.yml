@@ -1,0 +1,60 @@
+name: 通知維護者
+
+# 有人留言、開議題、送 PR、複製專案時即時通知；另外每 20 分鐘比對商店評論、漏洞警報與各縣市版本
+# pull_request_target 只讀事件資料、只取用主分支的程式，絕不簽出或執行 PR 送來的內容
+on:
+  issues:
+    types: [opened, reopened]
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, reopened]
+  fork:
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 要執行的動作
+        type: choice
+        options: [test, watch]
+        default: test
+
+permissions:
+  contents: read
+  vulnerability-alerts: read
+
+jobs:
+  notify:
+    # 別人複製專案後不會執行這個通知
+    if: github.repository == 'cagoooo/tw-school-gongwen-autofill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: notify-${{ (github.event_name == 'schedule' || inputs.mode == 'watch') && 'watch' || github.run_id }}
+    env:
+      CHAT_WEBHOOK: ${{ secrets.GOOGLE_CHAT_WEBHOOK_URL }}
+      GITHUB_TOKEN: ${{ github.token }}
+      STATE_FILE: chat-watch-state.json
+      MODE: ${{ github.event_name == 'schedule' && 'watch' || inputs.mode || 'event' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: 讀取上次的比對結果
+        if: env.MODE == 'watch'
+        uses: actions/cache/restore@v6
+        with:
+          path: chat-watch-state.json
+          key: chat-watch-${{ github.run_id }}
+          restore-keys: chat-watch-
+      - name: 檢查並通知
+        id: run
+        run: python3 .github/scripts/chat_notify.py "$MODE"
+      - name: 存下這次的比對結果
+        if: env.MODE == 'watch' && steps.run.outputs.changed == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: chat-watch-state.json
+          key: chat-watch-${{ github.run_id }}
