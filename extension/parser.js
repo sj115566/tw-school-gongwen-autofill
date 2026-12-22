@@ -226,7 +226,7 @@
   // 只在「明顯還沒結束」時把空白拿掉：網域還沒出現完整結尾（.go）、或空白前是 - . / _ = & ? #、或空白後以 / ? # 開頭
   const URL_CH = 'A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&*+,;=%';
   const RE_URL_SPACED = new RegExp('((?:https?:\\/\\/|www\\.)[' + URL_CH + ']+)((?: [' + URL_CH + ']+)+)', 'g');
-  const RE_TLD_END = /\.(?:tw|com|org|net|edu|gov|gle|io|me|ly|cc|app|dev|info|biz|be|to|us|jp|cn|hk|uk|co|ai)$/i;
+  const RE_TLD_END = /\.(?:tw|com|org|net|edu|gov|gle|io|me|ly|cc|app|dev|info|biz|be|to|us|jp|cn|hk|uk|co|ai|is|id|ms|gd|gg|page|link|site)$/i;
   // Google Meet 會議代碼固定 3-4-3 碼（abc-defg-hij）；公文常漏掉或多打「-」（「koqzxch-wof」其實是 koq-zxch-wof）
   const fixMeet = (s) => s.replace(/(meet\.google\.com\/)([a-z-]{10,14})(?![a-z-])/gi, (all, pre, code) => {
     const c = code.replace(/-/g, '');
@@ -257,11 +257,16 @@
       // 上一行寫滿、最後一個字是中英文字（沒有標點）時是折行，不是小標（「（LINE 社」＋「群連結：https…」）
       const isLabel = /^[一-鿿]{2,6}\s*[：:]/.test(l.text) && prev && !/[，、：:（(「]$/.test(prev.text) &&
         (prevShort || !/[一-鿿A-Za-z0-9]$/.test(prev.text.trim()));
-      // 網址被折成兩行（「https://youtu.be」＋下一行「/cZYsuce7zLk」）：公文系統常在 / . 前後提早換行，
-      // 上一行看起來沒寫滿，會被當成段落結束，網址就斷了。下一行是網址的後半段時一律接回去
-      const urlCont = prev && lvl === 0 && /(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:\/?#\[\]@!$&*+,;=%]*$/.test(prev.text.trim()) &&
-        /^[A-Za-z0-9\/._~%?#&=+\-]/.test(l.text) &&
-        (/[.\/?&=#_\-:]$/.test(prev.text.trim()) || /^[\/?#&.=_\-]/.test(l.text));
+      // 網址被折成兩行（「https://youtu.be」＋下一行「/cZYsuce7zLk」，或「報名網址：」＋下一行「apple.co/apl」）：
+      // 公文系統常在 / . 或冒號後提早換行，上一行看起來沒寫滿，會被當成段落結束。下一行是網址接續或冒號後緊接網址時一律接回去
+      const prevTrim = prev ? prev.text.trim() : '';
+      const nextTrim = l.text.trim();
+      const urlCont = prev && lvl === 0 && (
+        (/(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:\/?#\[\]@!$&*+,;=%]*$/.test(prevTrim) &&
+          /^[A-Za-z0-9\/._~%?#&=+\-]/.test(nextTrim) &&
+          (/[.\/?&=#_\-:]$/.test(prevTrim) || /^[\/?#&.=_\-]/.test(nextTrim))) ||
+        (/[：:]$/.test(prevTrim) && RE_URL_START.test(nextTrim))
+      );
       if (urlCont) {
         paras[paras.length - 1].text = paras[paras.length - 1].text.replace(/\s+$/, '') + l.text.replace(/^\s+/, '');
       } else if (!prev || l.first || lvl > 0 || prevShort || isLabel) {
@@ -389,15 +394,19 @@
     return out + escaped.slice(last);
   }
   // 網址比對（每次呼叫產生新的 RegExp，避免全域旗標的 lastIndex 殘留）
-  // 1. https?:// 開頭  2. www. 開頭  3. 結尾是常見網域的裸網址（forms.gle/xxx、reurl.cc/xxx、xxx.org.tw）
+  // 1. https?:// 開頭  2. www. 開頭  3. 常見網域裸網址（forms.gle/xxx、apple.co/apl、reurl.cc/xxx、claude.ai）
+  // 4. 需接 /路徑 的超短國碼短網址（pse.is/xxx、aka.ms/xxx、s.id/xxx、is.gd/xxx、gg.gg/xxx），避免誤判 user.id / this.is
   const URL_CHARS = 'A-Za-z0-9\\-._~:\\/?#\\[\\]@!$&*+,;=%';
-  const URL_TLD = 'com|org|net|edu|gov|tw|info|io|cc|tv|biz|gle|be|ly|gl|ee|me';
+  const URL_TLD = 'com|org|net|edu|gov|tw|info|io|cc|tv|biz|gle|be|ly|gl|ee|me|co|ai|app|dev|page|link|site';
+  const URL_PATH_TLD = 'is|id|ms|gd|to|gg';
+  const URL_PATTERN =
+    '(?:https?:\\/\\/[' + URL_CHARS + ']+' +
+    '|(?<![A-Za-z0-9@._\\-\\/])(?:www\\.[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)+(?:\\/[' + URL_CHARS + ']*)?' +
+    '|[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)*\\.(?:' + URL_TLD + ')(?![A-Za-z0-9\\-]|\\.[A-Za-z0-9])(?:\\/[' + URL_CHARS + ']*)?' +
+    '|[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)*\\.(?:' + URL_PATH_TLD + ')\\/[' + URL_CHARS + ']+))';
+  const RE_URL_START = new RegExp('^' + URL_PATTERN, 'i');
   function RE_URL_G() {
-    return new RegExp(
-      '(?:https?:\\/\\/[' + URL_CHARS + ']+' +
-      '|(?<![A-Za-z0-9@._\\-\\/])(?:www\\.[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)+' +
-      '|[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)*\\.(?:' + URL_TLD + ')(?![A-Za-z0-9\\-]|\\.[A-Za-z0-9]))' +
-      '(?:\\/[' + URL_CHARS + ']*)?)', 'gi');
+    return new RegExp(URL_PATTERN, 'gi');
   }
   // 內文裡還看得到的網址（沒被包成連結）：回傳網址字串陣列
   function findVisibleUrls(html) {

@@ -32,6 +32,8 @@
 
   let cfg = null; // 畫面上的工作副本
   let autoCreateUrl = ''; // 曾開過支援的校網新增公告頁時自動記住的網址
+  let lastSavedOffice = '';
+  let lastSavedCreateUrl = '';
   let dirty = false;
   const ED = globalThis.GW_EDITION || {};
   const DEF = ED.defaults || {};
@@ -101,6 +103,20 @@
       return `https://${p.host}${tilde ? '/' + tilde[1] : ''}`;
     } catch (e) { return raw; }
   }
+  function getUrlDeptId(u) {
+    try {
+      const s = /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : 'https://' + String(u || '').trim();
+      const d = (new URL(s).searchParams.get('department_id') || '').trim();
+      return /^\d+$/.test(d) ? d : '';
+    } catch (e) { return ''; }
+  }
+  function hasFullNewsParams(u) {
+    try {
+      const p = new URL(u);
+      const t = (p.searchParams.get('type') || '').toLowerCase();
+      return /op=school_content_create/i.test(p.search) && !!p.searchParams.get('department_id') && !!p.searchParams.get('page_id') && (!t || t === 'news');
+    } catch (e) { return false; }
+  }
   function normalizeCreateUrl(u) {
     const raw = String(u || '').trim();
     if (!raw) return '';
@@ -109,12 +125,23 @@
       const p = new URL(s);
       if (p.protocol !== 'https:' && p.protocol !== 'http:') return null;
       if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.tyc\.edu\.tw$/i.test(p.hostname)) return null;
-      if (/\/modules\/school\//i.test(p.pathname) && /op=school_content_create/i.test(p.search)) {
-        const t = (p.searchParams.get('type') || '').toLowerCase();
-        if (!t || t === 'news') return `https://${p.host}${p.pathname}${p.search}`;
-      }
       const tilde = p.pathname.match(/^\/(~[^/]+)/);
       const prefix = tilde ? '/' + tilde[1] : '';
+      const t = (p.searchParams.get('type') || '').toLowerCase();
+      if (/\/modules\/school\//i.test(p.pathname) && /op=school_content_create/i.test(p.search)) {
+        if (!t || t === 'news') return `https://${p.host}${p.pathname}${p.search}`;
+      } else if (/\/modules\/school\//i.test(p.pathname)) {
+        const d = (p.searchParams.get('department_id') || '').trim();
+        const pg = (p.searchParams.get('page_id') || '').trim();
+        if (/^\d+$/.test(d) && (!t || t === 'news')) {
+          const qp = new URLSearchParams();
+          qp.set('op', 'school_content_create');
+          qp.set('department_id', d);
+          if (/^\d+$/.test(pg)) qp.set('page_id', pg);
+          qp.set('type', 'news');
+          return `https://${p.host}${p.pathname}?${qp.toString()}`;
+        }
+      }
       return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&type=news`;
     } catch (e) { return null; }
   }
@@ -123,15 +150,18 @@
     if (!h) return;
     const cur = String((cfg && cfg.createUrl) || '').trim();
     const norm = cur ? normalizeCreateUrl(cur) : '';
+    const dept = norm ? getUrlDeptId(norm) : '';
     const fallback = autoCreateUrl || ED.defaultCreateUrl || '';
     if (cur && norm) {
-      h.textContent = `已指定校網：${shortSchoolUrl(cur)}（點下方「儲存並套用」生效，送校網時會自動開啟新增公告頁）`;
+      h.textContent = dept
+        ? `已指定處室校網：${shortSchoolUrl(cur)}（處室編號 ${dept}，點下方「儲存並套用」生效，送校網將直接開啟此處室新增公告頁）`
+        : `已指定校網：${shortSchoolUrl(cur)}（點下方「儲存並套用」生效，送校網時會依您的處室開啟新增公告頁）`;
     } else if (cur && !norm) {
-      h.textContent = '請輸入桃園市學校的 *.tyc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw），或先留空。';
+      h.textContent = '請輸入桃園市學校的 *.tyc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw 或貴校處室公告頁網址），或先留空。';
     } else if (fallback) {
       h.textContent = `目前留空，按「📤 送校網」會使用${autoCreateUrl ? '上次自動記住的校網' : '本版預設校網'}：${shortSchoolUrl(fallback)}`;
     } else {
-      h.textContent = '只要貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw）就好，不用貼後面一長串公告網址；若貴校不是桃園市 XOOPS 校網可留空，不影響簽辦、存檔與歸檔。';
+      h.textContent = '可貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw），或直接貼上貴校該處室的公告頁網址指定處室；若貴校不是桃園市 XOOPS 校網可留空，不影響簽辦、存檔與歸檔。';
     }
   }
 
@@ -549,8 +579,10 @@
       createUrl: (() => {
         const raw = String(cfg.createUrl || '').trim().split('#')[0];
         if (!raw) return '';
-        if (!normalizeCreateUrl(raw)) return raw;
-        return /op=school_content_create/i.test(raw) ? normalizeCreateUrl(raw) : shortSchoolUrl(raw);
+        const norm = normalizeCreateUrl(raw);
+        if (!norm) return raw;
+        // 只要貼的是新增公告頁，或帶有處室編號（department_id）的處室頁面，完整保留轉換後的處室新增公告網址，避免被砍回首頁
+        return (/op=school_content_create/i.test(raw) || !!getUrlDeptId(norm)) ? norm : shortSchoolUrl(raw);
       })(),
       appendFileType: !!cfg.appendFileType,
       includeDocNoInMain: !!cfg.includeDocNoInMain,
@@ -606,6 +638,22 @@
     try {
       selfSaving = true;
       await store.set(v);
+      // 同步清理或更新舊的自動記憶 createUrl，避免改了處室或換了校網網址後仍被舊處室（例如別處室記憶）蓋回
+      if (hasChrome) {
+        const normUrl = v.createUrl ? normalizeCreateUrl(v.createUrl) : '';
+        if (normUrl && hasFullNewsParams(normUrl)) {
+          await chrome.storage.local.set({ createUrl: normUrl }).catch(() => {});
+          autoCreateUrl = normUrl;
+        } else if (v.office !== lastSavedOffice || v.createUrl !== lastSavedCreateUrl) {
+          await chrome.storage.local.remove('createUrl').catch(() => {});
+          autoCreateUrl = '';
+        }
+      }
+      lastSavedOffice = v.office || '';
+      lastSavedCreateUrl = v.createUrl || '';
+      cfg.createUrl = v.createUrl || '';
+      if ($('#create-url')) $('#create-url').value = cfg.createUrl;
+      refreshCreateUrlHint();
       dirty = false;
       setBadge(true);
       if ($('#go-odis-after-save')) $('#go-odis-after-save').hidden = false;
@@ -1270,6 +1318,8 @@
       templates: (saved.templates || []).map((t) => normTpl(t)),
     } : blank();
     if (!cfg.classes.length) cfg.classes.push({ cls: '', name: '', caseNo: '01' });
+    lastSavedOffice = cfg.office || '';
+    lastSavedCreateUrl = cfg.createUrl || '';
     dirty = false;
     setBadge(!!saved);
     renderAll();

@@ -29,32 +29,65 @@
         (!t || t === 'news');
     } catch (e) { return false; }
   }
-  function findNewsCreateUrl() {
-    // 1. 畫面上若已登入並直接有「新增公告」連結，優先直接拿它（最準確，直接對應登入者處室）
+  function officeMatchScore(label, officeName) {
+    const text = String(label || '').replace(/\s+/g, '');
+    const office = String(officeName || '').trim().replace(/\s+/g, '');
+    if (!text || !office) return 0;
+    if (text === office) return 3;
+    if (text.includes(office)) return 2;
+    const stem = office.replace(/[處室組]$/, '');
+    if (stem.length >= 2 && text.includes(stem)) return 1;
+    return 0;
+  }
+  function findNewsCreateUrl(preferOffice) {
+    const curDept = q.get('department_id') || '';
+    // 1. 畫面上若已登入並直接有「新增公告」連結，優先拿與目前處室或設定處室相符的（最準確）
+    const direct = [];
     for (const a of document.querySelectorAll('a[href*="op=school_content_create"]')) {
       const abs = toAbs(a.getAttribute('href'));
-      if (isFullNewsCreate(abs)) return abs;
+      if (isFullNewsCreate(abs)) {
+        try {
+          const d = new URL(abs).searchParams.get('department_id') || '';
+          direct.push({ abs, d });
+        } catch (e) { /* ignore */ }
+      }
+    }
+    if (direct.length) {
+      const hitDirect = (curDept && direct.find((x) => x.d === curDept)) || direct[0];
+      return { url: hitDirect.abs, confident: true };
     }
     // 2. 否則若本頁是校園公告相關頁（all_news、type=news、或有公告列表連結），從公告連結抽出 department_id + page_id
-    const curDept = q.get('department_id') || '';
     const candidates = [];
+    let officeDept = '';
+    let bestScore = 0;
     for (const a of document.querySelectorAll('a[href*="modules/school/index.php"]')) {
       const abs = toAbs(a.getAttribute('href'));
       if (!abs) continue;
       try {
         const p = new URL(abs);
-        if ((p.searchParams.get('type') || '').toLowerCase() === 'news' && p.searchParams.get('department_id') && p.searchParams.get('page_id')) {
-          candidates.push({ host: p.host, pathname: p.pathname, d: p.searchParams.get('department_id'), pg: p.searchParams.get('page_id') });
+        const d = p.searchParams.get('department_id') || '';
+        const pg = p.searchParams.get('page_id') || '';
+        if (preferOffice && d) {
+          const sc = officeMatchScore(a.textContent, preferOffice);
+          if (sc > bestScore) { bestScore = sc; officeDept = d; }
+        }
+        if ((p.searchParams.get('type') || '').toLowerCase() === 'news' && d && pg) {
+          candidates.push({ host: p.host, pathname: p.pathname, d, pg });
         }
       } catch (e) { /* ignore */ }
     }
     const isNewsPage = op === 'all_news' || pageType === 'news' || candidates.length > 0;
-    if (!isNewsPage || !candidates.length) return '';
-    const hit = (curDept && candidates.find((c) => c.d === curDept)) || candidates.find((c) => c.d === '2') || candidates[0];
-    return `https://${hit.host}${hit.pathname}?op=school_content_create&department_id=${hit.d}&page_id=${hit.pg}&type=news`;
+    if (!isNewsPage || !candidates.length) return { url: '', confident: false };
+    const matched = (curDept && candidates.find((c) => c.d === curDept))
+      || (officeDept && candidates.find((c) => c.d === officeDept));
+    const hit = matched || candidates.find((c) => c.d === '2') || candidates[0];
+    return {
+      url: `https://${hit.host}${hit.pathname}?op=school_content_create&department_id=${hit.d}&page_id=${hit.pg}&type=news`,
+      confident: !!matched || !preferOffice,
+    };
   }
 
-  const targetCreateUrl = findNewsCreateUrl();
+  let targetCreateUrl = findNewsCreateUrl('').url;
   const hasStorage = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
   const PENDING_MAX_AGE = 30 * 60 * 1000;
 
@@ -106,11 +139,15 @@
   if (!targetCreateUrl) return;
   window.__gongwenNewsFab = true;
 
-  // 若尚未記住過完整的「新增公告」網址，默默先記起來，讓老師回公文系統按「📤 送校網」一次就成功
+  // 若尚未記住過完整的「新增公告」網址，且能確定對應到老師設定的處室，再默默先記起來（避免未配對時誤把別處室記成預設）
   if (hasStorage) {
-    chrome.storage.local.get(['createUrl']).then((st) => {
-      if (!st.createUrl || !isFullNewsCreate(st.createUrl)) {
-        chrome.storage.local.set({ createUrl: targetCreateUrl }).catch(() => {});
+    chrome.storage.local.get(['createUrl', 'gwConfig']).then((st) => {
+      const preferOffice = (st && st.gwConfig && st.gwConfig.office) || '';
+      const res = findNewsCreateUrl(preferOffice);
+      if (res.url) targetCreateUrl = res.url;
+      const hasExplicitDept = !!(st && st.gwConfig && st.gwConfig.createUrl && /department_id=\d+/i.test(st.gwConfig.createUrl));
+      if (!hasExplicitDept && res.url && res.confident && (!st.createUrl || !isFullNewsCreate(st.createUrl))) {
+        chrome.storage.local.set({ createUrl: res.url }).catch(() => {});
       }
     }).catch(() => {});
   }

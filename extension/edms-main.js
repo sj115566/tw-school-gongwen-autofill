@@ -412,50 +412,93 @@
     const head = [...document.querySelectorAll('div.textButtonMode')].find((e) => /會辦單位/.test(e.textContent) && visible(e));
     if (!head) throw new Error('找不到便簽上的「會辦單位」');
     head.click();
-    const f = await waitFor(coUnitFrame, 15000);
-    if (!f) throw new Error('會辦單位設定視窗沒有開出來');
+    const firstFrame = await waitFor(coUnitFrame, 15000);
+    if (!firstFrame) throw new Error('會辦單位設定視窗沒有開出來');
     await sleep(300);
-    const d = f.document;
-    // 右邊已選清單（RadGrid1）；個人會顯示成「人事室王小明（範例）」
-    const inGrid = (u) => [...d.querySelectorAll('.RadGrid tr.rgRow, .RadGrid tr.rgAltRow')]
-      .some((tr) => [...tr.cells].some((td) => td.textContent.trim().includes(u)));
-    const tree = f.$find('RadTreeView_Unit');
-    if (!tree) throw new Error('找不到單位清單');
-    // 個人節點文字後面補了一串空白，要去掉空白再比對
-    const findNode = (t) => tree.get_allNodes().find((n) => n.get_text().trim() === t) || null;
+    const curFrame = () => coUnitFrame() || firstFrame;
+    const normTxt = (s) => String(s || '').replace(/[\s\u00a0\u3000]+/g, '');
+    // 右邊已選清單（RadGrid1）；個人會顯示成「人事室王小明（範例）」，每次重抓最新 DOM（避免 PostBack 後舊參考失效）
+    const inGrid = (u) => {
+      const d = curFrame().document;
+      const want = normTxt(u);
+      return [...d.querySelectorAll('.RadGrid tr.rgRow, .RadGrid tr.rgAltRow')]
+        .some((tr) => [...tr.cells].some((td) => normTxt(td.textContent).includes(want)));
+    };
+    const getTree = () => {
+      const c = curFrame();
+      try { return (c && c.$find && c.$find('RadTreeView_Unit')) || null; } catch (e) { return null; }
+    };
+    // 每次都重新抓最新的 RadTreeView_Unit 與節點（加入第 1 位對象觸發 ASP.NET 非同步 PostBack 後，舊的 tree 物件會失效）
+    const waitTreeReady = () => waitFor(() => {
+      const c = curFrame();
+      if (inPostBack(c)) return null;
+      const t = getTree();
+      return (t && t.get_allNodes && t.get_allNodes().length > 0) ? t : null;
+    }, 10000);
+    if (!(await waitTreeReady())) throw new Error('找不到單位清單');
+    const findNode = (targetText) => {
+      const t = getTree();
+      if (!t || !t.get_allNodes) return null;
+      const want = normTxt(targetText);
+      const nodes = t.get_allNodes();
+      return nodes.find((n) => normTxt(n.get_text && n.get_text()) === want) || null;
+    };
     for (const { unit, parent } of targets) {
       if (inGrid(unit)) continue;
+      await waitTreeReady();
       let node = findNode(unit);
       if (!node && parent) {
-        // 個人掛在處室底下，要先展開處室（可能要等伺服器載入）
-        const p = findNode(parent);
+        // 個人掛在處室底下，要先展開處室（PostBack 後可能正在重建樹，等它就緒再找）
+        const p = await waitFor(() => {
+          if (inPostBack(curFrame())) return null;
+          return findNode(parent);
+        }, 8000);
         if (!p) throw needFix('單位清單裡找不到「' + parent + '」', 'parent', unit);
-        p.expand();
-        node = await waitFor(() => findNode(unit), 8000);
+        if (!p.get_expanded || !p.get_expanded()) p.expand();
+        node = await waitFor(() => {
+          if (inPostBack(curFrame())) return null;
+          return findNode(unit);
+        }, 8000);
+        if (!node) {
+          // 有些學校樹狀節點第一次展開未觸發伺服器載入，補點展開箭頭（.rtPlus）再等一次
+          try {
+            const pEl = p.get_element && p.get_element();
+            const plus = pEl && pEl.querySelector('.rtPlus');
+            if (plus) plus.click();
+          } catch (e) { /* ignore */ }
+          node = await waitFor(() => !inPostBack(curFrame()) && findNode(unit), 5000);
+        }
       }
       if (!node) throw needFix('單位清單裡找不到「' + unit + '」，請填清單上一模一樣的名稱（會辦個人要填全名和所屬單位）', 'unit', unit);
       node.select();
       await sleep(200);
-      const add = f.$find('ribSelect');
+      const c = curFrame();
+      const d = c.document;
+      const add = c.$find && c.$find('ribSelect');
       if (add && add.click) add.click(); else d.getElementById('ribSelect').click();
       const ok = await waitFor(() => inGrid(unit), 8000);
       if (!ok) throw new Error('「' + unit + '」沒有加進會辦單位');
-      await sleep(200);
+      await sleep(250);
+      // 等這次加入觸發的 PostBack 完全結束、左邊樹重建完成，再處理下一個會辦對象
+      await waitTreeReady();
     }
     // 會辦方式：平行會辦（依序會辦會讓公文往來太久）。視窗每次打開都預設「依序」，所以每次都要點
-    const mode = [...d.querySelectorAll('button.RadRadioButton, button')].find((b) => b.textContent.trim() === '平行會辦');
+    const cEnd = curFrame();
+    const dEnd = cEnd.document;
+    const mode = [...dEnd.querySelectorAll('button.RadRadioButton, button')].find((b) => b.textContent.trim() === '平行會辦');
     if (mode) {
       mode.click();
       await sleep(200);
     }
-    const list = f.$find('rrbliSUPP_TYPE');
+    const list = cEnd.$find && cEnd.$find('rrbliSUPP_TYPE');
     if (list && list.get_selectedIndex() !== 1 && list.set_selectedIndex) list.set_selectedIndex(1);
     if (list && list.get_selectedIndex() !== 1) throw new Error('沒有切換成「平行會辦」');
-    const btn = f.$find('RadButtonOK');
-    if (btn && btn.click) btn.click(); else d.getElementById('RadButtonOK').click();
+    const btn = cEnd.$find && cEnd.$find('RadButtonOK');
+    if (btn && btn.click) btn.click(); else dEnd.getElementById('RadButtonOK').click();
     await waitFor(() => !coUnitFrame(), 10000);
     await sleep(500);
   }
+  window.__gwSetCoUnits = setCoUnits; // 給測試用
 
   /*
    * 多行內容 → 公文系統自己的項次結構（跟在欄位裡按 Enter 產生的一樣，會有「一、」懸掛縮排）：

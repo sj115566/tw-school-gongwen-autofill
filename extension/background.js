@@ -28,14 +28,32 @@ function normalizeCreateUrl(u) {
     const p = new URL(s);
     if (p.protocol !== 'https:' && p.protocol !== 'http:') return '';
     if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.tyc\.edu\.tw$/i.test(p.hostname)) return '';
-    if (/\/modules\/school\//i.test(p.pathname) && /op=school_content_create/i.test(p.search)) {
-      const t = (p.searchParams.get('type') || '').toLowerCase();
-      // 若之前誤記到行事曆（type=calendar）等非公告頁，自動改回該校的新增公告網址
-      if (!t || t === 'news') return `https://${p.host}${p.pathname}${p.search}`;
-    }
     const tilde = p.pathname.match(/^\/(~[^/]+)/);
     const prefix = tilde ? '/' + tilde[1] : '';
+    const t = (p.searchParams.get('type') || '').toLowerCase();
+    if (/\/modules\/school\//i.test(p.pathname) && /op=school_content_create/i.test(p.search)) {
+      // 若之前誤記到行事曆（type=calendar）等非公告頁，自動改回該校的新增公告網址
+      if (!t || t === 'news') return `https://${p.host}${p.pathname}${p.search}`;
+    } else if (/\/modules\/school\//i.test(p.pathname)) {
+      // 老師直接貼貴校「處室公告頁」或「處室首頁」網址時，保留 department_id（與公告的 page_id），不再砍掉
+      const d = (p.searchParams.get('department_id') || '').trim();
+      const pg = (p.searchParams.get('page_id') || '').trim();
+      if (/^\d+$/.test(d) && (!t || t === 'news')) {
+        const qp = new URLSearchParams();
+        qp.set('op', 'school_content_create');
+        qp.set('department_id', d);
+        if (/^\d+$/.test(pg)) qp.set('page_id', pg);
+        qp.set('type', 'news');
+        return `https://${p.host}${p.pathname}?${qp.toString()}`;
+      }
+    }
     return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&type=news`;
+  } catch (e) { return ''; }
+}
+function getDeptId(u) {
+  try {
+    const d = (new URL(u).searchParams.get('department_id') || '').trim();
+    return /^\d+$/.test(d) ? d : '';
   } catch (e) { return ''; }
 }
 function hasFullNewsParams(u) {
@@ -52,8 +70,17 @@ function resolveCreateUrl(cfg, fallback) {
   const fromOpts = normalizeCreateUrl(cfg && cfg.gwConfig && cfg.gwConfig.createUrl);
   const fromAuto = normalizeCreateUrl(cfg && cfg.createUrl);
   if (fromOpts) {
-    // 若設定頁只貼了學校首頁（缺少 department_id / page_id），但先前已記住「同一所學校」完整的處室新增公告網址，優先沿用，避免 XOOPS 缺參數報 TypeError
-    if (!hasFullNewsParams(fromOpts) && fromAuto && hasFullNewsParams(fromAuto) && sameSchoolHost(fromOpts, fromAuto)) {
+    if (hasFullNewsParams(fromOpts)) return fromOpts;
+    const optsDept = getDeptId(fromOpts);
+    // 設定頁指定了處室（department_id）但缺 page_id：只有同校「同處室」的記憶才能補齊，絕不讓別處室的舊記憶蓋掉
+    if (optsDept) {
+      if (fromAuto && hasFullNewsParams(fromAuto) && sameSchoolHost(fromOpts, fromAuto) && getDeptId(fromAuto) === optsDept) {
+        return fromAuto;
+      }
+      return fromOpts;
+    }
+    // 設定頁只貼了學校首頁（沒指定處室）：沿用同校已記憶的完整處室新增公告網址，避免 XOOPS 缺參數報 TypeError
+    if (fromAuto && hasFullNewsParams(fromAuto) && sameSchoolHost(fromOpts, fromAuto)) {
       return fromAuto;
     }
     return fromOpts;
@@ -61,8 +88,32 @@ function resolveCreateUrl(cfg, fallback) {
   if (fromAuto) return fromAuto;
   return normalizeCreateUrl(fallback);
 }
-// 從桃園市 XOOPS 校網首頁 HTML 自動找出「新增公告」必備的 department_id 與 page_id（依使用者處室優先對應）
-function extractNewsCreateUrlFromHtml(html, baseUrl, officeName) {
+function officeMatchScore(label, officeName) {
+  const text = String(label || '').replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+  const office = String(officeName || '').trim().replace(/\s+/g, '');
+  if (!text || !office) return 0;
+  if (text === office) return 3;
+  if (text.includes(office)) return 2;
+  const stem = office.replace(/[處室組]$/, '');
+  if (stem.length >= 2 && text.includes(stem)) return 1;
+  return 0;
+}
+function findOfficeDeptIdFromHtml(html, officeName) {
+  const office = String(officeName || '').trim();
+  if (!office) return '';
+  const cleanHtml = String(html || '').replace(/&amp;/g, '&');
+  const dre = /<a\b[^>]*href=["']([^"']*modules\/school\/index\.php\?[^"']*department_id=(\d+)[^"']*)["'][^>]*>([\s\S]{1,200}?)<\/a>/gi;
+  let best = { score: 0, d: '' };
+  let m;
+  while ((m = dre.exec(cleanHtml))) {
+    const score = officeMatchScore(m[3], office);
+    if (score > best.score) best = { score, d: m[2] };
+    if (score === 3) break;
+  }
+  return best.d;
+}
+// 從桃園市 XOOPS 校網 HTML 自動找出「新增公告」必備的 department_id 與 page_id（依指定處室編號或使用者處室優先對應）
+function extractNewsCreateUrlFromHtml(html, baseUrl, officeName, preferredDeptId) {
   try {
     const p = new URL(baseUrl);
     const tilde = p.pathname.match(/^\/(~[^/]+)/);
@@ -80,20 +131,36 @@ function extractNewsCreateUrlFromHtml(html, baseUrl, officeName) {
       }
     }
     if (!pairs.length) return '';
+    const wantDept = String(preferredDeptId || getDeptId(baseUrl) || '').trim();
+    if (wantDept) {
+      const exact = pairs.find((x) => x.d === wantDept);
+      return exact
+        ? `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&department_id=${exact.d}&page_id=${exact.p}&type=news`
+        : '';
+    }
     let chosen = null;
     const office = String(officeName || '').trim();
     if (office) {
-      const dre = /modules\/school\/index\.php\?[^"'<>]*department_id=(\d+)[^"'<>]*["'][^>]*>([^<]{1,20})</gi;
-      while ((m = dre.exec(cleanHtml))) {
-        if (m[2].includes(office)) {
-          chosen = pairs.find((x) => x.d === m[1]);
-          if (chosen) break;
-        }
+      const matchedDept = findOfficeDeptIdFromHtml(cleanHtml, office);
+      if (matchedDept) {
+        chosen = pairs.find((x) => x.d === matchedDept) || null;
       }
     }
     if (!chosen) chosen = pairs.find((x) => x.d === '2') || pairs[0];
     return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&department_id=${chosen.d}&page_id=${chosen.p}&type=news`;
   } catch (e) { return ''; }
+}
+async function fetchHtmlQuick(url, timeoutMs = 6000) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { credentials: 'include', signal: ac.signal });
+    return resp.ok ? await resp.text() : '';
+  } catch (e) {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function ensureFullNewsCreateUrl(targetUrl, officeName) {
   if (!targetUrl || hasFullNewsParams(targetUrl)) return targetUrl;
@@ -101,23 +168,52 @@ async function ensureFullNewsCreateUrl(targetUrl, officeName) {
     const p = new URL(targetUrl);
     const tilde = p.pathname.match(/^\/(~[^/]+)/);
     const prefix = tilde ? '/' + tilde[1] : '';
-    const homeUrl = `https://${p.host}${prefix}/`;
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 6000);
-    let html = '';
-    try {
-      const resp = await fetch(homeUrl, { credentials: 'include', signal: ac.signal });
-      if (resp.ok) html = await resp.text();
-    } finally {
-      clearTimeout(timer);
+    const baseRoot = `https://${p.host}${prefix}`;
+    const wantDept = getDeptId(targetUrl);
+
+    // 1. 若老師貼的網址已指定處室編號（department_id），直接查該處室頁找真正的公告 page_id，絕不改回其他處室
+    if (wantDept) {
+      const deptHtml = await fetchHtmlQuick(`${baseRoot}/modules/school/index.php?department_id=${wantDept}`);
+      const fromDept = extractNewsCreateUrlFromHtml(deptHtml, targetUrl, officeName, wantDept);
+      if (fromDept) {
+        chrome.storage.local.set({ createUrl: fromDept }).catch(() => {});
+        return fromDept;
+      }
+      const homeHtml = await fetchHtmlQuick(`${baseRoot}/`);
+      const fromHome = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, officeName, wantDept);
+      if (fromHome) {
+        chrome.storage.local.set({ createUrl: fromHome }).catch(() => {});
+        return fromHome;
+      }
+      // 查不到 page_id 時仍堅持保留老師指定的處室編號（不退回 department_id=2）
+      return `${baseRoot}/modules/school/index.php?op=school_content_create&department_id=${wantDept}&page_id=2&type=news`;
     }
-    const found = extractNewsCreateUrlFromHtml(html, targetUrl, officeName);
+
+    // 2. 只有學校首頁：先查首頁 HTML
+    const homeHtml = await fetchHtmlQuick(`${baseRoot}/`);
+    // 若首頁選單有找到對應處室的 department_id，但首頁本身沒有該處室的 type=news&page_id，就再進該處室頁抓真正的 page_id
+    const matchedDept = officeName ? findOfficeDeptIdFromHtml(homeHtml, officeName) : '';
+    if (matchedDept) {
+      const direct = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, officeName, matchedDept);
+      if (direct) {
+        chrome.storage.local.set({ createUrl: direct }).catch(() => {});
+        return direct;
+      }
+      const deptHtml = await fetchHtmlQuick(`${baseRoot}/modules/school/index.php?department_id=${matchedDept}`);
+      const fromDept = extractNewsCreateUrlFromHtml(deptHtml, targetUrl, officeName, matchedDept);
+      if (fromDept) {
+        chrome.storage.local.set({ createUrl: fromDept }).catch(() => {});
+        return fromDept;
+      }
+    }
+
+    const found = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, officeName);
     if (found) {
       chrome.storage.local.set({ createUrl: found }).catch(() => {});
       return found;
     }
-    // 備援：XOOPS 校網模組無參數一定會拋 TypeError，改補標準預設教務處公告參數（department_id=2&page_id=2）
-    return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news`;
+    // 備援：XOOPS 校網模組無參數一定會拋 TypeError，改補標準預設公告參數（department_id=2&page_id=2）
+    return `${baseRoot}/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news`;
   } catch (e) {
     return targetUrl;
   }

@@ -45,11 +45,32 @@ def test_chief(pw):
         same_host_full = sw.evaluate("() => resolveCreateUrl({ gwConfig: { createUrl: 'https://www.smes.tyc.edu.tw' }, createUrl: 'https://www.smes.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news' }, '')")
         check('設定頁只貼首頁時，優先沿用同校已記憶的完整處室公告網址（含 department_id 與 page_id）', 'department_id=2' in same_host_full and 'page_id=2' in same_host_full, same_host_full)
         extracted = sw.evaluate("""() => extractNewsCreateUrlFromHtml(
-          '<a href="modules/school/index.php?department_id=2&amp;page_id=2&amp;type=news">教務處</a><a href="modules/school/index.php?department_id=3&amp;page_id=13&amp;type=news">學務處</a>',
+          '<a href="modules/school/index.php?department_id=2&amp;page_id=2&amp;type=news"><span>人事會計室</span></a><a href="modules/school/index.php?department_id=3&amp;page_id=13&amp;type=news"><i></i> 學務處 </a>',
           'https://www.smes.tyc.edu.tw/modules/school/index.php?op=school_content_create&type=news',
           '學務處'
         )""")
-        check('可從校網首頁 HTML 依處室自動偵測出 department_id 與 page_id', extracted == 'https://www.smes.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=3&page_id=13&type=news', extracted)
+        check('可從校網首頁 HTML（含巢狀標籤）依處室自動偵測出 department_id 與 page_id', extracted == 'https://www.smes.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=3&page_id=13&type=news', extracted)
+
+        # 回歸測試：他校 department_id=2 是人事會計室、教務處是 department_id=5，貼教務處瀏覽頁／處室首頁絕不被舊記憶蓋回人事會計室
+        dept_browse_res = sw.evaluate("""() => resolveCreateUrl({
+          createUrl: 'https://www.demo.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news',
+          gwConfig: { createUrl: 'https://www.demo.tyc.edu.tw/modules/school/index.php?department_id=5&zone_id=0&page_id=12&type=news' }
+        }, '')""")
+        check('貼入處室公告瀏覽頁時自動轉成該處室新增公告網址且不被別處室舊記憶蓋回', dept_browse_res == 'https://www.demo.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=5&page_id=12&type=news', dept_browse_res)
+
+        dept_only_res = sw.evaluate("""() => resolveCreateUrl({
+          createUrl: 'https://www.demo.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news',
+          gwConfig: { createUrl: 'https://www.demo.tyc.edu.tw/modules/school/index.php?department_id=5' }
+        }, '')""")
+        check('只貼處室首頁（無 page_id）時保留指定處室編號，絕不拿別處室舊記憶補齊', dept_only_res == 'https://www.demo.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=5&type=news', dept_only_res)
+
+        dept_extract_lock = sw.evaluate("""() => extractNewsCreateUrlFromHtml(
+          '<a href="modules/school/index.php?department_id=2&amp;page_id=2&amp;type=news">人事會計室</a><a href="modules/school/index.php?department_id=5&amp;page_id=12&amp;type=news">教務處公告</a>',
+          'https://www.demo.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=5&type=news',
+          '教務處',
+          '5'
+        )""")
+        check('指定處室編號查 HTML 時鎖定該處室並找出真正 page_id', dept_extract_lock == 'https://www.demo.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=5&page_id=12&type=news', dept_extract_lock)
 
         page = ctx.new_page()
         page.set_viewport_size({'width': 1100, 'height': 800})
@@ -155,6 +176,34 @@ def test_chief(pw):
         page.locator('#cls-list .cls-row').nth(0).get_by_role('button', name='將第 1 個檔號往下移').click()
         after_down = page.evaluate("() => [...document.querySelectorAll('#cls-list .cls-row')].map((r) => r.querySelector('input').value)")
         check('檔號下移可換回原順序', after_down == ['019', '141'], str(after_down))
+
+        # 回歸測試：若先前誤記別處室（department_id=2），在設定頁貼教務處瀏覽頁（department_id=5&page_id=12）並儲存後，保留處室參數並覆蓋舊記憶
+        page.evaluate("() => chrome.storage.local.set({ createUrl: 'https://www.ltes.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news' })")
+        page.fill('#create-url', 'https://www.ltes.tyc.edu.tw/modules/school/index.php?department_id=5&zone_id=0&page_id=12&type=news')
+        dept_hint = page.locator('#create-url-hint').text_content()
+        check('設定頁貼入處室連結時即時提示已辨識處室編號', '處室編號 5' in dept_hint, dept_hint)
+        page.click('#save')
+        page.wait_for_timeout(200)
+        page.reload()
+        page.wait_for_timeout(700)
+        dept_saved = page.evaluate("""async () => ({
+          inputVal: document.querySelector('#create-url').value,
+          autoVal: (await chrome.storage.local.get('createUrl')).createUrl || '',
+        })""")
+        expected_dept_url = 'https://www.ltes.tyc.edu.tw/modules/school/index.php?op=school_content_create&department_id=5&page_id=12&type=news'
+        check(
+            '設定頁儲存處室瀏覽頁網址後，保留處室參數並同步取代舊自動記憶',
+            dept_saved['inputVal'] == expected_dept_url and dept_saved['autoVal'] == expected_dept_url,
+            str(dept_saved),
+        )
+
+        # 改回純首頁並切換處室後儲存，舊自動記憶應被清空（避免殘留舊處室）
+        page.select_option('#office', '學務處')
+        page.fill('#create-url', 'https://www.ltes.tyc.edu.tw')
+        page.click('#save')
+        page.wait_for_timeout(200)
+        cleared_auto = page.evaluate("async () => (await chrome.storage.local.get('createUrl')).createUrl || ''")
+        check('切換處室並改回首頁儲存時，自動清除舊處室記憶', cleared_auto == '', repr(cleared_auto))
 
         # 寬桌機 1900px + 深色 OS 預設仍為淺色 + 手動切換深色 + 手機 375px 無溢出
         page.emulate_media(color_scheme='dark')

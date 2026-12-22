@@ -89,6 +89,7 @@ def main():
                 to_input.fill("a@smes.tyc.edu.tw，b@smes.tyc.edu.tw")
                 to_input.blur()
                 page.click("#save")
+                page.wait_for_function("() => (document.querySelector('#msg')?.textContent || '').includes('已儲存')", timeout=3000)
                 assert "已儲存" in (page.text_content("#msg") or "")
 
                 # Verify export checkbox default unchecked & clean export strips emailGroups
@@ -309,6 +310,133 @@ def main():
                 sup.goto("https://odis.tycg.gov.tw/USER/USER_LIST_WORK_Support.aspx", wait_until="domcontentloaded")
                 sup.wait_for_timeout(300)
                 print("通過：受會公文（含主辦單位欄）載入無錯誤")
+
+                # Regression v1.9.62:
+                # 1) 12 templates in short viewport (640px) -> edms panel stays inside viewport & .list scrolls
+                # 2) Multi co-units (總務處 + 會計室) survives ASP.NET PostBack rebuilding RadTreeView_Unit after adding 1st person
+                page.evaluate("""() => chrome.storage.local.set({
+                  gwConfig: {
+                    version: 1, office: '教務處', title: '教學組長', createUrl: '',
+                    classes: [{ cls: '141', name: '綜合業務', caseNo: '01' }],
+                    templates: Array.from({ length: 12 }, (_, i) => ({
+                      label: `常用範本 ${i + 1}`,
+                      text: `擬：依文辦理第 ${i + 1} 項事宜，文陳閱後存查。`,
+                      level: '第一層決行',
+                      coUnits: [],
+                    })),
+                  }
+                })""")
+                edms = ctx.new_page()
+                edms.set_viewport_size({"width": 1200, "height": 640})
+                edms.on("pageerror", lambda e: errors.append(str(e)))
+                edms.route("https://edms.tycg.gov.tw/DocEditorHome*", lambda route: route.fulfill(
+                    content_type="text/html; charset=utf-8",
+                    body="""<!doctype html><html><body>
+                    <div class="textButtonMode" id="btnCo">會辦單位</div>
+                    <iframe id="coFrame" style="display:none;width:600px;height:400px;"></iframe>
+                    <script>
+                      window.__coAdded = [];
+                      window.__coMode = -1;
+                      window.__coClosed = false;
+                      document.getElementById('btnCo').addEventListener('click', () => {
+                        const fr = document.getElementById('coFrame');
+                        fr.style.display = 'block';
+                        const cw = fr.contentWindow;
+                        const cd = fr.contentDocument;
+                        cd.open();
+                        cd.write('<!doctype html><html><body><div id="RadTreeView_Unit">tree</div><table class="RadGrid"><tbody id="gb"></tbody></table><button id="ribSelect" type="button">add</button><button class="RadRadioButton" type="button">平行會辦</button><button id="RadButtonOK" type="button">確定</button></body></html>');
+                        cd.close();
+                        let postback = false;
+                        let treeGen = 0;
+                        let selectedText = '';
+                        let radioIdx = 0;
+                        function makeTree() {
+                          treeGen++;
+                          const gen = treeGen;
+                          let expanded = { '總務處': false, '會計室': false };
+                          const node = (txt) => ({
+                            get_text: () => txt,
+                            get_expanded: () => !!expanded[txt.trim()],
+                            expand: () => { expanded[txt.trim()] = true; },
+                            select: () => { selectedText = txt.trim(); },
+                          });
+                          return {
+                            get_allNodes: () => {
+                              // 舊版 tree 物件在 PostBack 重建後故意回傳空陣列，重現舊程式失敗情境
+                              if (gen !== treeGen) return [];
+                              const arr = [node('總務處'), node('會計室 ')];
+                              if (expanded['總務處']) arr.push(node('王小明   '));
+                              if (expanded['會計室']) arr.push(node('李小華   '));
+                              return arr;
+                            }
+                          };
+                        }
+                        let curTree = makeTree();
+                        cw.Sys = { WebForms: { PageRequestManager: { getInstance: () => ({ get_isInAsyncPostBack: () => postback }) } } };
+                        cw.$find = (id) => {
+                          if (id === 'RadTreeView_Unit') return postback ? null : curTree;
+                          if (id === 'ribSelect') return { click: () => {
+                            const who = selectedText;
+                            if (!who) return;
+                            postback = true;
+                            // 模擬 ASP.NET PostBack：先掛起 250ms，寫入右側清單並重建全新 RadTreeView_Unit 實例
+                            setTimeout(() => {
+                              const tr = cd.createElement('tr');
+                              tr.className = 'rgRow';
+                              const td = cd.createElement('td');
+                              td.textContent = who;
+                              tr.appendChild(td);
+                              cd.getElementById('gb').appendChild(tr);
+                              window.__coAdded.push(who);
+                              curTree = makeTree();
+                              postback = false;
+                            }, 250);
+                          }};
+                          if (id === 'rrbliSUPP_TYPE') return { get_selectedIndex: () => radioIdx, set_selectedIndex: (v) => { radioIdx = v; window.__coMode = v; } };
+                          if (id === 'RadButtonOK') return { click: () => { fr.style.display = 'none'; window.__coClosed = true; } };
+                          return null;
+                        };
+                        cd.querySelector('button.RadRadioButton').addEventListener('click', () => { radioIdx = 1; window.__coMode = 1; });
+                      });
+                    </script>
+                    </body></html>"""
+                ))
+                edms.goto("https://edms.tycg.gov.tw/DocEditorHome", wait_until="domcontentloaded")
+                edms.wait_for_function("() => !!document.getElementById('gw-sign-host') && typeof window.__gwSetCoUnits === 'function'", timeout=8000)
+                # 1) Open panel with 12 templates in 640px height -> must stay within viewport and scroll
+                edms.evaluate("() => document.getElementById('gw-sign-host').shadowRoot.querySelector('.fab-sign').click()")
+                edms.wait_for_timeout(200)
+                panel_info = edms.evaluate("""() => {
+                  const sr = document.getElementById('gw-sign-host').shadowRoot;
+                  const p = sr.querySelector('.panel');
+                  const l = sr.querySelector('.list');
+                  const pr = p.getBoundingClientRect();
+                  const cs = getComputedStyle(l);
+                  return {
+                    open: p.classList.contains('open'),
+                    top: Math.round(pr.top),
+                    height: Math.round(pr.height),
+                    vh: window.innerHeight,
+                    scrollH: l.scrollHeight,
+                    clientH: l.clientHeight,
+                    overflowY: cs.overflowY,
+                    count: l.querySelectorAll('button.tpl').length,
+                  };
+                }""")
+                assert panel_info["open"] and panel_info["top"] >= 0, panel_info
+                assert panel_info["scrollH"] > panel_info["clientH"] and panel_info["overflowY"] == "auto", panel_info
+                print(f"通過：12 個範本在 640px 矮視窗展開面板不超出頂端（top={panel_info['top']}px），清單可上下捲動（{panel_info['clientH']}px / {panel_info['scrollH']}px）")
+
+                # 2) Multi co-units across PostBack tree rebuild
+                co_res = edms.evaluate("""async () => {
+                  await window.__gwSetCoUnits([
+                    { unit: '王小明', parent: '總務處' },
+                    { unit: '李小華', parent: '會計室' },
+                  ]);
+                  return { added: window.__coAdded, mode: window.__coMode, closed: window.__coClosed };
+                }""")
+                assert co_res["added"] == ["王小明", "李小華"] and co_res["mode"] == 1 and co_res["closed"], co_res
+                print("通過：多位會辦對象（總務處＋會計室）在 PostBack 重建樹狀清單後仍全部成功加入並切平行會辦")
 
                 assert not errors, f"JS errors: {errors}"
                 print(f"ux-v48-chromium 全部通過（v{VER}）！")

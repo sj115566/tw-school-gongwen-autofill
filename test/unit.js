@@ -312,4 +312,25 @@ for (const kw of ['h1、h2', '直接放網址', 'Email', 'title 只能寫', '不
   console.log('通過：寬字距「主　旨：」與開會通知單完整欄位分段解析');
 }
 
+// 短網址裸網域（apple.co/apl、pse.is/xxx、aka.ms/xxx、foo.ai）與「報名網址：」跨行接回轉成無障礙超連結
+{
+  const lines = [
+    { x: 50, right: 500, h: 14, first: false, text: '二、旨揭課程資訊如下：' },
+    { x: 64, right: 520, h: 14, first: false, text: '（一）課程主題：Mac｜轉用Mac，報名網址：apple.co/apl。' },
+    { x: 64, right: 410, h: 14, first: false, text: '（二）課程主題：OS｜iPadOS 27 & macOS，報名網址：' },
+    { x: 78, right: 190, h: 14, first: false, text: 'apple.co/apl。' },
+    { x: 64, right: 500, h: 14, first: false, text: '（三）其他短網址：pse.is/5demo1、簡報網址：aka.ms/edu-demo、工具網站：demo.ai。' },
+    { x: 50, right: 460, h: 14, first: false, text: '三、聯絡信箱：contact@mail.example.edu.tw，請勿誤判 user.id 或 this.is 或 計畫.pdf。' },
+  ];
+  const paras = P.joinParagraphs(lines, 540);
+  const html = P.buildHtml({ subject: '測試', sectionOrder: ['說明'], paragraphs: { '說明': paras }, links: [] });
+  assert.strictEqual((html.match(/href="https:\/\/apple\.co\/apl"[^>]*>報名網址<\/a>/g) || []).length, 2, '同行與跨行的 apple.co/apl 都應轉成「報名網址」超連結：\n' + html);
+  assert.ok(html.includes('href="https://pse.is/5demo1"'), 'pse.is 短網址應轉成連結');
+  assert.ok(html.includes('href="https://aka.ms/edu-demo"'), 'aka.ms 短網址應轉成連結');
+  assert.ok(html.includes('href="https://demo.ai"'), '.ai 裸網域應轉成連結');
+  assert.ok(!html.includes('href="https://user.id') && !html.includes('href="https://this.is') && !html.includes('href="https://mail.example'), '不應誤判 user.id、this.is 或 Email');
+  assert.deepStrictEqual(P.findVisibleUrls(html), [], '轉完後不應殘留肉眼可見網址');
+  console.log('通過：apple.co / pse.is / aka.ms / .ai 裸短網址與冒號跨行轉無障礙超連結');
+}
+
 console.log('\n單元測試全部通過');
