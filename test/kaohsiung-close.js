@@ -488,6 +488,48 @@ async function run() {
     );
   }
 
+  // Test 9: 工具列延遲掛載（init 時尚無 #toDoBtnLine）→ MutationObserver/decorateList 補齊後自動顯示進度列在 #toDoBtnLine 前並推進下一件
+  {
+    const lateHtml = `<!doctype html><html><body>
+      <header class="header">頂部固定列</header>
+      <main id="content"><form id="form1"><div id="slot"></div>
+        <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+        <tbody>${row2}</tbody></table>
+      </form></main>
+    </body></html>`;
+    const dom9 = new JSDOM(lateHtml, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp' });
+    Object.defineProperty(dom9.window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    let lateCloseClicked = 0;
+    const st9 = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false, pausedByUser: false,
+        queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '1159900001', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom9.window.chrome = {
+      storage: { local: st9.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom9.window.eval(editionSrc);
+    dom9.window.eval(tplSrc);
+    dom9.window.eval(odisSrc);
+    await sleep(60);
+    // 模擬延遲掛載 #toDoBtnLine（不需手動 F5）
+    const slot = dom9.window.document.getElementById('slot');
+    slot.innerHTML = `<div id="toDoBtnLine" class="panel btnLine nowrap">
+      <button type="button" class="btn btn-primary" name="000011803" id="native-close-late" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+    </div>`;
+    dom9.window.document.getElementById('native-close-late').addEventListener('click', () => { lateCloseClicked++; });
+    await waitUntil(() => lateCloseClicked === 1, 2200);
+    const bar9 = dom9.window.document.getElementById('gw-kcg-close-bar');
+    const btnLine9 = dom9.window.document.getElementById('toDoBtnLine');
+    check('工具列延遲出現時自動觸發續跑（不需 F5），且進度列掛載在 #toDoBtnLine 正上方',
+      lateCloseClicked === 1 && !!bar9 && bar9.nextElementSibling === btnLine9 && st9.data.kcgCloseBatch.current === '1159900002',
+      JSON.stringify({ lateCloseClicked, hasBar: !!bar9, nextIsBtnLine: bar9 && bar9.nextElementSibling === btnLine9, st: st9.data.kcgCloseBatch })
+    );
+  }
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }

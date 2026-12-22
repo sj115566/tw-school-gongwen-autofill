@@ -1755,7 +1755,11 @@
     if (!bar) {
       bar = doc.createElement('div');
       bar.id = 'gw-kcg-close-bar';
-      doc.body.insertBefore(bar, doc.body.firstChild);
+      const btnLine = doc.getElementById('toDoBtnLine') || doc.querySelector('.btnLine');
+      const mainEl = doc.querySelector('main#content, main');
+      if (btnLine && btnLine.parentNode) btnLine.parentNode.insertBefore(bar, btnLine);
+      else if (mainEl) mainEl.insertBefore(bar, mainEl.firstChild);
+      else doc.body.insertBefore(bar, doc.body.firstChild);
     }
     bar.className = 'gw-batch-bar' + (state.paused ? ' paused' : '');
     const doneN = (state.done || []).length;
@@ -1834,7 +1838,7 @@
       renderKcgCloseBar(doc, st);
       if (st.paused) return;
       if (st.current) {
-        if (Date.now() - Number(st.stepTs || 0) > 30 * 1000) {
+        if (Date.now() - Number(st.stepTs || 0) > 15 * 1000) {
           st.paused = true;
           st.reason = `文號 ${st.current} 等待存查確認頁逾時，已暫停`;
           st.ts = Date.now();
@@ -2432,6 +2436,7 @@
       placeToggle(doc);
       placeBatchArchiveBtn(doc);
       placeOdisGuide(doc);
+      if (kcgClose && inputs.length && !doc.getElementById('gw-kcg-close-bar')) tickKcgCloseBatch(doc);
       return;
     }
     const links = [...doc.querySelectorAll('a[onclick*="EDOCWinOpen"]')];
@@ -2496,6 +2501,9 @@
     // 公文製作視窗填完後，把結果寫回清單那一列
     try {
       chrome.storage.onChanged.addListener((ch, area) => {
+        if (area === 'local' && ch[KCG_CLOSE_BATCH_KEY] && isKaohsiung() && isKcgCloseList(document)) {
+          setTimeout(() => tickKcgCloseBatch(document), 250);
+        }
         const r = area === 'local' && ((ch.lastSign && ch.lastSign.newValue) || (ch.lastArchive && ch.lastArchive.newValue));
         if (!r) return;
         // 歸檔成功：若正在跑批次歸檔，立刻推進下一件（不苦等 location.reload）；單筆歸檔才自動重整清單
@@ -2543,7 +2551,14 @@
         else if (!isCommitList() && r.lastSign && r.lastSign.ok && r.lastSign.sent) showDoneBanner(r.lastSign);
       });
       if (isCommitList()) tickArchiveBatch(document);
-      if (isKcgCloseList(document)) tickKcgCloseBatch(document);
+      if (isKaohsiung()) {
+        const tryKcgCloseTick = () => { if (isKcgCloseList(document)) tickKcgCloseBatch(document); };
+        tryKcgCloseTick();
+        window.addEventListener('pageshow', tryKcgCloseTick);
+        window.addEventListener('load', tryKcgCloseTick, { once: true });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) tryKcgCloseTick(); });
+        setTimeout(tryKcgCloseTick, 450);
+      }
     } catch (e) { /* ignore */ }
     // 清單換頁、切換分頁時 ASP.NET 可能只局部更新，持續補上按鈕。
     // 分頁「選取中」只改 class（不增減元素），也要監看，不然晚一步選好主辦分頁時不會補簽辦按鈕（2026-11-09 實際遇到）
