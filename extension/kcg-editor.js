@@ -26,6 +26,27 @@
     }
   });
 
+  // ---------- 轉發單次真實點擊／輸入請求給 background（使用既有 debugger 權限） ----------
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_REQ') return;
+    const reqId = e.data.reqId;
+    const payload = Object.assign({ type: 'GW_KCG_TRUSTED_INPUT' }, e.data.payload || {});
+    const reply = (res) => window.postMessage({
+      type: 'GW_KCG_TRUSTED_RES',
+      reqId,
+      ok: !!(res && res.ok),
+      error: (res && res.error) || '',
+    }, location.origin);
+    try {
+      chrome.runtime.sendMessage(payload, (res) => {
+        if (chrome.runtime.lastError) return reply({ ok: false, error: chrome.runtime.lastError.message });
+        reply(res || { ok: false });
+      });
+    } catch (err) {
+      reply({ ok: false, error: String((err && err.message) || err) });
+    }
+  });
+
   // ---------- 左下角浮動「✍ 簽辦範本」面板（Shadow DOM） ----------
   const host = document.createElement('div');
   host.id = 'gw-kcg-sign-host';

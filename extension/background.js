@@ -297,6 +297,57 @@ async function trustedClick(msg, sender) {
   return { ok: true };
 }
 
+// 高雄市第三代公文編輯器（dmedu.kcg.gov.tw/tdym/oa/）的 SVG 畫布與 Sencha Touch 下拉需要真實使用者輸入事件；
+// 透過既有 debugger 權限送出單次點擊／輸入後立刻 detach，嚴格限定僅在高雄編輯器網址運作，絕不碰憑證 PIN 碼。
+async function kcgTrustedInput(msg, sender) {
+  const tabId = sender && sender.tab && sender.tab.id;
+  const senderUrl = (sender && (sender.url || (sender.tab && sender.tab.url))) || '';
+  if (!tabId || !/^https:\/\/dmedu\.kcg\.gov\.tw\/tdym\/oa\//i.test(senderUrl)) {
+    return { ok: false, error: '只能在高雄公文編輯器使用' };
+  }
+  const x = Number(msg && msg.x);
+  const y = Number(msg && msg.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: '元件位置不明' };
+  const target = { tabId };
+  await chrome.debugger.attach(target, '1.3');
+  try {
+    const mouse = (type, extra) => chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent',
+      Object.assign({ type, x, y, button: 'left', clickCount: 1 }, extra || {}));
+    await mouse('mouseMoved', { button: 'none', clickCount: 0 });
+    await mouse('mousePressed');
+    await new Promise((r) => setTimeout(r, 50));
+    await mouse('mouseReleased');
+    if (msg.action === 'type') {
+      await new Promise((r) => setTimeout(r, 150));
+      if (msg.selectAll !== false) {
+        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
+          type: 'rawKeyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2,
+        });
+        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
+          type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2,
+        });
+        await new Promise((r) => setTimeout(r, 50));
+        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
+          type: 'rawKeyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8,
+        });
+        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', {
+          type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8,
+        });
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (msg.text) {
+        await chrome.debugger.sendCommand(target, 'Input.insertText', { text: String(msg.text) });
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    } else {
+      await new Promise((r) => setTimeout(r, 180));
+    }
+  } finally {
+    try { await chrome.debugger.detach(target); } catch (e) { /* 已解除 */ }
+  }
+  return { ok: true };
+}
+
 // Word／Excel／PowerPoint 附件轉 PDF：交給本機轉檔元件（native/gw-convert-host，呼叫 LibreOffice）。
 // 元件傳回的訊息每則上限 1 MB，所以 PDF 會分段（chunk）送回再接起來。
 // 轉檔元件名稱由 edition.js 決定：兩版名稱不同，裝在同一台電腦也不會互相蓋掉
@@ -554,6 +605,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           : msg && msg.type === 'GW_EMAIL_FROM_TEXT' ? emailFromText(msg)
             : msg && msg.type === 'GW_PROBE_CONVERT' ? probeConvertHost()
       : msg && msg.type === 'GW_TRUSTED_CLICK' ? trustedClick(msg, sender)
+        : msg && msg.type === 'GW_KCG_TRUSTED_INPUT' ? kcgTrustedInput(msg, sender)
         : msg && msg.type === 'GW_CONVERT' ? convertOffice(msg)
           : msg && msg.type === 'GW_CLOSE_EDITOR' ? closeEditor(sender)
             : msg && msg.type === 'GW_CHECK_UPDATE' ? checkStoreUpdate()

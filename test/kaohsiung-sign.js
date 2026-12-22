@@ -183,7 +183,7 @@ async function testOdisSignAndRouting() {
   );
 }
 
-async function testEditorFlow(autoSend) {
+async function testEditorFlow(autoSend, directYears = true) {
   const dom = new JSDOM(`<!doctype html><html><body>
     <div id="toolEdit"><div class="x-button"><span class="fa-file-o"></span><span class="x-button-label">新增文稿</span></div></div>
     <div id="toolActions1"><div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div></div>
@@ -204,6 +204,7 @@ async function testEditorFlow(autoSend) {
   let chosenLevel = '';
   let chosenClass = '';
   let sentClicked = false;
+  let pickerOpened = false;
 
   // 模擬 execCommand('insertText') 寫進 SVG 畫布節點
   d.execCommand = (cmd, ui, val) => {
@@ -252,13 +253,22 @@ async function testEditorFlow(autoSend) {
           m.remove();
         });
       });
-      // 檔號彈窗
+      // 檔號彈窗（刻意使用動態 ID 驗證不依賴 #ext-button-133）
       d.getElementById('檔號').addEventListener('click', () => {
         const fm = d.createElement('div');
         fm.id = 'FormFileYear';
-        fm.innerHTML = `<div id="txtKindno"><input name="分類號"></div><button id="ext-button-133" aria-label="▼"><span class="x-button-label">▼</span></button><input name="案次號" value="1"><div class="x-button"><span class="x-button-label">確定</span></div>`;
+        fm.innerHTML = `<div id="txtKindno"><input name="分類號"></div><div id="ext-button-999" class="x-button" aria-label="▼"><span class="x-button-label">▼</span></div><input name="案次號" value="1"><input name="保存年限" value="" readonly><div class="x-button"><span class="x-button-label">確定</span></div>`;
         d.body.appendChild(fm);
-        fm.querySelector('#ext-button-133 .x-button-label').addEventListener('click', () => {
+        const kindInp = fm.querySelector('input[name="分類號"]');
+        const yearsInp = fm.querySelector('input[name="保存年限"]');
+        kindInp.addEventListener('blur', () => {
+          if (directYears && kindInp.value === '1499') {
+            chosenClass = '1499';
+            yearsInp.value = '1';
+          }
+        });
+        fm.querySelector('#ext-button-999 .x-button-label').addEventListener('click', () => {
+          pickerOpened = true;
           const cp = d.createElement('div');
           cp.id = 'FormCaseNo';
           cp.innerHTML = `<div id="txtCaseNo"><input class="x-input-el"></div><div class="x-button"><span class="fa-search"></span></div><div id="case-items"></div>`;
@@ -269,10 +279,11 @@ async function testEditorFlow(autoSend) {
               ? `<div class="x-list-item"><div class="x-innerhtml">1499 / 其他 ( 1 年 )</div></div>`
               : '';
             const hit = cp.querySelector('.x-list-item .x-innerhtml');
-            if (hit) hit.addEventListener('click', () => { chosenClass = '1499'; cp.remove(); });
+            if (hit) hit.addEventListener('click', () => { chosenClass = '1499'; yearsInp.value = '1'; cp.remove(); });
           });
         });
-        fm.querySelector('.x-button-label').addEventListener('click', () => {
+        const okBtn = [...fm.querySelectorAll('.x-button-label')].find((el) => el.textContent === '確定');
+        okBtn.addEventListener('click', () => {
           d.getElementById('檔號').textContent = `115/${chosenClass}/1`;
           fm.remove();
         });
@@ -320,7 +331,7 @@ async function testEditorFlow(autoSend) {
     if (store.lastSign) break;
   }
 
-  const label = autoSend ? 'autoSend=true' : 'autoSend=false';
+  const label = `${autoSend ? 'autoSend=true' : 'autoSend=false'}, ${directYears ? '直填分類號' : '備援查詢視窗'}`;
   check(`編輯器完整自動簽辦（${label}）：擬辦／決行層級／檔號皆填妥且送陳/會行為正確`,
     !!store.lastSign &&
     store.lastSign.ok === true &&
@@ -328,9 +339,217 @@ async function testEditorFlow(autoSend) {
     filledText === '文存。' &&
     chosenLevel === '第二層決行' &&
     chosenClass === '1499' &&
+    pickerOpened === !directYears &&
     sentClicked === autoSend &&
     (autoSend ? (!!store.kcgRoutingHint && store.kcgRoutingHint.fileClass === '1499') : !store.kcgRoutingHint),
-    JSON.stringify({ filledText, chosenLevel, chosenClass, sentClicked, lastSign: store.lastSign, hint: store.kcgRoutingHint })
+    JSON.stringify({ filledText, chosenLevel, chosenClass, pickerOpened, sentClicked, lastSign: store.lastSign, hint: store.kcgRoutingHint })
+  );
+}
+
+async function testReopenSavedDraftAndSwitchClass() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="toolActions1"><div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div></div>
+    <div id="canvas"></div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  let filledText = '';
+  let chosenLevel = '第二層決行';
+  let chosenClass = '1499';
+  let pickerOpened = false;
+
+  d.execCommand = (cmd, ui, val) => {
+    if (cmd === 'insertText') {
+      const node = d.getElementById('KDRichTextBlock_2_context');
+      if (node) { node.textContent = val; filledText = val; }
+      return true;
+    }
+    return true;
+  };
+
+  // 模擬重開已存草稿：無「新增文稿」按鈕，且 450ms 後才掛載 #KDRichTextBlock_2_context（原檔號為 1499）
+  setTimeout(() => {
+    d.getElementById('canvas').innerHTML = `
+      <div id="KDRichTextBlock_2_context">舊擬辦</div>
+      <div id="決行層級_title">第二層決行</div>
+      <div id="檔號">115/1499/1</div>`;
+    d.getElementById('決行層級_title').addEventListener('click', () => {
+      const m = d.createElement('div');
+      m.id = 'ext-FormDraftTopMark-1';
+      m.innerHTML = `<div id="ext-selectfield-1"><div class="x-field-mask"></div></div><div class="x-button"><span class="x-button-label">確定</span></div>`;
+      d.body.appendChild(m);
+      m.querySelector('.x-field-mask').addEventListener('click', () => {
+        const p = d.createElement('div');
+        p.className = 'x-panel x-floating';
+        p.innerHTML = `<div id="ext-list-2"><div class="x-list-item"><div class="x-innerhtml">第二層決行</div></div></div>`;
+        d.body.appendChild(p);
+        p.querySelector('.x-innerhtml').addEventListener('click', () => { chosenLevel = '第二層決行'; p.remove(); });
+      });
+      m.querySelector('.x-button-label').addEventListener('click', () => { m.remove(); });
+    });
+    d.getElementById('檔號').addEventListener('click', () => {
+      const fm = d.createElement('div');
+      fm.id = 'FormFileYear';
+      // 刻意讓保存年限保留舊值 '1'，且直填不會更新 chosenClass，模擬實際 Sencha Touch 忽略 DOM .value 的情況
+      fm.innerHTML = `<div id="txtKindno"><input name="分類號" value="1499"></div><div id="ext-button-888" class="x-button" aria-label="▼"><span class="x-button-label">▼</span></div><input name="案次號" value="1"><input name="保存年限" value="1" readonly><div class="x-button"><span class="x-button-label">確定</span></div>`;
+      d.body.appendChild(fm);
+      fm.querySelector('#ext-button-888 .x-button-label').addEventListener('click', () => {
+        pickerOpened = true;
+        const cp = d.createElement('div');
+        cp.id = 'FormCaseNo';
+        cp.innerHTML = `<div id="txtCaseNo"><input class="x-input-el"></div><div class="x-button"><span class="fa-search"></span></div><div id="case-items"></div>`;
+        d.body.appendChild(cp);
+        cp.querySelector('.fa-search').closest('.x-button').addEventListener('click', () => {
+          const q = cp.querySelector('input.x-input-el').value;
+          cp.querySelector('#case-items').innerHTML = q === '1402'
+            ? `<div class="x-list-item"><div class="x-innerhtml">1402 / 資訊教育活動 ( 3 年 )</div></div>`
+            : '';
+          const hit = cp.querySelector('.x-list-item .x-innerhtml');
+          if (hit) hit.addEventListener('click', () => { chosenClass = '1402'; cp.remove(); });
+        });
+      });
+      const okBtn = [...fm.querySelectorAll('.x-button-label')].find((el) => el.textContent === '確定');
+      okBtn.addEventListener('click', () => {
+        d.getElementById('檔號').textContent = `115/${chosenClass}/1`;
+        fm.remove();
+      });
+    });
+  }, 450);
+
+  const store = {
+    pendingSign: {
+      docNo: '1159900001',
+      ts: Date.now(),
+      label: '資訊活動',
+      text: '文陳閱後存查。',
+      level: '第二層決行',
+      fileClass: '1402',
+      caseNo: '1',
+      autoSend: false,
+      source: 'kcg',
+    },
+  };
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+        remove: (k) => { delete store[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+  };
+
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+
+  for (let i = 0; i < 60; i++) {
+    await sleep(100);
+    if (store.lastSign) break;
+  }
+
+  check('重開已存草稿（延遲掛載且無新增文稿鈕）正常等待並將檔號從 1499 改為 1402',
+    !!store.lastSign &&
+    store.lastSign.ok === true &&
+    filledText === '文陳閱後存查。' &&
+    chosenLevel === '第二層決行' &&
+    chosenClass === '1402' &&
+    pickerOpened === true &&
+    d.getElementById('檔號').textContent === '115/1402/1',
+    JSON.stringify({ filledText, chosenClass, pickerOpened, docNoText: d.getElementById('檔號') && d.getElementById('檔號').textContent, lastSign: store.lastSign })
+  );
+}
+
+async function testStrictGateStopsBeforeSendWhenBlank() {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="toolActions1"><div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div></div>
+    <div id="canvas">
+      <div id="KDRichTextBlock_2_context"></div>
+      <div id="決行層級_title">第一層決行</div>
+      <div id="檔號">115/1499/1</div>
+    </div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  let sentClicked = false;
+  let trustedCalled = false;
+  d.querySelector('#toolActions1 [aria-label="送陳/會"] .x-button-label').addEventListener('click', () => {
+    sentClicked = true;
+  });
+  // 刻意讓 execCommand 與 trusted input 都無法寫進 SVG，驗證絕不會在空白時誤按「送陳/會」
+  d.execCommand = () => false;
+  const store = {
+    pendingSign: {
+      docNo: '1159900001',
+      ts: Date.now(),
+      label: '網路公告周知',
+      text: '網路公告周知。',
+      level: '第二層決行',
+      fileClass: '1499',
+      caseNo: '1',
+      autoSend: true,
+      source: 'kcg',
+    },
+  };
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+        remove: (k) => { delete store[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: {
+      id: 'test-ext-id',
+      getManifest: () => ({ version: '1.9.60' }),
+      sendMessage(msg, cb) {
+        if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') {
+          trustedCalled = true;
+          cb({ ok: false, error: 'mock blocked' });
+        }
+      },
+    },
+  };
+  // 給 #KDRichTextBlock_2_context 一個非零座標以確認 smart/trusted input 有被呼叫
+  d.getElementById('KDRichTextBlock_2_context').getBoundingClientRect = () => ({ left: 100, top: 200, width: 80, height: 20 });
+
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+
+  for (let i = 0; i < 40; i++) {
+    await sleep(100);
+    if (store.lastSign) break;
+  }
+
+  check('擬辦文字未成功寫入畫布時：曾呼叫 GW_KCG_TRUSTED_INPUT、回報錯誤且絕不誤按「送陳/會」',
+    trustedCalled === true &&
+    sentClicked === false &&
+    !!store.lastSign &&
+    store.lastSign.ok === false &&
+    store.lastSign.msg.includes('未能寫入畫布'),
+    JSON.stringify({ trustedCalled, sentClicked, lastSign: store.lastSign })
   );
 }
 
@@ -338,8 +557,11 @@ Promise.resolve()
   .then(testFileClassTable)
   .then(testOptionsKcgPicker)
   .then(testOdisSignAndRouting)
-  .then(() => testEditorFlow(true))
-  .then(() => testEditorFlow(false))
+  .then(() => testEditorFlow(true, true))
+  .then(() => testEditorFlow(false, true))
+  .then(() => testEditorFlow(false, false))
+  .then(testReopenSavedDraftAndSwitchClass)
+  .then(testStrictGateStopsBeforeSendWhenBlank)
   .then(() => {
     console.log(results.join('\n'));
     process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
