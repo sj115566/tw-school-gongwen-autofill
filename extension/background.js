@@ -232,7 +232,7 @@ async function handleHandoff(msg, sender) {
   let targetUrl = '';
   if (action === 'post') {
     if (isKcg) {
-      targetUrl = 'https://schoolmgn.kh.edu.tw/manage/index.html';
+      targetUrl = 'https://portal.kh.edu.tw/redirect.php?func=kh:school';
     } else {
       targetUrl = resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
       if (!targetUrl) {

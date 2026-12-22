@@ -265,7 +265,16 @@ async function testSwebAddFormAutofill() {
   check('SWeb 安全底線：絕不自動點擊「確定（#b1）」', submitClicked === false);
 }
 
+function testBackgroundUsesPortalSsoRedirect() {
+  const bgSrc = fs.readFileSync('extension/background.js', 'utf8');
+  check('background.js 送校網透過資訊服務入口 SSO 轉導（portal.kh.edu.tw/redirect.php?func=kh:school）',
+    bgSrc.includes("https://portal.kh.edu.tw/redirect.php?func=kh:school") &&
+    !bgSrc.includes("targetUrl = 'https://schoolmgn.kh.edu.tw/manage/index.html'")
+  );
+}
+
 Promise.resolve()
+  .then(testBackgroundUsesPortalSsoRedirect)
   .then(testBridgeTinyMce)
   .then(testNonAddPageShowsPill)
   .then(testSwebAddFormAutofill)

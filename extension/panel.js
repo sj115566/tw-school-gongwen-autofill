@@ -23,7 +23,7 @@
             'max-width:min(92vw,460px);padding:10px 14px;border-radius:10px;background:#2f6f3e;color:#fff;' +
             'font:14px/1.5 "Microsoft JhengHei",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.28);';
           const txt = document.createElement('span');
-          txt.textContent = '📄 已有公文待填入校網！請點進「訊息布告 → 新增」，面板會自動跳出';
+          txt.textContent = '📄 已有公文待填入校網！請點進「新增公告」畫面（如 訊息布告 → 新增），面板會自動跳出';
           const closeBtn = document.createElement('button');
           closeBtn.type = 'button';
           closeBtn.textContent = '✕';
