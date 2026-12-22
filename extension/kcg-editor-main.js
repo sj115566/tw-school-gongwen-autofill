@@ -486,11 +486,88 @@
     };
   }
 
+  function detectReviewModeMain() {
+    try {
+      const parentId = new URLSearchParams((window.parent && window.parent.location && window.parent.location.search) || '').get('id') || '';
+      if (parentId === '1453' || parentId === '1456') return true;
+    } catch (e) { /* 跨網域略過 */ }
+    const ta = document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]');
+    const hasHistory = document.querySelectorAll('#listSuggest .x-list-item').length > 0;
+    return !!(ta && !ta.disabled && hasHistory);
+  }
+
+  // 主管核稿／受會意見模式：只填入右上角「我的意見」（fieldNote），絕不碰組長擬辦 SVG 畫布，也絕不自動按「決行」
+  async function runReview(job) {
+    await waitNoLoadingMask(6000);
+    const ta = await waitFor(() => {
+      const el = document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]');
+      return (el && !el.disabled) ? el : null;
+    }, 15000);
+    if (!ta) throw new Error('找不到可輸入的右上角「我的意見」欄位（可能尚未輪到您簽核或欄位為唯讀）');
+
+    const val = String(job.text || '').trim();
+    if (val) {
+      await smartType(ta, val);
+      await sleep(150);
+      const probe = val.split(/\r?\n/)[0].replace(/\s+/g, '').slice(0, 6);
+      if (!String(ta.value || '').replace(/\s+/g, '').includes(probe)) {
+        setExtFieldValue(ta, val);
+        await sleep(120);
+      }
+      if (!String(ta.value || '').replace(/\s+/g, '').includes(probe)) {
+        throw new Error('「我的意見」欄位未能寫入文字，請手動輸入後再送出');
+      }
+    }
+
+    const canvasLevel = ((document.getElementById('決行層級_title') || {}).textContent || '').trim();
+    const decisionBtn = document.querySelector('#toolActions1 [aria-label="決行"]');
+    const hasDecisionBtn = !!(decisionBtn && !decisionBtn.classList.contains('x-item-hidden') && (!decisionBtn.style || (decisionBtn.style.display !== 'none' && decisionBtn.style.visibility !== 'hidden')));
+
+    if (job.autoSend) {
+      // 安全底線：第二層決行絕不自動按「決行」或誤送，交由主管親自確認
+      if (/第二層決行/.test(canvasLevel) && hasDecisionBtn) {
+        return {
+          ok: true,
+          sent: false,
+          msg: `✓ 已於「我的意見」填入「${job.label || '意見'}」。本件為「${canvasLevel}」，為避免誤決行不自動送出，請確認後自行按右側「決行」或「送陳/會」`,
+        };
+      }
+      await waitForRouteReady({
+        docNo: job.docNo || '',
+        label: job.label || '',
+        level: canvasLevel,
+        fileClass: '',
+      });
+      const sendBtn = document.querySelector('#toolActions1 [aria-label="送陳/會"] .x-button-label')
+        || document.querySelector('#toolActions1 [aria-label="送陳/會"]')
+        || document.querySelector('[aria-label="送陳/會"]');
+      if (!sendBtn) {
+        return {
+          ok: true,
+          sent: false,
+          msg: `✓ 已於「我的意見」填入「${job.label || '意見'}」（找不到「送陳/會」，請自行確認送出）`,
+        };
+      }
+      realClick(sendBtn);
+      return {
+        ok: true,
+        sent: true,
+        msg: `✓ 已於「我的意見」填入「${job.label || '意見'}」並前往「送陳/會」（未更動組長擬辦，停在流程頁由您確認送出）`,
+      };
+    }
+
+    return {
+      ok: true,
+      sent: false,
+      msg: `✓ 已於「我的意見」填入「${job.label || '意見'}」（${canvasLevel ? '本件為 ' + canvasLevel + '，' : ''}未更動組長擬辦；請確認後自行按右側「送陳/會」或「決行」）`,
+    };
+  }
+
   window.addEventListener('message', async (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN') return;
     const job = e.data.job || {};
     try {
-      const res = await runSign(job);
+      const res = (job.mode === 'review' || detectReviewModeMain()) ? await runReview(job) : await runSign(job);
       window.postMessage({ type: 'GW_KCG_SIGN_DONE', ...res }, location.origin);
     } catch (err) {
       window.postMessage({

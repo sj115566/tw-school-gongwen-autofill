@@ -13,6 +13,24 @@
 
   const MAX_AGE = 3 * 60 * 1000;
   const doSno = new URLSearchParams(location.search || '').get('doSno') || '';
+  const REVIEW_QUICK_TPLS = [
+    { label: '如擬', text: '如擬。' },
+    { label: '陳 鈞長 核示', text: '陳 鈞長 核示。' },
+    { label: '敬悉', text: '敬悉。' },
+    { label: '本處室無意見', text: '本處室無意見，敬悉。' },
+    { label: '配合辦理', text: '敬悉，配合辦理。' },
+    { label: '同意會辦', text: '同意會辦。' },
+  ];
+
+  function detectReviewMode() {
+    try {
+      const parentId = new URLSearchParams((window.parent && window.parent.location && window.parent.location.search) || '').get('id') || '';
+      if (parentId === '1453' || parentId === '1456') return true;
+    } catch (e) { /* 跨網域略過 */ }
+    const ta = document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]');
+    const hasHistory = document.querySelectorAll('#listSuggest .x-list-item').length > 0;
+    return !!(ta && !ta.disabled && hasHistory);
+  }
 
   // ---------- 接收 MAIN world 準備跳轉送陳/會的通知 ----------
   window.addEventListener('message', (e) => {
@@ -63,14 +81,19 @@
       .tpl { display: block; width: 100%; text-align: left; margin: 0 0 5px; padding: 6px 9px; border: 1px solid #d1e7d7; background: #f2faf4; border-radius: 6px; cursor: pointer; font: inherit; }
       .tpl:hover { background: #e1f4e6; }
       .tpl small { float: right; color: #2f6f3e; font-size: 11.5px; }
+      .fab.review { background: #6d28d9; }
+      .panel.review { border-color: #6d28d9; }
+      .panel.review .tpl { border-color: #ddd6fe; background: #f5f3ff; }
+      .panel.review .tpl:hover { background: #ede9fe; }
+      .panel.review .tpl small { color: #5b21b6; }
       .toast { display: none; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #14532d; color: #fff; font-size: 13px; max-width: 340px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
       .toast.show { display: block; }
       .toast.err { background: #991b1b; }
     </style>
     <div class="wrap">
       <div class="panel" id="panel" role="dialog" aria-label="高雄市簽辦範本">
-        <div style="font-weight:700;margin-bottom:4px;">✍ 簽辦範本</div>
-        <label class="auto"><input type="checkbox" id="auto-send" checked> 填好後自動按「送陳/會」</label>
+        <div id="panel-title" style="font-weight:700;margin-bottom:4px;">✍ 簽辦範本</div>
+        <label class="auto" id="auto-label"><input type="checkbox" id="auto-send" checked> 填好後自動按「送陳/會」</label>
         <div class="cls" id="cls-box"></div>
         <div id="tpl-box"></div>
       </div>
@@ -97,20 +120,39 @@
   }
 
   function renderPanel() {
-    const T = globalThis.GW_SIGN_TEMPLATES || [];
+    const isReview = detectReviewMode();
+    const baseT = globalThis.GW_SIGN_TEMPLATES || [];
+    const T = isReview ? [...REVIEW_QUICK_TPLS, ...baseT] : baseT;
     const C = globalThis.GW_FILE_CLASSES || [];
+    const titleEl = $('panel-title');
+    const autoLabel = $('auto-label');
+    if (fabBtn) {
+      fabBtn.classList.toggle('review', isReview);
+      fabBtn.textContent = isReview ? '✍ 主管意見' : '✍ 簽辦範本';
+    }
+    if (panelEl) panelEl.classList.toggle('review', isReview);
+    if (titleEl) titleEl.textContent = isReview ? '✍ 主管核稿／會辦（只填「我的意見」）' : '✍ 簽辦範本';
+    if (autoLabel && autoCb) {
+      const checked = isReview ? false : autoCb.checked;
+      autoLabel.textContent = '';
+      autoCb.checked = checked;
+      autoLabel.append(autoCb, document.createTextNode(isReview ? ' 填好意見後自動按「送陳/會」（絕不自動按「決行」）' : ' 填好後自動按「送陳/會」'));
+    }
     if (clsBox) {
       clsBox.textContent = '';
-      C.forEach((c, i) => {
-        const lbl = document.createElement('label');
-        const inp = document.createElement('input');
-        inp.type = 'radio';
-        inp.name = 'kcg-cls';
-        inp.value = c.cls;
-        if (i === 0) inp.checked = true;
-        lbl.append(inp, document.createTextNode(` ${c.cls} ${c.name}`));
-        clsBox.append(lbl);
-      });
+      clsBox.style.display = isReview ? 'none' : '';
+      if (!isReview) {
+        C.forEach((c, i) => {
+          const lbl = document.createElement('label');
+          const inp = document.createElement('input');
+          inp.type = 'radio';
+          inp.name = 'kcg-cls';
+          inp.value = c.cls;
+          if (i === 0) inp.checked = true;
+          lbl.append(inp, document.createTextNode(` ${c.cls} ${c.name}`));
+          clsBox.append(lbl);
+        });
+      }
     }
     if (tplBox) {
       tplBox.textContent = '';
@@ -119,22 +161,16 @@
         btn.type = 'button';
         btn.className = 'tpl';
         const sm = document.createElement('small');
-        sm.textContent = t.level || '第二層決行';
+        sm.textContent = isReview ? '我的意見' : (t.level || '第二層決行');
         btn.append(document.createTextNode(t.label || '範本'), sm);
         btn.addEventListener('click', () => {
-          const picked = (clsBox && clsBox.querySelector('input[name=kcg-cls]:checked'));
+          const picked = (!isReview && clsBox && clsBox.querySelector('input[name=kcg-cls]:checked'));
           const cls = picked ? picked.value : ((C[0] && C[0].cls) || '');
           const cObj = C.find((x) => x.cls === cls) || C[0] || { cls: '', caseNo: '1' };
           if (panelEl) panelEl.classList.remove('open');
-          runKcgSign({
-            docNo: doSno,
-            label: t.label,
-            text: t.text,
-            level: t.level,
-            fileClass: cObj.cls,
-            caseNo: cObj.caseNo || '1',
-            autoSend: !!(autoCb && autoCb.checked),
-          });
+          runKcgSign(isReview
+            ? { docNo: doSno, label: t.label, text: t.text, autoSend: !!(autoCb && autoCb.checked), mode: 'review' }
+            : { docNo: doSno, label: t.label, text: t.text, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', autoSend: !!(autoCb && autoCb.checked), mode: 'sign' });
         });
         tplBox.append(btn);
       });
@@ -181,7 +217,10 @@
         if (!job.ts || Date.now() - job.ts > MAX_AGE) return;
         if (job.docNo && doSno && job.docNo !== doSno) return;
         chrome.storage.local.remove('pendingSign').catch(() => {});
-        runKcgSign(job);
+        const safeJob = (job.mode === 'review' || detectReviewMode())
+          ? Object.assign({}, job, { mode: 'review' })
+          : job;
+        runKcgSign(safeJob);
       });
     } catch (err) { /* ignore */ }
   });

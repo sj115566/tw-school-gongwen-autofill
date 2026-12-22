@@ -553,6 +553,142 @@ async function testStrictGateStopsBeforeSendWhenBlank() {
   );
 }
 
+async function testReviewListAndMenu() {
+  const objJson = JSON.stringify({ id: '990002', doDeptno: '0901', doSno: '1159900002', folderId: '04' }).replace(/"/g, '&quot;');
+  const html = `<!doctype html><html><body>
+    <div class="panel btnLine nowrap">
+      <button type="button" class="btn btn-primary">決行</button>
+    </div>
+    <table><thead><tr><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>來文機關</th></tr></thead>
+    <tbody><tr class="highLight">
+      <td data-th="序號">1<input type="hidden" name="gbDocflowObj" value="${objJson}"></td>
+      <td data-th="狀態">陳核中</td>
+      <td data-th="公文文號"><span id="doSnoSpan">1159900002</span></td>
+      <td data-th="主旨摘要"><span id="mainSpan"><p title="陳核範例主旨">陳核範例主旨</p></span></td>
+      <td data-th="來文機關">高雄市範例教育局</td>
+    </tr></tbody></table>
+  </body></html>`;
+  const dom = new JSDOM(html, {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1453',
+  });
+  const w = dom.window;
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+  const stored = {};
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...stored }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(stored, obj); return Promise.resolve(); },
+        remove: (k) => { delete stored[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+  };
+  let opened = false;
+  w.document.getElementById('mainSpan').addEventListener('click', () => { opened = true; });
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/odis.js', 'utf8'));
+  await sleep(60);
+
+  const btn = w.document.querySelector('.gw-btn.sign.review');
+  check('陳核案件清單顯示紫色「✍ 核稿／會辦」按鈕', !!btn && btn.textContent === '✍ 核稿／會辦');
+  btn.click();
+  await sleep(40);
+  const menu = w.document.querySelector('.gw-signmenu');
+  const autoCb = menu && menu.querySelector('input[name=gw-auto]');
+  check('主管選單隱藏檔號選項、自動送陳/會預設不勾選',
+    !!menu && !menu.querySelector('.gw-sm-cls') && !!autoCb && autoCb.checked === false
+  );
+  menu.querySelector('.gw-sm-tpl').click();
+  await sleep(60);
+  check('點擊主管意見「如擬」寫入 mode=review 且不含檔號並開啟公文',
+    opened && stored.pendingSign && stored.pendingSign.mode === 'review' && stored.pendingSign.label === '如擬' && !stored.pendingSign.fileClass,
+    JSON.stringify(stored.pendingSign)
+  );
+}
+
+async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLabel }) {
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="suggestionText"><textarea name="fieldNote"></textarea></div>
+    <div id="listSuggest"><div class="x-list-item">組長意見</div></div>
+    <div id="toolActions1">
+      <div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div>
+      <div aria-label="決行"><span class="x-button-label">決行</span></div>
+    </div>
+    <div id="canvas">
+      <div id="KDRichTextBlock_2_context">組長原本寫好的擬辦內容</div>
+      <div id="決行層級_title">${canvasLevel}</div>
+      <div id="檔號">115/1499/1</div>
+    </div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900002&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => {
+      w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w }));
+    }, 0);
+  };
+  let sendClicked = false;
+  let decisionClicked = false;
+  d.querySelector('#toolActions1 [aria-label="送陳/會"] .x-button-label').addEventListener('click', () => { sendClicked = true; });
+  d.querySelector('#toolActions1 [aria-label="決行"] .x-button-label').addEventListener('click', () => { decisionClicked = true; });
+  // 確保組長 SVG 擬辦節點沒有被點擊
+  let svgTouched = false;
+  d.getElementById('KDRichTextBlock_2_context').addEventListener('click', () => { svgTouched = true; });
+
+  const store = {
+    pendingSign: {
+      docNo: '1159900002',
+      ts: Date.now(),
+      label: '如擬',
+      text: '如擬。',
+      autoSend,
+      source: 'kcg',
+      mode: 'review',
+    },
+  };
+  w.chrome = {
+    storage: {
+      local: {
+        get: (k, cb) => { const r = { ...store }; if (typeof cb === 'function') cb(r); return Promise.resolve(r); },
+        set: (obj) => { Object.assign(store, obj); return Promise.resolve(); },
+        remove: (k) => { delete store[k]; return Promise.resolve(); },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+
+  for (let i = 0; i < 40; i++) {
+    await sleep(100);
+    if (store.lastSign) break;
+  }
+
+  const noteVal = d.querySelector('textarea[name="fieldNote"]').value;
+  const svgVal = d.getElementById('KDRichTextBlock_2_context').textContent;
+  check(`主管意見模式（${caseLabel}）：只填 fieldNote、不動組長 SVG 擬辦、絕不按「決行」`,
+    !!store.lastSign &&
+    store.lastSign.ok === true &&
+    noteVal === '如擬。' &&
+    svgVal === '組長原本寫好的擬辦內容' &&
+    svgTouched === false &&
+    decisionClicked === false &&
+    sendClicked === expectSent,
+    JSON.stringify({ noteVal, svgVal, svgTouched, decisionClicked, sendClicked, lastSign: store.lastSign })
+  );
+}
+
 Promise.resolve()
   .then(testFileClassTable)
   .then(testOptionsKcgPicker)
@@ -562,6 +698,10 @@ Promise.resolve()
   .then(() => testEditorFlow(false, false))
   .then(testReopenSavedDraftAndSwitchClass)
   .then(testStrictGateStopsBeforeSendWhenBlank)
+  .then(testReviewListAndMenu)
+  .then(() => testEditorReviewMode({ canvasLevel: '第二層決行', autoSend: false, expectSent: false, caseLabel: 'autoSend=false' }))
+  .then(() => testEditorReviewMode({ canvasLevel: '第二層決行', autoSend: true, expectSent: false, caseLabel: '第二層決行+autoSend=true 攔截' }))
+  .then(() => testEditorReviewMode({ canvasLevel: '第一層決行', autoSend: true, expectSent: true, caseLabel: '第一層決行+autoSend=true 送陳/會' }))
   .then(() => {
     console.log(results.join('\n'));
     process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
