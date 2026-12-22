@@ -1,0 +1,495 @@
+// 高雄市第三代公文系統（dmedu.kcg.gov.tw）「待結案」主管批核檢視與批次逐件存查單元測試（全去識別化假資料）
+// 用法：node test/kaohsiung-close.js
+const { JSDOM } = require(process.cwd() + '/node_modules/jsdom');
+const fs = require('fs');
+
+const results = [];
+const check = (name, ok, detail) => {
+  results.push(`${ok ? '通過' : '失敗'}：${name}${!ok && detail ? ' (' + detail + ')' : ''}`);
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitUntil = async (fn, timeoutMs = 2000) => {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (fn()) return true;
+    await sleep(30);
+  }
+  return !!fn();
+};
+const odisSrc = fs.readFileSync('extension/odis.js', 'utf8');
+const editionSrc = fs.readFileSync('extension/edition.js', 'utf8');
+const tplSrc = fs.readFileSync('extension/sign-templates.js', 'utf8');
+
+function buildRowHtml({ id, docNo, subject, agency, sendTime, statusText, warn, doSnoTitle }) {
+  const objJson = JSON.stringify({ id, doDeptno: '0901', doSno: docNo, folderId: '03' }).replace(/"/g, '&quot;');
+  return `<tr class="highLight">
+    <td class="list-td TDhover"><div class="icheckbox_minimal-orange"><input type="checkbox" name="ids" value="${id}"><ins class="iCheck-helper"></ins></div></td>
+    <td data-th="序號" class="list-td">1<input type="hidden" id="gbDocflowObj${id}" name="gbDocflowObj" value="${objJson}"></td>
+    <td data-th="狀態" class="list-td"><div class="unsignTooltip"><button type="button" id="guide"></button>${statusText}${warn ? `<span class="unsignTooltip-text">${warn}</span>` : ''}</div></td>
+    <td data-th="公文文號" class="list-td"><span id="doSnoSpan"${doSnoTitle ? ` title="${doSnoTitle}"` : ''}>${docNo}</span></td>
+    <td data-th="主旨摘要" class="list-td"><span id="mainSpan"><p title="${subject}">${subject.slice(0, 10)}...</p></span></td>
+    <td data-th="送件時間" class="list-td">${sendTime}</td>
+    <td data-th="來文機關" class="list-td">${agency}</td>
+    <td data-th="承辦人" class="list-td">王小明</td>
+  </tr>`;
+}
+
+function makeStorage(seed = {}) {
+  const data = { ...seed };
+  return {
+    data,
+    api: {
+      get: (keys, cb) => {
+        let out = {};
+        if (typeof keys === 'string') out[keys] = data[keys];
+        else if (Array.isArray(keys)) keys.forEach((k) => { out[k] = data[k]; });
+        else if (keys && typeof keys === 'object') out = { ...keys, ...data };
+        else out = { ...data };
+        if (typeof cb === 'function') cb(out);
+        return Promise.resolve(out);
+      },
+      set: (obj) => { Object.assign(data, obj); return Promise.resolve(); },
+      remove: (keys) => {
+        const arr = Array.isArray(keys) ? keys : [keys];
+        arr.forEach((k) => { delete data[k]; });
+        return Promise.resolve();
+      },
+    },
+  };
+}
+
+function mountPage(html, url, { storage = makeStorage(), fetchFn = null, viewerHtmlByDocNo = null } = {}) {
+  const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url });
+  const w = dom.window;
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+  // 模擬 iCheck helper 點擊連動 checkbox
+  w.document.querySelectorAll('.iCheck-helper').forEach((ins) => {
+    ins.addEventListener('click', () => {
+      const box = ins.closest('.icheckbox_minimal-orange');
+      const cb = box && box.querySelector('input[type="checkbox"]');
+      if (cb) {
+        cb.checked = !cb.checked;
+        box.classList.toggle('checked', cb.checked);
+      }
+    });
+  });
+
+  let iframesCreated = 0;
+  let iframesLeft = () => w.document.querySelectorAll('iframe').length;
+  if (viewerHtmlByDocNo) {
+    const origAppend = w.document.body.appendChild.bind(w.document.body);
+    w.document.body.appendChild = (node) => {
+      const ret = origAppend(node);
+      if (node && node.tagName === 'IFRAME' && /app=check/.test(node.src || '')) {
+        iframesCreated++;
+        const m = (node.src || '').match(/doSno=([^&]+)/);
+        const docNo = m ? decodeURIComponent(m[1]) : '';
+        const vHtml = viewerHtmlByDocNo[docNo] || '<div class="x-innerhtml"></div>';
+        // 模擬 Sencha Touch 真實生命週期：先掛空的 .x-innerhtml 佔位，180ms 後才寫入實際批核內容
+        const idom = new JSDOM('<!doctype html><html><body><div id="listSuggest"><div class="x-innerhtml"></div></div></body></html>');
+        Object.defineProperty(node, 'contentDocument', { get: () => idom.window.document, configurable: true });
+        setTimeout(() => {
+          const host = idom.window.document.getElementById('listSuggest');
+          if (host) host.innerHTML = `<div class="x-innerhtml"></div>${vHtml}`;
+        }, 180);
+      }
+      return ret;
+    };
+  }
+
+  if (fetchFn) w.fetch = fetchFn;
+  w.chrome = {
+    storage: {
+      local: storage.api,
+      onChanged: { addListener() {} },
+    },
+    runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+  };
+  w.eval(editionSrc);
+  w.eval(tplSrc);
+  w.eval(odisSrc);
+  return { dom, storage, getIframesCreated: () => iframesCreated, getIframesLeft: iframesLeft };
+}
+
+const row1 = buildRowHtml({
+  id: '991001',
+  docNo: '1159900001',
+  subject: '檢送本市範例學校研習活動實施計畫，請查照。',
+  agency: '高雄市範例教育局',
+  sendTime: '115/12/20 09:00:00',
+  statusText: '陳核決行(待結案)',
+  warn: '',
+});
+const row2 = buildRowHtml({
+  id: '991002',
+  docNo: '1159900002',
+  subject: '轉知範例資訊素養競賽簡章，請鼓勵參加。',
+  agency: '高雄市範例中心',
+  sendTime: '115/12/21 14:30:00',
+  statusText: '陳核決行(待結案)',
+  warn: '主任未補簽',
+  doSnoTitle: '主任未補簽',
+});
+
+const listHtml = `<!doctype html><html><body>
+  <div class="panel btnLine nowrap">
+    <button type="button" class="btn btn-primary" name="000011803" id="native-close" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+    <button type="button" class="btn btn-primary" onclick="whatButtonFireEvent('barCodeQuery');">查詢</button>
+  </div>
+  <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+  <tbody>${row1}${row2}</tbody></table>
+</body></html>`;
+
+const makeMockFetch = () => async (url) => {
+  const s = String(url);
+  if (s.includes('defaultTab=6')) {
+    const isRow1 = s.includes('1159900001');
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: {
+          gbOdflows: [
+            {
+              depName: '教務處',
+              jobName: '處室主任',
+              empName: '陳範例',
+              procDate: '115/12/21',
+              procTime: '10:00',
+              actionName: '決行',
+              remark: isRow1 ? '決行層級：第二層決行' : '決行層級：第二層決行（請再確認）',
+            },
+          ],
+        },
+      }),
+    };
+  }
+  return { ok: false, status: 404, json: async () => ({ success: false }) };
+};
+
+const viewerHtmlByDocNo = {
+  '1159900001': `<div class="x-list-item"><div class="x-innerhtml">
+    <div style="font-size:110%;color:blue;padding:1px;"><p>如擬。</p></div>
+    <p class="version-user">陳範例</p>
+  </div></div>`,
+  '1159900002': `<div class="x-list-item"><div class="x-innerhtml">
+    <div style="font-size:110%;color:blue;padding:1px;"><p>知悉</p></div>
+    <p class="version-user">陳範例</p>
+  </div></div>
+  <div class="x-list-item"><div class="x-innerhtml">
+    <div style="font-size:110%;color:blue;padding:1px;"><p>擬辦意見</p></div>
+    <p class="version-user">王小明</p>
+  </div></div>`,
+};
+
+function buildConfirmHtml({ docNo = '1159900001', year = '0115', kindno = '1499', caseno = '1', yrlimit = '1' } = {}) {
+  return `<!doctype html><html><body>
+    <main>
+      <h2>存查作業 - 公文文號：${docNo}</h2>
+      <form>
+        <input type="text" name="q_fsYear" value="${year}">
+        <select name="q_fsKindno">
+          <option value="">請選擇</option>
+          <option value="1499" ${kindno === '1499' ? 'selected' : ''}>1499 其他</option>
+        </select>
+        <select name="q_caseno" id="q_caseno">
+          <option value="">請選擇</option>
+          <option value="1" ${caseno === '1' ? 'selected' : ''}>1</option>
+        </select>
+        <input type="text" name="q_fsYrlimit" value="${yrlimit}" readonly>
+        <button type="submit" id="updateSubmit" name="updateSubmit">確定存檔</button>
+        <button type="button" id="updateCancel" name="updateCancel">取消</button>
+      </form>
+    </main>
+  </body></html>`;
+}
+
+async function run() {
+  // 1–4. 待結案清單頁測試
+  const storage = makeStorage();
+  const mounted = mountPage(
+    listHtml,
+    'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452',
+    { storage, fetchFn: makeMockFetch(), viewerHtmlByDocNo }
+  );
+  await sleep(80);
+  const d = mounted.dom.window.document;
+  const nativeBtn = d.getElementById('native-close');
+  let nativeClicks = 0;
+  let checkedSnapshot = [];
+  nativeBtn.addEventListener('click', () => {
+    nativeClicks++;
+    checkedSnapshot = [...d.querySelectorAll('input[name="ids"]')].map((cb) => ({ val: cb.value, checked: cb.checked }));
+  });
+
+  // Test 1: 按鈕顯示且無簽辦／核稿按鈕
+  const noteBtns = [...d.querySelectorAll('.gw-btn.kcg-note-btn')];
+  const closeBtns = [...d.querySelectorAll('.gw-btn.archive')];
+  const batchBtn = d.querySelector('.gw-btn.batch-archive');
+  const signBtns = [...d.querySelectorAll('.gw-btn.sign')];
+  check('待結案清單顯示「👁 批核」、「🗄 存查」、「🗄 批次存查 (2)」且不顯示簽辦／核稿按鈕',
+    noteBtns.length === 2 && closeBtns.length === 2 && !!batchBtn && batchBtn.textContent.trim() === '🗄 批次存查 (2)' && signBtns.length === 0,
+    `note=${noteBtns.length}, close=${closeBtns.length}, batch=${batchBtn && batchBtn.textContent}, sign=${signBtns.length}`
+  );
+
+  // Test 2: 點「👁 批核」讀取 defaultTab=6 + 隱藏 iframe #listSuggest（先空佔位再非同步渲染），並清理 iframe
+  noteBtns[0].click();
+  await waitUntil(() => !!d.getElementById('gw-kcg-approval-modal'), 2000);
+  const approvalModal = d.getElementById('gw-kcg-approval-modal');
+  check('點擊「👁 批核」等待空佔位渲染後成功顯示「如擬。」並移除隱藏檢視 iframe',
+    !!approvalModal && approvalModal.textContent.includes('如擬。') && approvalModal.textContent.includes('決行層級：第二層決行') &&
+    mounted.getIframesCreated() >= 1 && mounted.getIframesLeft() === 0,
+    `modal=${!!approvalModal}, iframesCreated=${mounted.getIframesCreated()}, iframesLeft=${mounted.getIframesLeft()}`
+  );
+  if (approvalModal) approvalModal.querySelector('#gw-am-close').click();
+
+  // Test 2b: 第 2 列有多筆意見（最新在最上面「知悉」、較舊在下面「擬辦意見」），須取最新「知悉」且標黃
+  noteBtns[1].click();
+  await waitUntil(() => !!d.getElementById('gw-kcg-approval-modal'), 2000);
+  const approvalModal2 = d.getElementById('gw-kcg-approval-modal');
+  const pill2 = approvalModal2 && approvalModal2.querySelector('.gw-note-pill');
+  check('意見列表依新到舊取第 1 筆：正確抓取最新「知悉」（黃標）而非較舊的「擬辦意見」',
+    !!pill2 && pill2.classList.contains('warn') && pill2.textContent.trim() === '知悉' &&
+    mounted.getIframesLeft() === 0,
+    `pill=${pill2 && pill2.className + ':' + pill2.textContent}, iframesLeft=${mounted.getIframesLeft()}`
+  );
+  if (approvalModal2) approvalModal2.querySelector('#gw-am-close').click();
+
+  // Test 3: 單筆「🗄 存查」兩段式確認
+  const cbs = [...d.querySelectorAll('input[name="ids"]')];
+  cbs[1].checked = true;
+  closeBtns[0].click();
+  await sleep(30);
+  const msg0 = closeBtns[0].closest('.gw-btns').querySelector('.gw-msg').textContent;
+  check('單筆「🗄 存查」第 1 下僅顯示確認提示、不點擊系統存查',
+    nativeClicks === 0 && msg0.includes('再按一次確認存查'),
+    `clicks=${nativeClicks}, msg=${msg0}`
+  );
+  closeBtns[0].click();
+  await sleep(30);
+  check('單筆「🗄 存查」第 2 下只勾選該列並點擊系統「存查」',
+    nativeClicks === 1 && checkedSnapshot[0].checked === true && checkedSnapshot[1].checked === false,
+    JSON.stringify({ nativeClicks, checkedSnapshot })
+  );
+
+  // Test 4: 「🗄 批次存查 (2)」視窗：預設全不勾選、載入意見、只勾「如擬」、開始逐件存查
+  batchBtn.click();
+  await waitUntil(() => {
+    const m = d.getElementById('gw-batch-modal');
+    if (!m) return false;
+    const ps = [...m.querySelectorAll('[data-pill]')];
+    return ps.length === 2 && ps.every((p) => !p.textContent.includes('讀取批核中'));
+  }, 2000);
+  const bm = d.getElementById('gw-batch-modal');
+  const mBoxes = [...bm.querySelectorAll('#gw-bm-list input[type="checkbox"]')];
+  const goBtn = bm.querySelector('#gw-bm-go');
+  const pills = [...bm.querySelectorAll('[data-pill]')];
+  const onlyOkBtn = bm.querySelector('#gw-bm-only-ok');
+  check('批次存查視窗開啟時預設全部不勾選且送出鈕停用',
+    !!bm && mBoxes.length === 2 && mBoxes.every((b) => !b.checked) && goBtn.disabled === true
+  );
+  check('批次存查視窗非同步載入並標色（「如擬。」綠標、「知悉」黃標）',
+    pills[0].classList.contains('good') && pills[0].textContent.includes('如擬。') &&
+    pills[1].classList.contains('warn') && pills[1].textContent.trim() === '知悉' &&
+    mounted.getIframesLeft() === 0,
+    JSON.stringify(pills.map((p) => ({ cls: p.className, text: p.textContent })))
+  );
+  onlyOkBtn.click();
+  check('點擊「只勾『如擬』」僅勾選批核通過的第 1 列',
+    mBoxes[0].checked === true && mBoxes[1].checked === false && goBtn.disabled === false,
+    JSON.stringify(mBoxes.map((b) => b.checked))
+  );
+  // 也勾第 2 列測試佇列，確認開始時只勾第 1 列送存查
+  mBoxes[1].checked = true;
+  mBoxes[1].dispatchEvent(new mounted.dom.window.Event('change', { bubbles: true }));
+  goBtn.click();
+  await waitUntil(() => nativeClicks === 2, 2000);
+  const stAfterStart = storage.data.kcgCloseBatch;
+  check('按「開始逐件存查」寫入 kcgCloseBatch 並僅勾選第 1 列點擊系統「存查」',
+    !d.getElementById('gw-batch-modal') &&
+    !!stAfterStart && stAfterStart.active === true && stAfterStart.current === '1159900001' &&
+    stAfterStart.queue.length === 2 &&
+    nativeClicks === 2 && checkedSnapshot[0].checked === true && checkedSnapshot[1].checked === false,
+    JSON.stringify({ stAfterStart, nativeClicks, checkedSnapshot })
+  );
+
+  // Test 5: AOSDA062F_s18.jsp — 啟用中批次 + 文號相符 + 4 欄齊全 → 自動點擊 #updateSubmit
+  {
+    const dom5 = new JSDOM(buildConfirmHtml({ docNo: '1159900001' }), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
+    let submitClicked5 = 0;
+    dom5.window.document.getElementById('updateSubmit').addEventListener('click', (e) => { e.preventDefault(); submitClicked5++; });
+    const st5b = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false,
+        queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom5.window.chrome = {
+      storage: { local: st5b.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom5.window.eval(editionSrc);
+    dom5.window.eval(tplSrc);
+    dom5.window.eval(odisSrc);
+    await sleep(60);
+    check('存查確認頁：文號相符且 4 必填欄皆齊全時記錄 submitted 並點擊 #updateSubmit',
+      submitClicked5 === 1 && st5b.data.kcgCloseBatch.submitted === '1159900001' && !st5b.data.kcgCloseBatch.paused,
+      JSON.stringify({ submitClicked5, st: st5b.data.kcgCloseBatch })
+    );
+  }
+
+  // Test 5b: AOSDA062F_s18.jsp POST-back 中繼頁（st.submitted === st.current）→ 不誤判暫停、不重複點擊 #updateSubmit
+  {
+    const dom5p = new JSDOM('<!doctype html><html><body><div>存查處理中，即將返回…</div></body></html>', { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
+    const st5p = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false, pausedByUser: false,
+        queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '1159900001', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom5p.window.chrome = {
+      storage: { local: st5p.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom5p.window.eval(editionSrc);
+    dom5p.window.eval(tplSrc);
+    dom5p.window.eval(odisSrc);
+    await sleep(80);
+    check('存查確認頁 POST-back 中繼頁（已 submitted）不誤設暫停也不顯示警告',
+      st5p.data.kcgCloseBatch.paused === false && !dom5p.window.document.getElementById('gw-kcg-close-warn'),
+      JSON.stringify(st5p.data.kcgCloseBatch)
+    );
+  }
+
+  // Test 6: AOSDA062F_s18.jsp — q_fsKindno 空白 → 立即暫停並顯示警告，不點擊 #updateSubmit
+  {
+    const dom6 = new JSDOM(buildConfirmHtml({ docNo: '1159900001', kindno: '' }), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
+    let submitClicked6 = 0;
+    dom6.window.document.getElementById('updateSubmit').addEventListener('click', (e) => { e.preventDefault(); submitClicked6++; });
+    const st6 = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false,
+        queue: [{ id: '991001', docNo: '1159900001' }],
+        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom6.window.chrome = {
+      storage: { local: st6.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom6.window.eval(editionSrc);
+    dom6.window.eval(tplSrc);
+    dom6.window.eval(odisSrc);
+    await waitUntil(() => st6.data.kcgCloseBatch.paused === true, 2500);
+    const warnBar = dom6.window.document.getElementById('gw-kcg-close-warn');
+    check('存查確認頁：分類號空白時暫停批次、顯示警告且不點擊 #updateSubmit',
+      submitClicked6 === 0 && st6.data.kcgCloseBatch.paused === true && !!warnBar && warnBar.textContent.includes('分類號'),
+      JSON.stringify({ submitClicked6, st: st6.data.kcgCloseBatch, warn: warnBar && warnBar.textContent })
+    );
+  }
+
+  // Test 7: AOSDA062F_s18.jsp — 無啟用批次（單筆手動存查）→ 絕不自動點擊 #updateSubmit
+  {
+    const dom7 = new JSDOM(buildConfirmHtml({ docNo: '1159900001' }), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
+    let submitClicked7 = 0;
+    dom7.window.document.getElementById('updateSubmit').addEventListener('click', (e) => { e.preventDefault(); submitClicked7++; });
+    const st7 = makeStorage({});
+    dom7.window.chrome = {
+      storage: { local: st7.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom7.window.eval(editionSrc);
+    dom7.window.eval(tplSrc);
+    dom7.window.eval(odisSrc);
+    await sleep(60);
+    check('存查確認頁：無啟用批次時（單筆手動存查）不自動點擊 #updateSubmit',
+      submitClicked7 === 0 && !dom7.window.document.getElementById('gw-kcg-close-warn')
+    );
+  }
+
+  // Test 8: 返回待結案清單時，submitted 文號已消失 → 標記 done 並自動推進下一件
+  {
+    const listOnlyRow2 = `<!doctype html><html><body>
+      <div class="panel btnLine nowrap">
+        <button type="button" class="btn btn-primary" name="000011803" id="native-close" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+      </div>
+      <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+      <tbody>${row2}</tbody></table>
+    </body></html>`;
+    const dom8 = new JSDOM(listOnlyRow2, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452' });
+    Object.defineProperty(dom8.window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    let nextCloseClicked = 0;
+    let nextChecked = false;
+    dom8.window.document.getElementById('native-close').addEventListener('click', () => {
+      nextCloseClicked++;
+      nextChecked = dom8.window.document.querySelector('input[name="ids"]').checked;
+    });
+    const st8 = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: true, pausedByUser: false,
+        queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '1159900001', reason: '中繼頁誤暫停測試', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom8.window.chrome = {
+      storage: { local: st8.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom8.window.eval(editionSrc);
+    dom8.window.eval(tplSrc);
+    dom8.window.eval(odisSrc);
+    await waitUntil(() => nextCloseClicked === 1, 2000);
+    check('返回待結案清單後自動完成第 1 件、清除非手動暫停並推進第 2 件存查',
+      st8.data.kcgCloseBatch.done.includes('1159900001') &&
+      st8.data.kcgCloseBatch.paused === false &&
+      st8.data.kcgCloseBatch.current === '1159900002' &&
+      nextCloseClicked === 1 && nextChecked === true,
+      JSON.stringify({ st: st8.data.kcgCloseBatch, nextCloseClicked, nextChecked })
+    );
+  }
+
+  // Test 8b: 若使用者手動按了暫停（pausedByUser: true），返回清單後完成第 1 件但維持暫停不推進第 2 件
+  {
+    const listOnlyRow2 = `<!doctype html><html><body>
+      <div class="panel btnLine nowrap">
+        <button type="button" class="btn btn-primary" name="000011803" id="native-close" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+      </div>
+      <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+      <tbody>${row2}</tbody></table>
+    </body></html>`;
+    const dom8b = new JSDOM(listOnlyRow2, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452' });
+    Object.defineProperty(dom8b.window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    let nextCloseClicked8b = 0;
+    dom8b.window.document.getElementById('native-close').addEventListener('click', () => { nextCloseClicked8b++; });
+    const st8b = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: true, pausedByUser: true,
+        queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '1159900001', reason: '已由使用者手動暫停', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom8b.window.chrome = {
+      storage: { local: st8b.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom8b.window.eval(editionSrc);
+    dom8b.window.eval(tplSrc);
+    dom8b.window.eval(odisSrc);
+    await sleep(800);
+    check('使用者手動暫停（pausedByUser）時：完成第 1 件但維持暫停不自動推進第 2 件',
+      st8b.data.kcgCloseBatch.done.includes('1159900001') &&
+      st8b.data.kcgCloseBatch.paused === true &&
+      nextCloseClicked8b === 0,
+      JSON.stringify({ st: st8b.data.kcgCloseBatch, nextCloseClicked8b })
+    );
+  }
+
+  console.log(results.join('\n'));
+  process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
+}
+
+run().catch((err) => { console.error(err); process.exit(1); });
