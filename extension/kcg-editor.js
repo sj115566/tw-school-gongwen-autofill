@@ -38,6 +38,7 @@
   const FORBIDDEN_TARGET_RE = /^(決行|送出|退回|撤回|刪除|送陳\/會)$/;
   const doSno = new URLSearchParams(location.search || '').get('doSno') || '';
   let activeJob = null;
+  let resolvingVars = false; // 面板範本正在讀來文（{活動}{時間}）時，先擋住第二次點擊
   const REVIEW_QUICK_TPLS = [
     { label: '如擬', text: '如擬。' },
     { label: '陳 鈞長 核示', text: '陳 鈞長 核示。' },
@@ -78,6 +79,18 @@
     const ok = hit === el || (typeof el.contains === 'function' && el.contains(hit)) || (btn && (hit === btn || btn.contains(hit)));
     return !!ok && !isForbiddenTarget(hit);
   }
+  // 矮螢幕或清單較長（例如檔號查詢結果在下面）時，目標可能在可視範圍外：elementFromPoint 會拿不到元素。
+  // 只有在中心點跑出可視範圍時才捲動，避免沒事亂動畫面。
+  function scrollIntoViewIfOut(el) {
+    if (typeof el.getBoundingClientRect !== 'function' || typeof el.scrollIntoView !== 'function') return;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (cx >= 0 && cy >= 0 && cx < vw && cy < vh) return;
+    try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* ignore */ }
+  }
   function topCoordsOfEl(el) {
     if (!el || typeof el.getBoundingClientRect !== 'function') return null;
     const r = el.getBoundingClientRect();
@@ -100,30 +113,69 @@
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return null;
     return { x: Math.round(x), y: Math.round(y) };
   }
-  // 擬辦多行：編輯器的輸入框是單行的，換行字元會被吃掉。系統的分段方式是在段尾按 Enter，
-  // 自動長出「一、」「二、」子項（KDRichTextBlock-2001、-2002…）。所以第一行寫進「擬辦：」本段，
-  // 其餘各行逐一按 Enter 成為子項，並去掉範本自己的「1.」「2.」編號（系統會自動編一、二、）。
-  // 覆蓋舊內容時，先從最後一個子項開始：全選→刪字→再刪一次（移除空子項並回到上一段尾），最後清空本段。
-  const DRAFT_ITEM_RE = /^KDRichTextBlock-2\d{3}_context$/;
-  const LEAD_NUM_RE = /^(?:\d+\s*[.、．)）]|[（(]\s*\d+\s*[)）]|[一二三四五六七八九十]+、|[（(][一二三四五六七八九十]+[)）])\s*/;
+  // 擬辦多行（分行規則在 kcg-draft-lines.js：純函式、不分縣市，日後可提案給其他縣市共用）：
+  //   正式編輯器的「擬辦：」三個字固定不能改，冒號後面那段是 KDRichTextBlock_2（本段）；
+  //   在段尾按 Enter 會長出下一項（KDRichTextBlock-2001、-2002…），系統自動編「一、」「二、」，編號不能改；
+  //   第二層以下的 id 是 -2001.1、-2001.1.1…（實測），而且在 DOM 裡的順序跟畫面不同，要依編號排序。
+  //   輸入框是單行的，換行字元會被吃掉；縮排不能按 Tab，要按工具列的「增加階層／減少階層」。
+  // 所以：範本裡單獨一行的「擬：」「擬辦：」不輸入（標題已經有了）；沒有編號的行打在本段（冒號後面）；
+  //   有編號的每一行先按 Enter（系統帶出「一、」）再輸入文字；第二層以下（例如「（一）」）打完字再按工具列「減少階層」往下一層，回上層按「增加階層」。
+  // 覆蓋舊內容時，先從最後一項開始：全選→刪字→再刪一次（移除空項並回到上一項尾），最後清空本段。
+  const DRAFT_ITEM_RE = /^KDRichTextBlock-2(\d{3}(?:\.\d+)*)_context$/;
+  const MAX_DRAFT_STEPS = 120; // 與 kcg-background.js 的步數上限一致
+  const DRAFT_HEAD_RE = /^(?:擬辦|擬)\s*[:：]?$/;
+  const DRAFT_OPTS = { trim: true, dropLine: DRAFT_HEAD_RE };
   function draftItemEls() {
-    return [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => DRAFT_ITEM_RE.test(e.id || ''));
+    const path = (e) => e.id.match(DRAFT_ITEM_RE)[1].split('.').map(Number);
+    const cmp = (a, b) => {
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if (a[i] === undefined) return -1; // 父項排在子項前面
+        if (b[i] === undefined) return 1;
+        if (a[i] !== b[i]) return a[i] - b[i];
+      }
+      return 0;
+    };
+    return [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => DRAFT_ITEM_RE.test(e.id || ''))
+      .sort((x, y) => cmp(path(x), path(y)));
   }
-  function splitDraftLines(text) {
-    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length <= 1) return { lead: lines[0] || '', items: [] };
-    const startsNumbered = LEAD_NUM_RE.test(lines[0]);
-    const lead = startsNumbered ? '' : lines[0];
-    const items = (startsNumbered ? lines : lines.slice(1)).map((l) => l.replace(LEAD_NUM_RE, '').trim()).filter(Boolean);
-    return { lead, items };
+  function parseDraft(text) {
+    return globalThis.GW_DRAFT_LINES.parseDraft(text, DRAFT_OPTS);
   }
-  function buildDraftSteps(text, existingItems) {
+  // 填好後畫面上應該出現的各段文字：本段一行、每個項次一行（續行接在項次後面，因為輸入框是單行的）
+  function draftBlocks(text) {
+    const p = parseDraft(text);
+    return [p.head.join(''), ...p.items.map((it) => [it.text, ...it.cont].join(''))].filter(Boolean);
+  }
+  // 畫布上目前的擬辦：本段＋各項
+  function currentDraftText() {
+    const lead = document.getElementById('KDRichTextBlock_2_context');
+    return [lead ? lead.textContent : '', ...draftItemEls().map((e) => e.textContent)].map((t) => String(t || '').trim()).filter(Boolean).join('\n');
+  }
+  // 工具列的「增加階層／減少階層」（#toolEdit）：只認按鈕名稱，不靠圖示猜
+  // （「增加階層」是往上一層、用 fa-outdent 圖示；「減少階層」是往下一層、用 fa-indent，跟字面直覺相反，容易點反）
+  function toolbarButton(labelRe) {
+    const nameOf = (b) => String((b.getAttribute && (b.getAttribute('aria-label') || b.getAttribute('title'))) || b.textContent || '').replace(/\s+/g, '');
+    const scope = document.getElementById('toolEdit') || document;
+    return [...scope.querySelectorAll('.x-button, button, [role="button"]')].find((b) => labelRe.test(nameOf(b))) || null;
+  }
+  // 正式系統的階層按鈕（實測）：「減少階層」＝往下一層（一、→（一），往右縮）、「增加階層」＝往上一層（往左）；
+  // 項目是空白時不能降階，所以每一項都是「Enter → 輸入文字 → 再調階層」。按完按鈕游標仍在原處；
+  // 按 Enter 新的一項沿用上一項的階層；剛打好的一項是最後一項、底下沒有子項，調整它不會牽動其他項。
+  function buildDraftSteps(text, existingItems, levelPoints) {
     const steps = [];
     for (let i = 0; i < existingItems; i++) steps.push({ k: 'selectAll' }, { k: 'backspace' }, { k: 'backspace' });
     steps.push({ k: 'selectAll' }, { k: 'backspace' });
-    const { lead, items } = splitDraftLines(text);
+    const p = parseDraft(text);
+    const lead = p.head.join('');
     if (lead) steps.push({ t: lead });
-    for (const it of items) steps.push({ k: 'enter' }, { t: it });
+    let cur = 1; // 本段按 Enter 長出第 1 層；之後按 Enter 會沿用上一項的層級
+    for (const it of p.items) {
+      steps.push({ k: 'enter' });
+      const body = [it.text, ...it.cont].join('');
+      if (body) steps.push({ t: body });
+      while (cur < it.level) { steps.push(Object.assign({ k: 'click' }, levelPoints.deeper)); cur++; }
+      while (cur > it.level) { steps.push(Object.assign({ k: 'click' }, levelPoints.upper)); cur--; }
+    }
     return steps;
   }
 
@@ -136,10 +188,38 @@
       case 'draftCanvas': {
         if (isReview || action !== 'type') return null;
         const items = draftItemEls();
-        // 有舊子項時點最後一個子項，從尾端往回刪；沒有就點「擬辦：」本段
+        // 有舊的「二、」以後各項時點最後一項，從尾端往回刪；沒有就點「一、」
         el = items.length ? items[items.length - 1] : document.getElementById('KDRichTextBlock_2_context');
         text = String(job.text || '').trim();
-        if (text && (items.length || /\n/.test(text))) draftSteps = buildDraftSteps(text, items.length);
+        const parsed = parseDraft(text);
+        if (text && (items.length || parsed.items.length || parsed.head.length > 1)) {
+          // 有第二層以下的編號才需要「增加階層／減少階層」；找不到就明講，不要排成同一層
+          const needLevels = parsed.items.some((it) => it.level > 1);
+          const points = { deeper: null, upper: null };
+          if (needLevels) {
+            // 空白的項目不能降階：範本裡只有編號、沒有文字的第二層以下項目沒辦法自動排
+            if (parsed.items.some((it) => it.level > 1 && ![it.text, ...it.cont].join(''))) {
+              return { fatal: '範本裡有第二層以下的項目只有編號、沒有文字（公文系統不能把空白項目降階），沒有自動填入，請補上文字或手動輸入' };
+            }
+            for (const [key, re] of [['deeper', /^減少階層$/], ['upper', /^增加階層$/]]) {
+              const b = toolbarButton(re);
+              const target = b && ((b.querySelector && b.querySelector('.x-button-label')) || b);
+              // 工具列可以左右捲動：按鈕可能在畫面內但被捲動區裁掉，一律捲到看得見
+              if (target && typeof target.scrollIntoView === 'function') {
+                try { target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ignore */ }
+              }
+              const pt = target && !isForbiddenTarget(target) && isTopmostAtCenter(target) ? topCoordsOfEl(target) : null;
+              if (!pt) return { fatal: '範本有第二層以下的編號（例如「（一）」），但找不到工具列的「增加階層／減少階層」按鈕，沒有自動填入，請手動輸入' };
+              points[key] = pt;
+            }
+          }
+          draftSteps = buildDraftSteps(text, items.length, points);
+        } else if (text) {
+          // 單行：打在「擬辦：」冒號後面（略過單獨的「擬：」標題行）
+          text = parsed.head.join('') || text;
+        }
+        // 背景程式最多執行 MAX_DRAFT_STEPS 步：超過就不送（不能只點一下就回報成功），改走一般輸入備援並由畫布驗證把關
+        if (draftSteps && draftSteps.length > MAX_DRAFT_STEPS) return null;
         break;
       }
       case 'fieldNote':
@@ -244,6 +324,7 @@
     }
     if (!el || isForbiddenTarget(el)) return null;
     if (action === 'type' && !text) return null;
+    scrollIntoViewIfOut(el);
     if (!isTopmostAtCenter(el)) return null;
     const pt = topCoordsOfEl(el);
     if (!pt) return null;
@@ -391,6 +472,7 @@
       reqId,
       ok: !!(res && res.ok),
       error: (res && res.error) || '',
+      fatal: !!(res && res.fatal), // 不能改走一般輸入的錯誤（例如找不到「增加階層」按鈕）：直接停下來說明
     }, location.origin);
     if (!activeJob || Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS || activeJob.trustedCount >= MAX_TRUSTED_PER_JOB) {
       if (activeJob && Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS) activeJob = null;
@@ -400,6 +482,10 @@
     const payload = resolveTrustedTarget(targetKind, action, activeJob);
     if (!payload) {
       reply({ ok: false, error: '非白名單目標或找不到指定元件，拒絕模擬輸入' });
+      return;
+    }
+    if (payload.fatal) {
+      reply({ ok: false, error: payload.fatal, fatal: true });
       return;
     }
     activeJob.trustedCount++;
@@ -535,18 +621,26 @@
         btn.append(document.createTextNode(t.label || '範本'), sm);
         btn.addEventListener('click', async () => {
           if (panelEl) panelEl.classList.remove('open');
+          // 上一件還在填（或還在讀來文）就先擋：不然讀來文時會切到「來文」分頁，打斷正在進行的自動填入
+          if (resolvingVars || (activeJob && Date.now() - activeJob.startedAt <= JOB_TIMEOUT_MS)) {
+            showToast('✗ 上一個範本還在填入中，請等它完成後再試', true);
+            return;
+          }
           let tplText = String(t.text || '');
           if (!isReview && globalThis.GW_KCG_INCOMING && globalThis.GW_KCG_INCOMING.hasVars(tplText)) {
             showToast('✍ 正在讀取來文的活動名稱與時間…', false);
-            tplText = resolveTemplateVars(tplText, await getIncomingInfo(8000));
+            resolvingVars = true;
+            try {
+              tplText = resolveTemplateVars(tplText, await getIncomingInfo(8000));
+            } finally {
+              resolvingVars = false;
+            }
           }
-          const existingEl = isReview
-            ? document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]')
-            : document.getElementById('KDRichTextBlock_2_context');
-          const existingText = existingEl
-            ? String((isReview ? existingEl.value : existingEl.textContent) || '').trim()
-            : '';
-          const nextText = tplText.trim();
+          // 擬辦要連同「一、二、」子項一起比（範本的 1. 2. 編號會被系統改掉，比對時忽略）
+          const existingText = isReview
+            ? String((document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]') || {}).value || '').trim()
+            : currentDraftText();
+          const nextText = isReview ? tplText.trim() : draftBlocks(tplText).join('\n');
           if (existingText && existingText !== nextText) {
             if (!window.confirm('畫面上已有擬辦／意見內容，確定要用所選範本覆蓋嗎？')) return;
           }
@@ -604,7 +698,9 @@
         resolve(res);
       }
       window.addEventListener('message', onDone);
-      window.postMessage({ type: 'GW_KCG_SIGN', job }, location.origin);
+      // 填好後畫面上應出現的各段文字由這裡算好一起傳過去（Chrome 不會把同一個檔案同時注入兩個 world，MAIN 那邊沒有 kcg-draft-lines.js）
+      const expectBlocks = job.mode === 'review' ? null : draftBlocks(job.text || '');
+      window.postMessage({ type: 'GW_KCG_SIGN', job: Object.assign({}, job, { expectBlocks }) }, location.origin);
     });
   }
 

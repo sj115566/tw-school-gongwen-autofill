@@ -362,6 +362,7 @@ async function testEditorFlow(autoSend, directYears = true) {
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
 
   // 等候非同步步驟完成
@@ -491,6 +492,7 @@ async function testReopenSavedDraftAndSwitchClass() {
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
 
   for (let i = 0; i < 60; i++) {
@@ -577,6 +579,7 @@ async function testStrictGateStopsBeforeSendWhenBlank() {
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
 
   for (let i = 0; i < 40; i++) {
@@ -710,6 +713,7 @@ async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLab
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
 
   for (let i = 0; i < 40; i++) {
@@ -773,6 +777,7 @@ async function testSecurityTrustedGate() {
   };
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
 
@@ -831,6 +836,7 @@ async function testStrictDocNoAndRoutingLevels() {
   };
   ew.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   ew.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  ew.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   ew.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
   check('P1-1：網址無 doSno 時絕不執行 pendingSign', !signDispatched && !!eStore.pendingSign);
@@ -855,6 +861,7 @@ async function testStrictDocNoAndRoutingLevels() {
   };
   xw.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   xw.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  xw.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   xw.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
   check('P1-1：過期 pendingSign 立即從 storage 清除且不執行', !xStore.pendingSign);
@@ -956,8 +963,8 @@ async function testTemplateVarsAndReviewFilter() {
   await sleep(40);
   const menu = w.document.querySelector('.gw-signmenu');
   const tpls = [...menu.querySelectorAll('.gw-sm-tpl')];
-  check('P1-2：簽辦選單有會辦對象時提示「請於流程變更手動加會」',
-    tpls[0].textContent.includes('請於流程變更手動加會'),
+  check('P1-2：簽辦選單有會辦對象時提示「自動送陳/會時會排好流程，請核對」',
+    tpls[0].textContent.includes('自動送陳/會時會排好流程，請核對'),
     tpls[0].textContent
   );
   tpls[0].click();
@@ -1031,6 +1038,7 @@ async function testFullTextMatchAndSendErrorBox() {
     w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
     w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
     w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
     w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
     for (let i = 0; i < 120; i++) { await sleep(80); if (store.lastSign) break; }
     check('P2-1：前 6 字相同但後半段不同時，不誤判寫入成功且不按送陳/會',
@@ -1081,6 +1089,7 @@ async function testFullTextMatchAndSendErrorBox() {
     w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
     w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
     w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
     w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
     for (let i = 0; i < 40; i++) { await sleep(80); if (store.lastSign) break; }
     check('P2-1：送陳/會後出現 .x-msgbox 錯誤彈窗時回報 ok:false, sent:false',
@@ -1194,6 +1203,7 @@ async function testExplicitSignModeWithSuggestAndFieldNote() {
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
 
   for (let i = 0; i < 40; i++) {
@@ -1254,6 +1264,7 @@ async function testTrustedCoveredAndReentry() {
   };
   w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
   const resList = [];
@@ -1363,9 +1374,11 @@ async function testDuplicateInstallAndTemplateVars() {
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.GW_SIGN_TEMPLATES = [{ label: '出差研習', text: '擬：\n1.職將報名參加「{活動}」，會議時間為{時間}，已完成線上報名登記', level: '第二層決行' }];
   w.eval(fs.readFileSync('extension/kcg-incoming.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   // 第二份擴充功能：各自的 ISOLATED world 旗標是分開的，但 DOM 共用
   w.__gwKcgEditor = false;
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
   check('裝了兩份時只出現一個「✍ 簽辦範本」並顯示重複安裝提醒',
@@ -1448,6 +1461,7 @@ async function testIncomingSwitchAndDelayedCanvas() {
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.GW_SIGN_TEMPLATES = [{ label: '出差研習', text: '擬：\n1.職將報名參加「{活動}」，會議時間為{時間}', level: '第二層決行' }];
   w.eval(fs.readFileSync('extension/kcg-incoming.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
   const signs = [];
@@ -1511,7 +1525,7 @@ async function testIncomingSwitchAndDelayedCanvas() {
 // 陳會流程清單頁：依範本會辦對象自動在「流程變更」裡排會辦（一位順會、多位分會、第一層決行最後陳校長）並按「儲存」；
 // 找不到對象時關閉視窗不動流程；絕不按「送出」（模擬公文系統的流程設計視窗函式，姓名皆虛構）
 async function testRoutingAutoCoFlow() {
-  async function run({ level, coUnits, withPrincipal = false, mode = 'sign', noPersonnel = false, vagueGuidance = false }) {
+  async function run({ level, coUnits, withPrincipal = false, mode = 'sign', noPersonnel = false, vagueGuidance = false, extraBase = [] }) {
     const dom = new JSDOM(`<!doctype html><html><body>
       <main><div>公文文號：1159900001</div><form name="form1">
         <select name="oddf09Id"><option value="-1">一層決行</option><option value="-2" selected>二層決行</option></select>
@@ -1569,6 +1583,7 @@ async function testRoutingAutoCoFlow() {
       { jobType: '人員', jobNo: 'T01', jobName: '資訊組長', empName: '承辦', nodeType: '1', nodeMethod: '1', flag: '目前' },
       { jobType: '人員', jobNo: 'A01', jobName: '教務主任', empName: '周己', nodeType: '1', nodeMethod: '1' },
     ];
+    base.push(...extraBase);
     if (withPrincipal) base.push({ jobType: '人員', jobNo: 'P01', jobName: '校長', empName: '王校長', nodeType: '1', nodeMethod: '1' });
     d.getElementById('doOpenWorkFlow').addEventListener('click', () => {
       log.push('流程變更');
@@ -1664,6 +1679,21 @@ async function testRoutingAutoCoFlow() {
     x.nodes.join('>') === '資訊組長:11>教務主任:11>生教組長:21' && x.warns.length === 2 &&
       x.warns.some((w) => w.includes('找不到「教師會」')) && x.warns.some((w) => w.includes('找不到「人事」')),
     JSON.stringify(x)
+  );
+  const dup = await run({ level: '第二層決行', coUnits: [{ unit: '學務處', parent: '' }, { unit: '總務處', parent: '' }],
+    extraBase: [{ jobType: '人員', jobNo: 'S01', jobName: '學務主任', empName: '林甲', nodeType: '2', nodeMethod: '1' }] });
+  check('自動排流程：範本兩個會辦、流程裡已有其中一位時，只剩一位要加就用「順會」（不能變成只有一人的分會）',
+    dup.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:21>總務主任:21' && dup.log.join(',') === '流程變更,儲存' && !dup.banner.includes('分會'),
+    JSON.stringify(dup)
+  );
+  const grp = await run({ level: '第二層決行', coUnits: [{ unit: '學務處', parent: '' }, { unit: '總務處', parent: '' }, { unit: '輔導處', parent: '' }],
+    extraBase: [
+      { jobType: '人員', jobNo: 'S01', jobName: '學務主任', empName: '林甲', nodeType: '2', nodeMethod: '2' },
+      { jobType: '人員', jobNo: 'G01', jobName: '總務主任', empName: '張丙', nodeType: '2', nodeMethod: '2' },
+    ] });
+  check('自動排流程：流程最後已有一組分會時，剩下的一位併進那組分會',
+    grp.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:22>總務主任:22>輔導主任:22' && grp.banner.includes('（分會）'),
+    JSON.stringify(grp)
   );
   const f = await run({ level: '第二層決行', coUnits: [{ unit: '人事主任', parent: '人事室' }], mode: 'review' });
   check('自動排流程：主管核稿／會辦意見模式不動流程',
@@ -1762,16 +1792,18 @@ async function testMultiLineDraftSteps() {
       sendMessage(msg, cb) {
         if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') {
           sent.push(msg);
-          // 模擬編輯器：清掉舊子項、本段寫第一行、Enter 長出子項
+          // 模擬編輯器：清掉舊子項；Enter 之前的文字寫在「擬辦：」本段，每按一次 Enter 長出一項
           for (const e of d.querySelectorAll('[id^="KDRichTextBlock-2"]')) e.remove();
-          const texts = (msg.steps || []).filter((x) => typeof x.t === 'string').map((x) => x.t);
-          d.getElementById('KDRichTextBlock_2_context').textContent = texts[0] || '';
-          texts.slice(1).forEach((t, i) => {
-            const it = d.createElement('div');
-            it.id = `KDRichTextBlock-20${String(i + 1).padStart(2, '0')}_context`;
-            it.textContent = t;
-            d.getElementById('canvas').appendChild(it);
-          });
+          d.getElementById('KDRichTextBlock_2_context').textContent = '';
+          let cur = d.getElementById('KDRichTextBlock_2_context');
+          let n = 0;
+          for (const x of msg.steps || []) {
+            if (x.k === 'enter') {
+              cur = d.createElement('div');
+              cur.id = `KDRichTextBlock-2${String(++n).padStart(3, '0')}_context`;
+              d.getElementById('canvas').appendChild(cur);
+            } else if (typeof x.t === 'string') cur.textContent += x.t;
+          }
         }
         if (typeof cb === 'function') cb({ ok: true });
       },
@@ -1781,6 +1813,7 @@ async function testMultiLineDraftSteps() {
   w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
   w.GW_SIGN_TEMPLATES = [{ label: '兩點', text: '擬：\n1.職將參加虛構研習\n2.敬會人事主任', level: '第二層決行' }];
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
   w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
   await sleep(60);
   let done = null;
@@ -1797,17 +1830,252 @@ async function testMultiLineDraftSteps() {
     { k: 'selectAll' }, { k: 'backspace' }, { k: 'backspace' },
     { k: 'selectAll' }, { k: 'backspace' }, { k: 'backspace' },
     { k: 'selectAll' }, { k: 'backspace' },
-    { t: '擬：' }, { k: 'enter' }, { t: '職將參加虛構研習' }, { k: 'enter' }, { t: '敬會人事主任' },
+    { k: 'enter' }, { t: '職將參加虛構研習' }, { k: 'enter' }, { t: '敬會人事主任' },
   ];
-  check('擬辦多行轉成按鍵步驟：先刪 2 個舊子項、清本段，再逐行 Enter 成一、二、子項並去掉 1. 2. 編號',
+  check('擬辦多行轉成按鍵步驟：先刪 2 個舊項目、清本段；「擬：」標題行不輸入（正式系統標題固定），有編號的每一行先按 Enter（系統帶出「一、」「二、」）再輸入、去掉範本的 1. 2.',
     JSON.stringify(steps) === JSON.stringify(expect) && sent[0].text === undefined,
     JSON.stringify(sent[0])
   );
   for (let i = 0; i < 100 && !done; i++) await sleep(100);
-  check('MAIN 以「擬辦：」本段＋子項比對，多行擬辦判定寫入成功',
-    !!done && !/未能寫入畫布/.test(done.msg || '') && d.getElementById('KDRichTextBlock-2002_context').textContent === '敬會人事主任',
+  check('MAIN 用 ISOLATED 算好的各段文字比對（略過「擬：」標題行），本段留空、一、二、兩項，判定寫入成功',
+    !!done && !/未能寫入畫布/.test(done.msg || '') && d.getElementById('KDRichTextBlock_2_context').textContent === ''
+      && d.getElementById('KDRichTextBlock-2001_context').textContent === '職將參加虛構研習'
+      && d.getElementById('KDRichTextBlock-2002_context').textContent === '敬會人事主任' && !d.getElementById('KDRichTextBlock-2003_context'),
     JSON.stringify(done)
   );
+}
+
+// 多層次擬辦（一、＋（一））：每項 Enter → 打字 → 再調階層（空白項目不能降階）；
+// 正式系統「減少階層」＝往下一層、「增加階層」＝往上一層；找不到按鈕就停下來說明，不排成同一層
+async function testMultiLevelDraftSteps(withToolbar) {
+  const toolbar = withToolbar
+    ? `<div id="toolEdit">
+         <div class="x-button" id="bIn" role="button" aria-label="增加階層"><span class="x-button-icon fa-outdent"></span><span class="x-button-label" id="bInL">增加階層</span></div>
+         <div class="x-button" id="bOut" role="button" aria-label="減少階層"><span class="x-button-icon fa-indent"></span><span class="x-button-label" id="bOutL">減少階層</span></div>
+       </div>`
+    : '<div id="toolEdit"></div>';
+  const dom = new JSDOM(`<!doctype html><html><body>${toolbar}
+    <div id="canvas"><div id="KDRichTextBlock_2_context"></div></div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => { w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w })); }, 0);
+  };
+  const rects = { KDRichTextBlock_2_context: [50, 200], bInL: [300, 20], bOutL: [400, 20] };
+  for (const [id, [x, y]] of Object.entries(rects)) {
+    const el = d.getElementById(id);
+    if (el) el.getBoundingClientRect = () => ({ left: x, top: y, width: 60, height: 20 });
+  }
+  d.elementFromPoint = (x, y) => {
+    for (const [id, [rx, ry]] of Object.entries(rects)) if (x === rx + 30 && y === ry + 10) return d.getElementById(id);
+    return null;
+  };
+  const sent = [];
+  w.confirm = () => true;
+  w.chrome = {
+    storage: { local: { get: (k, cb) => { if (typeof cb === 'function') cb({}); return Promise.resolve({}); }, set: () => Promise.resolve(), remove: () => Promise.resolve() }, onChanged: { addListener() {} } },
+    runtime: {
+      id: 'test-ext-id', getManifest: () => ({ version: '1.9.66' }),
+      sendMessage(msg, cb) {
+        if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') sent.push(msg);
+        if (typeof cb === 'function') cb({ ok: true });
+      },
+    },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.GW_SIGN_TEMPLATES = [{ label: '多層', text: '一、擬由以下虛構教師敘獎：\n（一）甲老師\n（二）乙老師\n二、文會人事主任。\n三、敬陳　鈞長鑒核。', level: '第二層決行' }];
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  await sleep(60);
+  let done = null;
+  w.addEventListener('message', (e) => { if (e.data && e.data.type === 'GW_KCG_SIGN_DONE') done = e.data; });
+  const sh = d.getElementById('gw-kcg-sign-host').shadowRoot;
+  sh.getElementById('fab').click();
+  await sleep(20);
+  const auto = sh.getElementById('auto-send');
+  if (auto) auto.checked = false;
+  [...sh.querySelectorAll('#tpl-box .tpl')].find((b) => b.textContent.startsWith('多層')).click();
+  if (withToolbar) {
+    for (let i = 0; i < 100 && !sent.length; i++) await sleep(50);
+    const steps = (sent[0] && sent[0].steps) || [];
+    const UPPER = { k: 'click', x: 330, y: 30 }; //  增加階層（往上一層）
+    const DEEPER = { k: 'click', x: 430, y: 30 }; // 減少階層（往下一層）
+    const expect = [
+      { k: 'selectAll' }, { k: 'backspace' },
+      { k: 'enter' }, { t: '擬由以下虛構教師敘獎：' },
+      { k: 'enter' }, { t: '甲老師' }, DEEPER,
+      { k: 'enter' }, { t: '乙老師' },
+      { k: 'enter' }, { t: '文會人事主任。' }, UPPER,
+      { k: 'enter' }, { t: '敬陳　鈞長鑒核。' },
+    ];
+    check('多層次擬辦：每項 Enter → 打字 → 再調階層；（一）打完按「減少階層」、回到二、打完按「增加階層」（依按鈕名稱），編號都交給系統',
+      JSON.stringify(steps) === JSON.stringify(expect), JSON.stringify(steps));
+  } else {
+    for (let i = 0; i < 150 && !done; i++) await sleep(100);
+    check('多層次擬辦但找不到「增加階層／減少階層」：不送任何按鍵、不改走一般輸入，直接說明請手動輸入',
+      !sent.length && !!done && !done.ok && /增加階層/.test(done.msg || '') && d.getElementById('KDRichTextBlock_2_context').textContent === '',
+      JSON.stringify({ sent: sent.length, done }));
+  }
+}
+
+// 正式系統第二層以下的 id 是 -2001.1、-2001.1.1…，DOM 順序跟畫面不同：舊內容要全部算進去、依編號排序
+async function testNestedDraftIdsOverwrite() {
+  // 故意把子項排在父項前面（跟正式系統一樣）
+  const dom = new JSDOM(`<!doctype html><html><body>
+    <div id="canvas">
+      <div id="KDRichTextBlock-2001.1.1_context">舊孫項</div>
+      <div id="KDRichTextBlock-2001.1_context">舊子項</div>
+      <div id="KDRichTextBlock_2_context">　</div>
+      <div id="KDRichTextBlock-2001_context">舊一</div>
+      <div id="KDRichTextBlock-2002_context">舊二</div>
+    </div>
+  </body></html>`, {
+    runScripts: 'outside-only',
+    url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1',
+  });
+  const w = dom.window;
+  const d = w.document;
+  w.postMessage = (data, origin) => {
+    setTimeout(() => { w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w })); }, 0);
+  };
+  for (const e of d.querySelectorAll('#canvas div')) e.getBoundingClientRect = () => ({ left: 50, top: 60, width: 100, height: 20 });
+  let clicked = null;
+  d.elementFromPoint = () => clicked;
+  const sent = [];
+  let confirmText = '';
+  w.confirm = (t) => { confirmText = t; return true; };
+  w.chrome = {
+    storage: { local: { get: (k, cb) => { if (typeof cb === 'function') cb({}); return Promise.resolve({}); }, set: () => Promise.resolve(), remove: () => Promise.resolve() }, onChanged: { addListener() {} } },
+    runtime: {
+      id: 'test-ext-id', getManifest: () => ({ version: '1.9.66' }),
+      sendMessage(msg, cb) { if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') sent.push(msg); if (typeof cb === 'function') cb({ ok: true }); },
+    },
+  };
+  w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+  w.GW_SIGN_TEMPLATES = [{ label: '單項', text: '擬：\n1.新內容', level: '第二層決行' }];
+  w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
+  w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+  await sleep(60);
+  // 最後一項是畫面上最下面的 -2002（不是 DOM 最後一個）
+  clicked = d.getElementById('KDRichTextBlock-2002_context');
+  const sh = d.getElementById('gw-kcg-sign-host').shadowRoot;
+  sh.getElementById('fab').click();
+  await sleep(20);
+  const auto = sh.getElementById('auto-send');
+  if (auto) auto.checked = false;
+  [...sh.querySelectorAll('#tpl-box .tpl')].find((b) => b.textContent.startsWith('單項')).click();
+  for (let i = 0; i < 100 && !sent.length; i++) await sleep(50);
+  const steps = (sent[0] && sent[0].steps) || [];
+  const dels = steps.filter((x) => x.k === 'backspace').length;
+  check('擬辦舊內容含子項（-2001.1、-2001.1.1，DOM 順序打亂）：覆蓋前會先問、4 項都刪（每項 2 下＋本段 1 下）、從畫面最下面那項開始',
+    !!confirmText && dels === 9 && !!sent[0] && steps[steps.length - 1].t === '新內容',
+    JSON.stringify({ confirmText, steps }));
+}
+
+// 分行規則模組 kcg-draft-lines.js（純函式、不分縣市；目前只有高雄載入）
+function testSharedDraftLines() {
+  const D = require(process.cwd() + '/extension/kcg-draft-lines.js');
+  const p = D.parseDraft('一、擬由以下教師敘獎：\n（一）甲老師\n續行\n（二）乙老師\n二、文會人事主任。', { trim: true });
+  check('draft-lines：一、是第 1 層、（一）是第 2 層，續行接在上一項',
+    JSON.stringify(p.items.map((i) => [i.level, i.text, i.cont])) === JSON.stringify([[1, '擬由以下教師敘獎：', []], [2, '甲老師', ['續行']], [2, '乙老師', []], [1, '文會人事主任。', []]]),
+    JSON.stringify(p));
+  const q = D.parseDraft('擬：\n1.甲\n  (1) 子項\n2、乙', { trim: true, dropLine: /^(?:擬辦|擬)\s*[:：]?$/ });
+  check('draft-lines：「1.」第 1 層、「(1)」第 2 層；dropLine 略過單獨的「擬：」',
+    q.head.length === 0 && JSON.stringify(q.items.map((i) => [i.level, i.text])) === JSON.stringify([[1, '甲'], [2, '子項'], [1, '乙']]), JSON.stringify(q));
+  const t = D.parseDraft('前言\n1. 第一項\n（一）照原樣\n2、第二項', { kinds: ['arabicDot'] });
+  const r = D.parseDraft('1. 甲\n(1) 乙\n甲、丙\n（子）丁\n2. 戊', { trim: true });
+  check('draft-lines：階層依公文順序 一、（一）1. (1) 甲、（甲）子、（子）排名次，而且不能跳級',
+    JSON.stringify(r.items.map((i) => i.level)) === JSON.stringify([1, 2, 3, 4, 1]), JSON.stringify(r.items));
+  const z = D.parseDraft('（一）甲\n一、乙\n（一）丙', { trim: true });
+  check('draft-lines：第一項最多第 1 層（範本從（一）開始也從第 1 層排起）',
+    JSON.stringify(z.items.map((i) => i.level)) === JSON.stringify([1, 1, 2]), JSON.stringify(z.items));
+  check('draft-lines：只認「1.」時（例如桃園便簽只有一層），（一）當成上一項的續行文字',
+    JSON.stringify(t) === JSON.stringify({ head: ['前言'], items: [{ level: 1, kind: 'arabicDot', text: '第一項', cont: ['（一）照原樣'] }, { level: 1, kind: 'arabicDot', text: '第二項', cont: [] }] }), JSON.stringify(t));
+}
+
+// 編輯器左下角範本面板：覆蓋確認要連子項一起比、上一件還在填時不可去切「來文」、多行步驟超過上限不送
+async function testPanelOverwriteBusyAndStepLimit() {
+  function mount(itemTexts, { hang = false, lead = '' } = {}) {
+    const items = itemTexts.map((t, i) => `<div id="KDRichTextBlock-20${String(i + 1).padStart(2, '0')}_context">${t}</div>`).join('');
+    const dom = new JSDOM(`<!doctype html><html><body>
+      <div id="segDocSelector"><div class="x-button x-button-pressed"><span class="x-button-label">簽 (1)</span></div><div class="x-button" id="seg-in"><span class="x-button-label">來文</span></div></div>
+      <div id="canvas"><div id="KDRichTextBlock_2_context">${lead}</div>${items}</div>
+    </body></html>`, { runScripts: 'outside-only', url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001&dialogType=1' });
+    const w = dom.window;
+    const d = w.document;
+    w.postMessage = (data, origin) => { setTimeout(() => { w.dispatchEvent(new w.MessageEvent('message', { data, origin: origin || w.location.origin, source: w })); }, 0); };
+    for (const el of d.querySelectorAll('#canvas > div')) el.getBoundingClientRect = () => ({ left: 50, top: 60, width: 100, height: 20 });
+    const last = d.querySelector('#canvas > div:last-child');
+    d.elementFromPoint = () => last;
+    const st = { confirms: 0, segClicks: 0, sent: [] };
+    d.getElementById('seg-in').addEventListener('click', () => { st.segClicks++; });
+    w.confirm = () => { st.confirms++; return true; };
+    w.chrome = {
+      storage: { local: { get: (k, cb) => { if (typeof cb === 'function') cb({}); return Promise.resolve({}); }, set: () => Promise.resolve(), remove: () => Promise.resolve() }, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.66' }), sendMessage(msg, cb) { st.sent.push(msg); if (!hang && typeof cb === 'function') cb({ ok: true }); } },
+    };
+    w.eval(fs.readFileSync('extension/edition.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/sign-templates.js', 'utf8'));
+    w.GW_SIGN_TEMPLATES = [
+      { label: '兩點', text: '擬：\n1.職將參加虛構研習\n2.敬會人事主任', level: '第二層決行' },
+      { label: '研習', text: '擬參加「{活動}」。', level: '第二層決行' },
+    ];
+    w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-draft-lines.js', 'utf8'));
+    w.eval(fs.readFileSync('extension/kcg-editor.js', 'utf8'));
+    const sh = d.getElementById('gw-kcg-sign-host').shadowRoot;
+    const auto = sh.getElementById('auto-send');
+    if (auto) auto.checked = false;
+    const pick = (label) => { sh.getElementById('fab').click(); [...sh.querySelectorAll('#tpl-box .tpl')].find((b) => b.textContent.startsWith(label)).click(); };
+    return { w, d, sh, st, pick };
+  }
+
+  const same = mount(['敬會人事主任'], { lead: '職將參加虛構研習' });
+  await sleep(60);
+  same.pick('兩點');
+  for (let i = 0; i < 60 && !same.st.sent.length; i++) await sleep(50);
+  check('範本面板：畫面上的擬辦（一、＋其後各項）跟範本相同時不跳覆蓋確認（範本的「擬：」標題行不算）',
+    same.st.confirms === 0 && same.st.sent.length > 0, JSON.stringify(same.st));
+
+  const diff = mount(['別的內容']);  // 第一項空白、舊內容只在「二、」
+  await sleep(60);
+  diff.pick('兩點');
+  for (let i = 0; i < 60 && !diff.st.sent.length; i++) await sleep(50);
+  check('範本面板：舊內容只在「二、」以後（第一項空白）也會先問要不要覆蓋',
+    diff.st.confirms === 1, JSON.stringify(diff.st));
+
+  const busy = mount([], { hang: true });
+  await sleep(60);
+  busy.pick('兩點');
+  await sleep(150);
+  busy.pick('研習');
+  await sleep(300);
+  check('範本面板：上一個範本還在填時再點含 {活動} 的範本，不會切到「來文」分頁打斷',
+    busy.st.segClicks === 0 && /還在填入中/.test(busy.sh.textContent + (busy.d.body.textContent || '')), JSON.stringify({ seg: busy.st.segClicks }));
+
+  const many = mount(Array.from({ length: 45 }, (_, i) => `舊子項${i + 1}`));
+  await sleep(60);
+  many.pick('兩點');
+  await sleep(1500);
+  check('多行擬辦：步驟超過 120 步時不送模擬輸入（改走一般輸入並由畫布驗證把關），不會只點一下就回報成功',
+    !many.st.sent.some((m) => Array.isArray(m.steps)), JSON.stringify(many.st.sent.map((m) => (m.steps || []).length)));
+}
+
+function testCleanPdfFooterStamp() {
+  const dom = new JSDOM('<body></body>', { runScripts: 'outside-only' });
+  dom.window.eval(fs.readFileSync('extension/kcg-incoming.js', 'utf8'));
+  const clean = dom.window.GW_KCG_INCOMING.cleanPdfText;
+  const out = clean('主旨：請查照。\n說明：\n一、本案聯絡電話 07 1234567\n高雄市虛構區虛構國民小學 1151221\n二、檢附名冊。');
+  check('來文文字：只刪頁尾收文章（機關名＋7 碼日期），正文剛好以 7 碼數字結尾的那行保留',
+    out.includes('聯絡電話 07 1234567') && !out.includes('1151221') && out.includes('二、檢附名冊。'), out);
 }
 
 Promise.resolve()
@@ -1835,6 +2103,12 @@ Promise.resolve()
   .then(testRoutingAutoCoFlow)
   .then(testSwitchTemplateLevelWhenTrustedMisses)
   .then(testMultiLineDraftSteps)
+  .then(() => testMultiLevelDraftSteps(true))
+  .then(() => testMultiLevelDraftSteps(false))
+  .then(testNestedDraftIdsOverwrite)
+  .then(testSharedDraftLines)
+  .then(testPanelOverwriteBusyAndStepLimit)
+  .then(testCleanPdfFooterStamp)
   .then(() => {
     console.log(results.join('\n'));
     process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);

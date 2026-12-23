@@ -102,7 +102,7 @@
         if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_RES' || e.data.reqId !== reqId) return;
         clearTimeout(timer);
         window.removeEventListener('message', onRes);
-        resolve({ ok: !!e.data.ok, error: e.data.error || '' });
+        resolve({ ok: !!e.data.ok, error: e.data.error || '', fatal: !!e.data.fatal });
       }
       window.addEventListener('message', onRes);
       window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, targetKind, action, jobId: runningJobId && runningJobId !== 'anon' ? runningJobId : '' }, location.origin);
@@ -146,14 +146,19 @@
     const actClean = String(actual || '').replace(/\s+/g, '');
     return expLines.every((line) => actClean.includes(line));
   }
-  // 擬辦段落＝「擬辦：」本段＋其下「一、」「二、」子項；範本的「1.」「2.」編號會由系統改成一、二、，比對時忽略
+  // 擬辦段落＝「擬辦：」冒號後面的本段（KDRichTextBlock_2）＋按 Enter 長出的「一、」「二、」…（KDRichTextBlock-2001…）；
+  // 範本自己的編號由系統產生、單獨一行的「擬：」標題不會輸入，比對時都忽略
   const LEAD_NUM_RE = /^(?:\d+\s*[.、．)）]|[（(]\s*\d+\s*[)）]|[一二三四五六七八九十]+、|[（(][一二三四五六七八九十]+[)）])\s*/;
   function draftSectionText(node) {
-    const items = [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => /^KDRichTextBlock-2\d{3}_context$/.test(e.id || ''));
+    // 第二層以下的 id 是 -2001.1、-2001.1.1…；這裡只檢查每一段文字都在，不在乎順序
+    const items = [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => /^KDRichTextBlock-2\d{3}(?:\.\d+)*_context$/.test(e.id || ''));
     return [node ? node.textContent : '', ...items.map((e) => e.textContent)].join('\n');
   }
-  function canvasHasText(node, text) {
-    const plain = String(text || '').split(/\r?\n/).map((l) => l.trim().replace(LEAD_NUM_RE, '')).join('\n');
+  // expectBlocks：kcg-editor.js 用 kcg-draft-lines.js 算好的各段文字（略過單獨的「擬：」標題行、去掉範本自己的編號）
+  function canvasHasText(node, text, expectBlocks) {
+    const plain = Array.isArray(expectBlocks)
+      ? expectBlocks.join('\n')
+      : String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => !/^(?:擬辦|擬)\s*[:：]?$/.test(l)).map((l) => l.replace(LEAD_NUM_RE, '')).join('\n');
     return textMatchesFull(draftSectionText(node), plain);
   }
   function findVisibleSendError() {
@@ -238,17 +243,18 @@
     return true;
   }
 
-  async function fillDraftText(text) {
+  async function fillDraftText(text, expectBlocks) {
     const val = String(text || '').trim();
     if (!val) return true;
     const canvasNode = () => document.getElementById('KDRichTextBlock_2_context');
     const node = canvasNode();
     if (!node) throw new Error('找不到畫布上的「擬辦」編輯區');
     // 編輯器重新繪製時會換掉 SVG 文字元素，而且會延遲一下才畫好：每次都重新抓元素、最多等幾秒再判斷
-    const written = (ms) => waitFor(() => canvasHasText(canvasNode(), val), ms, 200);
+    const written = (ms) => waitFor(() => canvasHasText(canvasNode(), val, expectBlocks), ms, 200);
 
     // 1. 優先走 Chrome debugger 真實滑鼠點擊＋全選清除＋Input.insertText（與人類打字等價）
     const typed = await trustedAction('draftCanvas', 'type');
+    if (typed && typed.fatal) throw new Error(typed.error);
     if (await written(typed && typed.ok ? 4000 : 600)) return true;
 
     // 2. 備援：DOM 點擊＋execCommand / textarea
@@ -489,7 +495,7 @@
   async function runSign(job) {
     await ensureDraft();
     assertNotCancelled(job);
-    const textOk = await fillDraftText(job.text || '');
+    const textOk = await fillDraftText(job.text || '', job.expectBlocks);
     assertNotCancelled(job);
     await selectDecisionLevel(job.level || '');
     assertNotCancelled(job);

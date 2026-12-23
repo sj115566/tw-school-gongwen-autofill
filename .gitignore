@@ -11,3 +11,6 @@ extension-office/native/*.json
 
 test/out/
 private/
+
+# 本機模擬環境（自己測試、示範截圖用，不上傳）
+sandbox/

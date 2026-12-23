@@ -27,6 +27,10 @@
     const x = Number(msg && msg.x);
     const y = Number(msg && msg.y);
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return { ok: false, error: '元件位置不明' };
+    // 多行擬辦步驟超過上限：一個字都不打、明確回報失敗，不能只點一下就回報成功
+    if (msg && msg.action === 'type' && Array.isArray(msg.steps) && msg.steps.length > 120) {
+      return { ok: false, error: '擬辦行數太多，無法自動輸入' };
+    }
     const target = { tabId };
     await chrome.debugger.attach(target, '1.3');
     try {
@@ -54,13 +58,14 @@
           });
           await new Promise((r) => setTimeout(r, 50));
         }
-        // 擬辦多行：依序執行白名單按鍵（全選、Backspace、Enter）與文字輸入，總長與步數都有上限
+        // 擬辦多行：依序執行白名單按鍵（全選、Backspace、Enter）、「增加階層／減少階層」點擊與文字輸入，總長與步數都有上限
         if (Array.isArray(msg.steps) && msg.steps.length <= 120) {
           const KEYS = {
             backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
             enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 },
           };
           let budget = 2000;
+          let clicks = 0;
           for (const st of msg.steps) {
             if (st && st.k === 'selectAll') {
               await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
@@ -71,6 +76,17 @@
               await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent',
                 Object.assign(st.k === 'enter' ? { type: 'keyDown', text: '\r', unmodifiedText: '\r' } : { type: 'rawKeyDown' }, k));
               await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, k));
+            } else if (st && st.k === 'click') {
+              // 工具列「增加階層／減少階層」：座標由 kcg-editor.js 依白名單按鈕算好，這裡只點一下
+              const cx = Number(st.x);
+              const cy = Number(st.y);
+              if (!Number.isFinite(cx) || !Number.isFinite(cy) || cx < 0 || cy < 0 || ++clicks > 40) continue;
+              const at = (type, extra) => chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent',
+                Object.assign({ type, x: cx, y: cy, button: 'left', clickCount: 1 }, extra || {}));
+              await at('mouseMoved', { button: 'none', clickCount: 0 });
+              await at('mousePressed');
+              await new Promise((r) => setTimeout(r, 50));
+              await at('mouseReleased');
             } else if (st && typeof st.t === 'string' && st.t && budget > 0) {
               const piece = st.t.slice(0, budget);
               budget -= piece.length;

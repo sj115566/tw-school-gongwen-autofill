@@ -237,10 +237,9 @@
     if (!resolved.length) return { ok: false, msg: skipped.join('；') || '沒有可加入的會辦對象' };
     const flows0 = _flowArrays;
     const todo = resolved.filter((n) => !flows0.some((f, i) => i > 0 && String(f.nodeType) === '2' && f.jobNo === n.jobNo));
-    const method = resolved.length >= 2 ? '2' : '1';
-    todo.forEach((n) => { n.nodeMethod = method; });
 
     const added = [];
+    let method = '1';
     if (todo.length) {
       const pIdx = flows0.findIndex((f, i) => i > 0 && isPrincipalNode(f));
       let anchor = pIdx > 0 ? pIdx - 1 : -1;
@@ -249,6 +248,12 @@
           if (String(flows0[i].nodeType) !== '6') { anchor = i; break; }
         }
       }
+      // 分會要看「實際新增幾位」：流程裡已有部分會辦時只剩一位要加，設成分會會被系統擋（分會只有一位要改順會）。
+      // 接在既有的分會群組後面時（addJsonToFlow 會插在群組尾），就一起併進那組分會。
+      const a = flows0[anchor];
+      const joinGroup = !!a && String(a.nodeType) === '2' && String(a.nodeMethod) === '2';
+      method = todo.length >= 2 || joinGroup ? '2' : '1';
+      todo.forEach((n) => { n.nodeMethod = method; });
       if (anchor < 0 || !setCurrentAt(anchor)) return { ok: false, msg: '找不到可接上會辦的關卡' };
       for (const n of todo) {
         const before = _flowArrays.length;

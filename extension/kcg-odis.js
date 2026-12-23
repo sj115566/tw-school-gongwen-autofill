@@ -898,11 +898,14 @@
         if (!stillThere) {
           const submittedItem = (st.queue || []).find((q) => q.docNo === st.submitted) || { docNo: st.submitted };
           const verdict = await verifyKcgDocClosed(doc, submittedItem);
-          if (verdict === 'not_closed' || verdict === 'uncertain_paged') {
+          // 只有查到存查／結案紀錄才算完成；查詢失敗（unknown）也一律暫停，請使用者確認
+          if (verdict !== 'closed') {
             st.paused = true;
             st.reason = verdict === 'not_closed'
               ? `文號 ${st.submitted} 尚未查到存查／結案紀錄（可能仍在其他分頁或篩選清單中），請手動確認`
-              : `文號 ${st.submitted} 無法確認是否已存查（清單含多頁或篩選條件），請手動確認`;
+              : verdict === 'uncertain_paged'
+                ? `文號 ${st.submitted} 無法確認是否已存查（清單含多頁或篩選條件），請手動確認`
+                : `文號 ${st.submitted} 已不在清單上，但查不到存查紀錄（系統查詢沒有回應），請手動確認是否已存查`;
             st.rev = (Number(st.rev) || 0) + 1;
             st.ts = Date.now();
             await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
@@ -1402,7 +1405,8 @@
       return { ok: false, msg: '按「儲存」時公文系統跳出提示，請看畫面訊息後自行調整流程' };
     }
     const names = (res.added || []).filter(Boolean).join('、');
-    const how = (res.added || []).length >= 2 ? (res.method === '2' ? '分會' : '順會') : '';
+    // 跟 kcg-flow-main.js 同一個基準：實際加入的方式（併進既有分會時只加一位也是分會）
+    const how = res.method === '2' ? '分會' : ((res.added || []).length >= 2 ? '順會' : '');
     const tail = res.principal ? `，最後陳${res.principal}` : '';
     // 自動改變（沒有人事室改會總務處）與沒加入的對象，都要使用者自行核對
     const warns = [
@@ -1559,7 +1563,7 @@
         itemSubText: (t, coTag) => {
           if (kcgReviewMode) return '我的意見';
           const co = coTag(t);
-          return co ? `${t.level}${co}（請於流程變更手動加會）` : `${t.level}`;
+          return co ? `${t.level}${co}（自動送陳/會時會排好流程，請核對）` : `${t.level}`;
         },
         onPick: async ({ t, c, autoSend, btn }) => {
           const opener = tr.querySelector('#mainSpan') || tr.querySelector('#mainSpan p');

@@ -108,6 +108,7 @@
       "js": [
         "edition.js",
         "sign-templates.js",
+        "kcg-draft-lines.js",
         "kcg-incoming.js",
         "kcg-editor.js"
       ],

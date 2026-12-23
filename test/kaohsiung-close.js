@@ -467,7 +467,10 @@ async function run() {
     );
   }
 
-  // Test 8: 返回待結案清單時，submitted 文號已消失 → 標記 done 並自動推進下一件
+  // 系統查詢回報這件已存查（isClosed=Y）
+  const closedFetch = async () => ({ ok: true, status: 200, json: async () => ({ success: true, data: { isClosed: 'Y', gbOdflows: [] } }) });
+
+  // Test 8: 返回待結案清單時，submitted 文號已消失且查到存查紀錄 → 標記 done 並自動推進下一件
   {
     const listOnlyRow2 = `<!doctype html><html><body>
       <div class="panel btnLine nowrap">
@@ -495,6 +498,7 @@ async function run() {
       storage: { local: st8.api, onChanged: { addListener() {} } },
       runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
     };
+    dom8.window.fetch = closedFetch; // 系統查詢回報「已存查」才算完成
     dom8.window.eval(editionSrc);
     dom8.window.eval(tplSrc);
     dom8.window.eval(kcgOdisSrc);
@@ -533,6 +537,7 @@ async function run() {
       storage: { local: st8b.api, onChanged: { addListener() {} } },
       runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
     };
+    dom8b.window.fetch = closedFetch; // 系統查詢回報「已存查」才算完成
     dom8b.window.eval(editionSrc);
     dom8b.window.eval(tplSrc);
     dom8b.window.eval(kcgOdisSrc);
@@ -543,6 +548,46 @@ async function run() {
       st8b.data.kcgCloseBatch.paused === true &&
       nextCloseClicked8b === 0,
       JSON.stringify({ st: st8b.data.kcgCloseBatch, nextCloseClicked8b })
+    );
+  }
+
+  // Test 8c: 文號已不在清單上，但系統查詢失敗（unknown）→ 不能當成完成，要暫停請使用者確認
+  {
+    const listOnlyRow2c = `<!doctype html><html><body>
+      <div class="panel btnLine nowrap">
+        <button type="button" class="btn btn-primary" name="000011803" id="native-close" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+      </div>
+      <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+      <tbody>${row2}</tbody></table>
+    </body></html>`;
+    const dom8c = new JSDOM(listOnlyRow2c, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452' });
+    Object.defineProperty(dom8c.window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; }, configurable: true });
+    let clicked8c = 0;
+    dom8c.window.document.getElementById('native-close').addEventListener('click', () => { clicked8c++; });
+    const st8c = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false, pausedByUser: false,
+        queue: [{ id: '991001', doDeptno: '0901', docNo: '1159900001' }, { id: '991002', doDeptno: '0901', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '1159900001', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom8c.window.chrome = {
+      storage: { local: st8c.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom8c.window.fetch = async () => { throw new Error('網路中斷'); };
+    dom8c.window.eval(editionSrc);
+    dom8c.window.eval(tplSrc);
+    dom8c.window.eval(kcgOdisSrc);
+    dom8c.window.eval(odisSrc);
+    await waitUntil(() => st8c.data.kcgCloseBatch && st8c.data.kcgCloseBatch.paused, 2000);
+    await sleep(300);
+    const s8c = st8c.data.kcgCloseBatch;
+    const bar8c = dom8c.window.document.getElementById('gw-kcg-close-bar');
+    check('文號已離開清單但查詢失敗（無分頁／篩選）：不當成完成，暫停並請使用者確認，也不推進下一件',
+      s8c.paused === true && !s8c.done.includes('1159900001') && /查不到存查紀錄/.test(s8c.reason) &&
+      clicked8c === 0 && !!bar8c && bar8c.textContent.includes('請手動確認是否已存查'),
+      JSON.stringify({ st: s8c, clicked8c })
     );
   }
 
@@ -569,6 +614,7 @@ async function run() {
       storage: { local: st9.api, onChanged: { addListener() {} } },
       runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
     };
+    dom9.window.fetch = closedFetch; // 系統查詢回報「已存查」才算完成
     dom9.window.eval(editionSrc);
     dom9.window.eval(tplSrc);
     dom9.window.eval(kcgOdisSrc);
