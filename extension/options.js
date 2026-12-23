@@ -124,6 +124,7 @@
   function hasFullNewsParams(u) {
     try {
       const p = new URL(u);
+      if (/\/nss\//i.test(p.pathname)) return true;
       const t = (p.searchParams.get('type') || '').toLowerCase();
       return /op=school_content_create/i.test(p.search) && !!p.searchParams.get('department_id') && !!p.searchParams.get('page_id') && (!t || t === 'news');
     } catch (e) { return false; }
@@ -139,6 +140,8 @@
       const tilde = p.pathname.match(/^\/(~[^/]+)/);
       const prefix = tilde ? '/' + tilde[1] : '';
       const t = (p.searchParams.get('type') || '').toLowerCase();
+      // NSS（New SiteServer）校網：公告頁網址原樣保留（例如 /nss/s/main/p/staff1）
+      if (/\/nss\//i.test(p.pathname)) return `https://${p.host}${p.pathname}${p.search}`;
       if (/\/modules\/school\//i.test(p.pathname) && /op=school_content_create/i.test(p.search)) {
         if (!t || t === 'news') return `https://${p.host}${p.pathname}${p.search}`;
       } else if (/\/modules\/school\//i.test(p.pathname)) {
@@ -164,17 +167,19 @@
     const dept = norm ? getUrlDeptId(norm) : '';
     const fallback = autoCreateUrl || ED.defaultCreateUrl || '';
     if (cur && norm) {
-      h.textContent = dept
+      h.textContent = /\/nss\//i.test(norm)
+        ? `已指定 NSS 校網公告頁：${norm}（點下方「儲存並套用」生效，送校網將直接開啟此 NSS 公告頁）`
+        : dept
         ? `已指定處室校網：${shortSchoolUrl(cur)}（處室編號 ${dept}，點下方「儲存並套用」生效，送校網將直接開啟此處室新增公告頁）`
         : `已指定校網：${shortSchoolUrl(cur)}（點下方「儲存並套用」生效，送校網時會依您的處室開啟新增公告頁）`;
     } else if (cur && !norm) {
-      h.textContent = '請輸入桃園市學校的 *.tyc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw 或貴校處室公告頁網址），或先留空。';
+      h.textContent = '請輸入桃園市學校的 *.tyc.edu.tw 網址（例如 https://www.ltes.tyc.edu.tw、處室公告頁或 NSS 公告頁網址），或先留空。';
     } else if (fallback) {
       h.textContent = `目前留空，按「📤 送校網」會使用${autoCreateUrl ? '上次自動記住的校網' : '本版預設校網'}：${shortSchoolUrl(fallback)}`;
     } else if (activeCountyCatalog && activeCountyCatalog.cmsUrlHint) {
       h.textContent = activeCountyCatalog.cmsUrlHint;
     } else {
-      h.textContent = '可貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw），或直接貼上貴校該處室的公告頁網址指定處室；若貴校不是桃園市 XOOPS 校網可留空，不影響簽辦、存檔與歸檔。';
+      h.textContent = '可貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw）、XOOPS 處室公告頁或 NSS 公告頁網址（含 /nss/）；非此兩系統亦可留空，不影響簽辦、存檔與歸檔。';
     }
   }
 
@@ -613,8 +618,8 @@
         if (!raw) return '';
         const norm = normalizeCreateUrl(raw);
         if (!norm) return raw;
-        // 只要貼的是新增公告頁，或帶有處室編號（department_id）的處室頁面，完整保留轉換後的處室新增公告網址，避免被砍回首頁
-        return (/op=school_content_create/i.test(raw) || !!getUrlDeptId(norm)) ? norm : shortSchoolUrl(raw);
+        // 只要貼的是 NSS 公告頁、XOOPS 新增公告頁，或帶有處室編號（department_id）的處室頁面，完整保留網址，避免被砍回首頁
+        return (/\/nss\//i.test(norm) || /op=school_content_create/i.test(raw) || !!getUrlDeptId(norm)) ? norm : shortSchoolUrl(raw);
       })(),
       appendFileType: !!cfg.appendFileType,
       includeDocNoInMain: !!cfg.includeDocNoInMain,
@@ -1259,9 +1264,22 @@
         });
         lines.push(conv && conv.installed
           ? '✓ Word 轉 PDF 本機元件：已安裝'
-          : '○ Word 轉 PDF 本機元件：未安裝（選配，一般 PDF 與簽辦完全不受影響）');
+          : '○ Word 轉 PDF 本機元件：未安裝（選配，一般 PDF 與簽辦完全不受影響；需要時可在下方常見問題複製一鍵安裝指令）');
       }
       box.textContent = lines.join('\n');
+    });
+  }
+  const copyConvBtn = $('#copy-conv-cmd');
+  if (copyConvBtn) {
+    const CONV_INSTALL_CMD = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=$env:LOCALAPPDATA+\'\\GongwenConverter\'; mkdir $d -Force|Out-Null; $b=\'https://raw.githubusercontent.com/cagoooo/tw-school-gongwen-autofill/main/extension/native/\'; \'gw-convert-host.bat\',\'gw-convert-host.ps1\',\'install-converter.bat\',\'install-converter.ps1\'|%{iwr -UseBasicParsing ($b+$_) -OutFile ($d+\'\\\'+$_)}; & ($d+\'\\install-converter.ps1\')"';
+    copyConvBtn.addEventListener('click', async () => {
+      const msgEl = $('#copy-conv-msg');
+      try {
+        await navigator.clipboard.writeText(CONV_INSTALL_CMD);
+        if (msgEl) msgEl.textContent = '✓ 已複製！請在老師本人 Windows 帳號開一般命令提示字元（不用系統管理員）貼上按 Enter';
+      } catch (e) {
+        if (msgEl) msgEl.textContent = '⚠ 複製失敗，請改用 GitHub 下載 extension/native 執行 install-converter.bat';
+      }
     });
   }
   // 幫助與更新亮點抽屜（自動帶入版本號＋Tab 鎖焦點）

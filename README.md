@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Privacy-100%25%20%E6%9C%AC%E6%A9%9F%E9%81%8B%E8%A1%8C%EF%BC%8F%E9%9B%B6%E5%A4%96%E9%83%A8%20AI-15803d.svg" alt="100% 本機運行">
 </p>
 
-> 專為台灣國中小學行政夥伴（組長、六處室主任、幹事）打造的開源 Chrome 擴充功能，**目前以桃園市公文整合資訊系統（ODIS / EDMS）與 XOOPS 校網模組為完整實戰版本**，並將 PDF 公文解析、WCAG 2.2 無障礙 HTML 轉換、純本機 Email 轉寄與 Google 日曆解析模組化，歡迎全台各縣市學校自由 Fork 與改造成在地公文系統版本！
+> 專為台灣國中小學行政夥伴（組長、六處室主任、幹事）打造的開源 Chrome 擴充功能，**目前以桃園市公文整合資訊系統（ODIS / EDMS）與 XOOPS／NSS（New SiteServer）雙校網模組為完整實戰版本**，並將 PDF 公文解析、WCAG 2.2 無障礙 HTML 轉換、純本機 Email 轉寄與 Google 日曆解析模組化，歡迎全台各縣市學校自由 Fork 與改造成在地公文系統版本！
 
 ---
 
@@ -54,12 +54,13 @@
   - 顯示完整主旨與「決行日期時間」副標，不誤抓決行單位或決行長官姓名。
   - 逐件依序送出，遇憑證簽章視窗或異常狀態自動暫停並等待人工確認後再續送。
 
-### 3. 一鍵送校網無障礙公告（WCAG 2.2 AA / AAA 友善）
-- **免手動下載 PDF**：在公文清單點 `📤 送校網`，自動於記憶體抓取本文與附件並開啟貴校「新增公告」表單（只要在設定頁貼學校首頁網址即可自動偵測處室公告頁）。
+### 3. 一鍵送校網無障礙公告（XOOPS ＋ NSS 雙校網系統・WCAG 2.2 AA / AAA 友善）
+- **免手動下載 PDF**：在公文清單點 `📤 送校網`，自動於記憶體抓取本文與附件並開啟貴校「新增公告」表單（XOOPS 學校貼學校首頁或處室網址即可自動偵測；**NSS 校網學校在設定頁貼貴校 `/nss/...` 公告頁網址即可直接開啟並整包帶入**）。
+- **NSS（New SiteServer）原生支援**：透過 `extension/nss.js` 與 MAIN world 橋接，自動填入發布者、標題、CKEditor 5 內文（自動攤平 `<ol>` 編號避免重複 `1. 2. 3.`）、同步顯示分類（支援動態偵測與手輸各校分類，**榮譽榜永不自動勾選**）、下架日期與逐列附件上傳；填完逐欄驗證，失敗時保留面板提醒補填。
 - **開會通知單與寬字距解析**：支援一般函文、寬字距「主　旨：」與開會通知單完整欄位分段，並自動擷取附件 PDF 裡的報名 QR Code 網址。
 - **附檔語意命名過 AA**：自動從公文「附件」欄與 PDF 附件第 1～2 頁辨識真實標題，避開會被無障礙檢測退件的 `附件1`／`附件2`，另附一鍵快選標籤與 `↑／↓` 排序。
-- **非 XOOPS 學校也能用**：提供 **`〈/〉複製無障礙 HTML`** 與 **`📋 複製內文`**，直接貼到任何縣市校網編輯器皆符合無障礙格式（`<ol class="list-unstyled">`、不放裸網址、正確 `title`、Email 不加連結）。
-- **絕不自動按儲存**：自動填完表單後交由老師核對畫面，確認無誤再由本人按下「儲存」。
+- **其他校網也能用**：提供 **`〈/〉複製無障礙 HTML`** 與 **`📋 複製內文`**，直接貼到任何縣市校網編輯器皆符合無障礙格式（`<ol class="list-unstyled">`、不放裸網址、正確 `title`、Email 不加連結）。
+- **絕不自動按儲存／發布**：自動填完表單後交由老師核對畫面，確認無誤再由本人按下「儲存／發布」。
 
 ### 4. 純本機轉寄 Email・Google 日曆・行政小工具
 - **純本機一鍵轉寄（支援 `Alt+Shift+E`）**：記憶體直抓附件不塞滿下載資料夾，自動過濾操作手冊等干擾檔、自動標註 `【最速件】`／`【速件】`，支援常用轉寄群組（全形逗號自動修正，匯出設定檔時預設去除信箱保護隱私）。
@@ -90,7 +91,7 @@ flowchart LR
 | `extension/native/*` | 🟢 **全台直接通用** | 純 PowerShell + LibreOffice 本機 Office 轉 PDF 元件 |
 | `extension/odis.js` | 🟡 **需依縣市調整** | 公文清單分頁偵測、表頭欄位、批次歸檔按鈕掛載（桃園 ODIS） |
 | `extension/edms.js` / `edms-main.js` | 🟡 **需依縣市調整** | 公文製作編輯器（Telerik / CKEditor / 檔號 / 會辦 / 線上簽核傳送） |
-| `extension/panel.js` / `school-news-fab.js` | 🟡 **依校網 CMS 調整** | 桃園 XOOPS 校網表單自動填入；非 XOOPS 學校可免改程式直接使用 `</>` 複製無障礙 HTML |
+| `extension/panel.js` / `nss.js` / `school-news-fab.js` | 🟡 **依校網 CMS 調整** | 桃園 XOOPS 與 NSS（New SiteServer）雙校網表單自動填入；其他校網可免改程式直接使用 `</>` 複製無障礙 HTML |
 | `extension/manifest.json` | 🟡 **改網域權限** | 修改 `host_permissions` 與 `content_scripts.matches` 為貴縣市公文與校網網域 |
 
 👉 想把這套系統改成**台北、新北、台中、台南、高雄或其他縣市版本**？請直接看超詳細的 **[外縣市改造實戰手冊（docs/ADAPTATION-GUIDE.md）](docs/ADAPTATION-GUIDE.md)**，裡面連用 AI Agent 輔助改造的提問範本都準備好了！
@@ -164,9 +165,10 @@ node test/a11y-axe.js path/to/某公文_print.pdf path/to/某公文_ATTACH1.pdf
 
 ---
 
-## 🤝 歡迎一起參與開源
+## 🤝 歡迎一起參與開源與社群致謝
 
 非常歡迎全台各縣市的資訊組長、行政老師與熱心開發者一起讓台灣校園行政少一點重複複製貼上！
+- 🙏 **特別致謝**：感謝 **桃園市立自強國中資訊組** 實機調校並大方分享 NSS（New SiteServer）校網公告對接層（MAIN world 整包填表橋接、CKEditor 5 清單攤平防編號重複與逐欄驗證機制），讓全桃園 XOOPS 與 NSS 學校都能一套外掛通吃！
 - 想把自己的縣市公文系統加進來，或分享貴縣市系統的 DOM 結構 → 歡迎開 [新縣市適配討論 Issue](https://github.com/cagoooo/tw-school-gongwen-autofill/issues/new?template=new-county-adaptation.yml)
 - 遇到公文解析異常或欄位沒對上 → 歡迎填寫 [問題回報單](https://github.com/cagoooo/tw-school-gongwen-autofill/issues/new?template=bug-report.yml)（**提醒：上傳截圖或範例文字前請務必遮罩所有老師、長官與學生個資**）
 - 貢獻指南請見 [CONTRIBUTING.md](CONTRIBUTING.md)

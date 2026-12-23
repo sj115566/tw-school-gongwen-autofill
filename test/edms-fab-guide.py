@@ -155,6 +155,11 @@ with sync_playwright() as pw:
     page.evaluate("() => document.querySelector('#gw-sign-host').shadowRoot.querySelector('.toast-x').click()")
     check('點救援卡片 ✕ 可關閉提示', page.evaluate("() => !document.querySelector('#gw-sign-host').shadowRoot.querySelector('.toast').classList.contains('show')"))
 
+    # 模擬垂直／水平分割切換或 ASP.NET 局部重繪移除 #gw-sign-host 時，按鈕會自動常駐補回
+    page.evaluate("() => { const h = document.getElementById('gw-sign-host'); if (h) h.remove(); }")
+    page.wait_for_timeout(260)
+    check('版面切換若誤刪外掛容器會自動補回常駐', page.evaluate("() => !!document.getElementById('gw-sign-host')"))
+
     # 模擬同視窗動態切換成決行公文（出現「傳送歸檔」選單）
     page.evaluate("""() => {
       const a = document.createElement('a');

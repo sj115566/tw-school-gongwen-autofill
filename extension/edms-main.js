@@ -29,11 +29,54 @@
   // 設定填錯造成的錯誤：附上「要改哪一格」，讓擴充功能帶老師過去
   const needFix = (message, field, unit) => Object.assign(new Error(message), { gwFix: { field, unit: unit || '', msg: message } });
   const byText = (root, sel, re) => [...root.querySelectorAll(sel)].find((e) => re.test((e.textContent || e.value || '').trim()));
-  const sideBtn = (re) => [...document.querySelectorAll('.contentFormat')].find((e) => visible(e) && re.test(e.textContent.trim()));
+  // 2026-12-23：垂直分割檢視（左右並排）在一般螢幕寬度或展開文稿總管時，公文系統會把 #DocPromptArea 設成 .docPrompt-hide（display:none），
+  // 但開啟便簽後裡面的 .contentFormat 已移除 contentNone 並切為 textButtonMode，呼叫 .click() 仍可正常開出「檔號設定」與「決行層級」。
+  const sideBtn = (re) => {
+    const items = [...document.querySelectorAll('.contentFormat')];
+    return items.find((e) => visible(e) && re.test(e.textContent.trim()))
+      || items.find((e) => !e.classList.contains('contentNone') && re.test(e.textContent.trim()));
+  };
+  function hasSignEditable() {
+    try {
+      const e = window.CKEDITOR && window.CKEDITOR.instances && window.CKEDITOR.instances.editor1;
+      return !!(e && e.editable && e.editable() && e.editable().findOne && e.editable().findOne('[id="不分段有項次"]'));
+    } catch (err) { return false; }
+  }
+  const hasSignReady = () => !!(sideBtn(/^檔\s*號$/) || hasSignEditable());
+  function triggerToolbarField(value) {
+    try {
+      const tb = window.$find && window.$find('ctl00_MainContent_RadToolBar_Editor');
+      if (!tb || !tb.get_items) return false;
+      const col = tb.get_items();
+      for (let i = 0; i < col.get_count(); i++) {
+        const it = col.getItem(i);
+        if (!it || !it.get_buttons) continue;
+        const bc = it.get_buttons();
+        for (let j = 0; j < bc.get_count(); j++) {
+          const b = bc.getItem(j);
+          if (b && b.get_value && b.get_value() === value && (!b.get_enabled || b.get_enabled() !== false)) {
+            if (b.click) { b.click(); return true; }
+            const el = b.get_element && b.get_element();
+            if (el) { el.click(); return true; }
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  function triggerFieldDirect(selector, actionText) {
+    try {
+      if (typeof window.doClickAction !== 'function') return false;
+      const el = document.querySelector(selector);
+      if (!el) return false;
+      window.doClickAction(el, actionText);
+      return true;
+    } catch (e) { return false; }
+  }
 
   // 1. 便簽：還沒有就按右下角的「簽」
   async function ensureSign() {
-    if (sideBtn(/^檔\s*號$/)) return true;
+    if (hasSignReady()) return true;
     const sign = await waitFor(() => [...document.querySelectorAll('span, a, div, button')]
       .find((e) => e.children.length === 0 && e.textContent.trim() === '簽' && visible(e)), 10000);
     if (!sign) {
@@ -41,7 +84,7 @@
       throw new Error('找不到右下角的「簽」按鈕（請確認這份是否為主辦公文，受會／決行／唯讀公文沒有新增便簽按鈕）');
     }
     sign.click();
-    const got = await waitFor(() => sideBtn(/^檔\s*號$/) || anySystemAlert(), 12000);
+    const got = await waitFor(() => hasSignReady() || anySystemAlert(), 12000);
     if (got && got.alertText) {
       throw new Error('公文系統提示「' + got.alertText + '」，因此沒有開啟便簽');
     }
@@ -123,9 +166,20 @@
   setInterval(mountGrabClassBar, 800);
   async function setFileNo(cls, caseNo, retry = false) {
     const btn = sideBtn(/^檔\s*號$/);
-    if (!btn) throw new Error('找不到「檔號」按鈕');
-    btn.click();
-    const f = await waitFor(fileFrame, 10000);
+    let openedBy = false;
+    if (btn) {
+      btn.click();
+      openedBy = true;
+    } else if (triggerToolbarField('Archives') || triggerFieldDirect('ol#檔號>li[data-bullet^="檔"], ol#檔號', '檔號')) {
+      openedBy = true;
+    }
+    if (!openedBy) throw new Error('找不到「檔號」按鈕');
+    let f = await waitFor(fileFrame, 4000);
+    if (!f && btn && (triggerToolbarField('Archives') || triggerFieldDirect('ol#檔號>li[data-bullet^="檔"], ol#檔號', '檔號'))) {
+      f = await waitFor(fileFrame, 6000);
+    } else if (!f) {
+      f = await waitFor(fileFrame, 6000);
+    }
     if (!f) throw new Error('檔號設定視窗沒有開出來');
     const d = f.document;
     await waitFor(() => d.querySelector('tr.rgRow, tr.rgAltRow'), 8000);
@@ -204,6 +258,13 @@
     }
     let found = null;
     for (const d of docs) {
+      // 便簽紙張的「保存年限：」標籤放在 li[data-bullet] 偽元素裡，直接讀 li 內容最準確
+      const li = d.querySelector && d.querySelector('ol#檔號 li[data-bullet*="保存年限"]');
+      if (li) {
+        const v = (li.textContent || '').trim();
+        if (v) return v;
+        found = '';
+      }
       const t = (d.body && d.body.innerText) || '';
       if (/受\s*文\s*者|發\s*文\s*字\s*號/.test(t)) continue; // 來文本身也有「保存年限：」（常是空白），不看
       const m = t.match(/保存年限[：:][ \t　]*([^\s　]*)/);
@@ -215,18 +276,32 @@
   // 3. 決行層級：jQuery UI 下拉選單 → 完成
   async function setLevel(levelText) {
     const btn = sideBtn(/^決行層級$/);
-    if (!btn) throw new Error('找不到「決行層級」按鈕');
-    btn.click();
-    const sel = await waitFor(() => {
+    let openedBy = false;
+    if (btn) {
+      btn.click();
+      openedBy = true;
+    } else if (triggerFieldDirect('div#決行層級', '決行層級')) {
+      openedBy = true;
+    }
+    if (!openedBy) throw new Error('找不到「決行層級」按鈕');
+    const findSel = () => {
       const s = document.getElementById('decisionSelector');
-      return s && visible(s.parentElement.querySelector('.ui-selectmenu-button')) ? s : null;
-    }, 8000);
+      return s && s.parentElement && visible(s.parentElement.querySelector('.ui-selectmenu-button')) ? s : null;
+    };
+    let sel = await waitFor(findSel, 4000);
+    if (!sel && btn && triggerFieldDirect('div#決行層級', '決行層級')) {
+      sel = await waitFor(findSel, 4000);
+    } else if (!sel) {
+      sel = await waitFor(findSel, 4000);
+    }
     if (!sel) throw new Error('決行層級視窗沒有開出來');
     if (sel.value !== levelText) {
       const ui = sel.parentElement.querySelector('.ui-selectmenu-button');
       ui.click();
       await sleep(250);
-      const li = [...sel.parentElement.querySelectorAll('.ui-selectmenu-menu li')].find((x) => x.textContent.trim() === levelText);
+      const lis = sel.parentElement.querySelectorAll('.ui-selectmenu-menu li');
+      const allLis = lis.length ? [...lis] : [...document.querySelectorAll('.ui-selectmenu-menu li')];
+      const li = allLis.find((x) => x.textContent.trim() === levelText);
       if (!li) throw new Error('決行層級沒有「' + levelText + '」');
       const tgt = li.querySelector('div') || li;
       for (const t of ['mouseover', 'mousemove']) tgt.dispatchEvent(new MouseEvent(t, { bubbles: true }));
@@ -363,6 +438,10 @@
   window.__gwParseIncoming = parseIncoming; // 給測試用
   window.__gwFileNoError = () => fileNoError(); // 給測試用
   window.__gwSendSign = (job) => sendSign(job); // 給測試用
+  window.__gwSideBtn = sideBtn; // 給測試用
+  window.__gwEnsureSign = ensureSign; // 給測試用
+  window.__gwSetLevel = setLevel; // 給測試用
+  window.__gwKeepYear = keepYear; // 給測試用
   function incomingInfo() {
     let txt = '';
     for (let i = 0; i < window.frames.length; i++) {
@@ -412,9 +491,11 @@
         throw needFix(`「${unit}」是示範名稱，請先到「⚙ 我的設定」改成貴校實際會辦對象姓名`, 'unit', unit);
       }
     }
-    const head = [...document.querySelectorAll('div.textButtonMode')].find((e) => /會辦單位/.test(e.textContent) && visible(e));
-    if (!head) throw new Error('找不到便簽上的「會辦單位」');
-    head.click();
+    const heads = [...document.querySelectorAll('div.textButtonMode')];
+    const head = heads.find((e) => /會辦單位/.test(e.textContent) && visible(e))
+      || heads.find((e) => /會辦單位/.test(e.textContent) && !e.classList.contains('contentNone'));
+    if (head) head.click();
+    else if (!triggerToolbarField('Support')) throw new Error('找不到便簽上的「會辦單位」');
     const firstFrame = await waitFor(coUnitFrame, 15000);
     if (!firstFrame) throw new Error('會辦單位設定視窗沒有開出來');
     await sleep(300);

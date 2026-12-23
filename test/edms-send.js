@@ -64,6 +64,40 @@ function runPreflightGuard() {
   return { err404, errTok };
 }
 
+function runVerticalSplitGuard() {
+  // 模擬垂直分割檢視：#DocPromptArea 被公文系統設為 .docPrompt-hide（display:none）
+  // 1. 還沒開便簽前：prom_fileNo 帶有 contentNone，不應誤判便簽已開啟
+  const domBefore = new JSDOM(`<body>
+    <div id="DocPromptArea" class="docPrompt-hide" style="display:none">
+      <div id="prom_fileNo" class="contentFormat color_Red contentNone">檔號</div>
+      <div id="prom_decisivenss" class="contentFormat color_Red contentNone">決行層級</div>
+    </div>
+  </body>`, { runScripts: 'outside-only' });
+  domBefore.window.Element.prototype.getClientRects = function () { return []; };
+  domBefore.window.eval(fs.readFileSync(target, 'utf8'));
+  const beforeBtn = domBefore.window.__gwSideBtn(/^檔\s*號$/);
+
+  // 2. 開便簽後（仍處於垂直分割窄寬度 docPrompt-hide）：prom_fileNo 與 prom_decisivenss 已移除 contentNone 並帶 textButtonMode
+  const domAfter = new JSDOM(`<body>
+    <div id="DocPromptArea" class="docPrompt-hide" style="display:none">
+      <div id="prom_fileNo" class="contentFormat color_Red textButtonMode">檔號</div>
+      <div id="prom_decisivenss" class="contentFormat color_Red textButtonMode">決行層級</div>
+    </div>
+    <ol id="檔號"><li data-bullet="檔　　號：">115/019/01</li><li data-bullet="保存年限：">5年</li></ol>
+  </body>`, { runScripts: 'outside-only' });
+  domAfter.window.Element.prototype.getClientRects = function () { return []; };
+  domAfter.window.eval(fs.readFileSync(target, 'utf8'));
+  const afterFileBtn = domAfter.window.__gwSideBtn(/^檔\s*號$/);
+  const afterDecBtn = domAfter.window.__gwSideBtn(/^決行層級$/);
+  const keep = domAfter.window.__gwKeepYear();
+  return {
+    beforeNull: !beforeBtn,
+    afterFileId: afterFileBtn && afterFileBtn.id,
+    afterDecId: afterDecBtn && afterDecBtn.id,
+    keep,
+  };
+}
+
 (async () => {
   const results = [];
   for (const when of ['save', 'send']) {
@@ -80,6 +114,10 @@ function runPreflightGuard() {
   const pf = runPreflightGuard();
   const okPf = /404/.test(pf.err404) && /文稿總管/.test(pf.err404) && /Token 失效/.test(pf.errTok) && /重新打開/.test(pf.errTok);
   results.push(`${okPf ? '通過' : '失敗'}：開工前健康檢查可攔截 404 檔案不存在與 Token 失效並安全停手${okPf ? '' : '\n      ' + JSON.stringify(pf)}`);
+
+  const vs = runVerticalSplitGuard();
+  const okVs = vs.beforeNull && vs.afterFileId === 'prom_fileNo' && vs.afterDecId === 'prom_decisivenss' && vs.keep === '5年';
+  results.push(`${okVs ? '通過' : '失敗'}：垂直分割檢視隱藏 DocPromptArea 時仍可辨識已開啟的檔號／決行層級按鈕並讀取保存年限${okVs ? '' : '\n      ' + JSON.stringify(vs)}`);
 
   console.log(target + '\n  ' + results.join('\n  '));
   process.exit(results.every((x) => x.startsWith('通過')) ? 0 : 1);

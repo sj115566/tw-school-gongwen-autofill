@@ -64,6 +64,8 @@ function normalizeCreateUrl(u) {
     const tilde = p.pathname.match(/^\/(~[^/]+)/);
     const prefix = tilde ? '/' + tilde[1] : '';
     const t = (p.searchParams.get('type') || '').toLowerCase();
+    // NSS（New SiteServer）校網：公告頁網址原樣保留（例如 /nss/s/main/p/staff1），支援公文系統「📤 送校網」直接開啟
+    if (/\/nss\//i.test(p.pathname)) return `https://${p.host}${p.pathname}${p.search}`;
     if (/\/modules\/school\//i.test(p.pathname) && /op=school_content_create/i.test(p.search)) {
       // 若之前誤記到行事曆（type=calendar）等非公告頁，自動改回該校的新增公告網址
       if (!t || t === 'news') return `https://${p.host}${p.pathname}${p.search}`;
@@ -92,6 +94,8 @@ function getDeptId(u) {
 function hasFullNewsParams(u) {
   try {
     const p = new URL(u);
+    // NSS 校網網址本身即為完整入口，直接放行，絕不改寫成 XOOPS 的 /modules/school/index.php
+    if (/\/nss\//i.test(p.pathname)) return true;
     const t = (p.searchParams.get('type') || '').toLowerCase();
     return /op=school_content_create/i.test(p.search) && !!p.searchParams.get('department_id') && !!p.searchParams.get('page_id') && (!t || t === 'news');
   } catch (e) { return false; }

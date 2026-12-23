@@ -513,8 +513,18 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
         <p>進「決行公文」清單後點上方藍色「<b>🗄 批次歸檔</b>」，彈窗會先讀主管批示（整句是<code>如擬</code>才綠標，<code>悉／閱</code>、<code>請修正後如擬</code>等其他批示一律黃標），且<b>預設全部不勾選</b>，讓你親眼確認後才依序送出，遇憑證視窗會自動暫停。</p>
       </details>
       <details class="qa">
+        <summary>發公告遇到 Word／Excel 附件跳「尚未安裝自動轉 PDF 選用元件」怎麼辦？</summary>
+        <p>這不是故障喔！只是校網無障礙規範建議上傳 PDF／ODT，有兩種做法：<br>
+        <b>① 免安裝最快做法</b>：把 Word 檔另存成 PDF，回公告面板點「<b>🔄 改選已轉好的 PDF／ODT</b>」換上去即可。<br>
+        <b>② 安裝自動轉 PDF 選用元件（限 Windows）</b>：確認電腦有裝 LibreOffice 或 Microsoft Office，在<b>老師平常登入的 Windows 帳號</b>（不用系統管理員身分）開啟一般命令提示字元（CMD），貼上以下指令按 Enter 即可完成安裝，安裝後外掛升級也不會失效：</p>
+        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <button type="button" class="btn sm" id="copy-conv-cmd">📋 複製一鍵安裝指令</button>
+          <span id="copy-conv-msg" style="font-size:var(--fs-xs);color:var(--green)"></span>
+        </div>
+      </details>
+      <details class="qa">
         <summary>我們學校不是用桃園 XOOPS 校網，也能用嗎？</summary>
-        <p>可以！簽辦、歸檔、存檔、<code>Alt+Shift+E</code> 轉寄 Email 全部通用；而且轉寄視窗內建「<b>&lt;/&gt; 複製無障礙 HTML</b>」，可以直接貼到 Google Sites 或其他公告系統，免填校網網址。</p>
+        <p>可以！除了桃園 <b>XOOPS</b>，本版也已原生支援 <b>NSS（New SiteServer）</b> 校網（設定頁貼上 <code>/nss/...</code> 公告頁網址即可一鍵送校網）；其他縣市或校網也能使用簽辦、歸檔、存檔、<code>Alt+Shift+E</code> 轉寄 Email 與「<b>&lt;/&gt; 複製無障礙 HTML</b>」。</p>
       </details>
       <details class="qa">
         <summary>公文分頁放了一整天沒關，突然點按鈕沒反應怎麼辦？</summary>

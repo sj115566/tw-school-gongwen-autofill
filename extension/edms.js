@@ -334,8 +334,22 @@
       if (!guideDismissed && !panel.classList.contains('open')) guide.classList.add('show');
     }
   }
+  function allSameOriginDocs() {
+    const docs = [document];
+    for (let i = 0; i < window.frames.length; i++) {
+      try {
+        if (window.frames[i].document) docs.push(window.frames[i].document);
+      } catch (e) { /* 跨網域略過 */ }
+    }
+    return docs;
+  }
+  function ensureHostMounted() {
+    if (document.body && !host.isConnected) document.body.appendChild(host);
+  }
+  let lastSubjectHint = '';
   // 依頁面是否出現「傳送歸檔」切換左下角模式：決行歸檔頁只顯示「一鍵歸檔」，主辦公文頁顯示「一鍵簽辦範本」
   function syncMode() {
+    ensureHostMounted();
     const nextArchive = hasArchiveMenu();
     if (nextArchive !== isArchiveMode) {
       isArchiveMode = nextArchive;
@@ -349,6 +363,14 @@
         archiveGuide.classList.remove('show');
       }
       showActiveGuideIfNeeded();
+    }
+    // 垂直／水平分割切換或在文稿總管換份公文時，若來文主旨更新且面板沒開著，自動刷新本機推薦範本
+    if (!isArchiveMode && !panel.classList.contains('open')) {
+      const subj = readSubjectHint();
+      if (subj !== lastSubjectHint) {
+        lastSubjectHint = subj;
+        renderLists();
+      }
     }
   }
   // 熟手模式：用過 3 次以上自動降噪（關閉脈衝動畫、略微縮小）
@@ -422,8 +444,11 @@
   });
   function readSubjectHint() {
     try {
-      const m = (document.body.innerText || '').match(/主\s*旨\s*[：:]\s*([^\n]{2,120})/);
-      return m ? m[1].trim() : '';
+      for (const d of allSameOriginDocs()) {
+        const m = ((d.body && (d.body.innerText || d.body.textContent)) || '').match(/主\s*旨\s*[：:]\s*([^\n]{2,120})/);
+        if (m) return m[1].trim();
+      }
+      return '';
     } catch (e) { return ''; }
   }
   let emailWaiter = null;
@@ -768,15 +793,6 @@
 
   // ---------- 從公文系統清單送來的工作 ----------
   // 左上角「文號1150007509」；決行模式有時不在主頁可見文字，改多層掃描主頁＋同源 iframe＋隱藏欄位
-  const allSameOriginDocs = () => {
-    const docs = [document];
-    for (let i = 0; i < window.frames.length; i++) {
-      try {
-        if (window.frames[i].document) docs.push(window.frames[i].document);
-      } catch (e) { /* 跨網域略過 */ }
-    }
-    return docs;
-  };
   const pageDocNo = () => {
     for (const el of document.querySelectorAll('span, div, td, a, label')) {
       if (el.children.length) continue;
@@ -845,8 +861,14 @@
   setInterval(tryPending, 1000);
 
   // ---------- 決行公文「🗄 歸檔」：公文製作在決行模式（有「傳送歸檔」）才切換成一鍵歸檔流程 ----------
-  const hasArchiveMenu = () => [...document.querySelectorAll('a, span, div, li')]
-    .some((e) => e.children.length <= 1 && e.textContent.trim() === '傳送歸檔' && e.getClientRects().length);
+  function hasArchiveMenu() {
+    for (const d of allSameOriginDocs()) {
+      const hit = [...d.querySelectorAll('a, span, div, li')]
+        .some((e) => e.children.length <= 1 && e.textContent.trim() === '傳送歸檔' && e.getClientRects().length);
+      if (hit) return true;
+    }
+    return false;
+  }
   let closeEditorTimer = 0;
   function cancelCloseEditor() {
     if (closeEditorTimer) { clearTimeout(closeEditorTimer); closeEditorTimer = 0; }
@@ -938,11 +960,13 @@
 
   let modeObs = null;
   function mount() {
-    if (!host.isConnected) document.body.appendChild(host);
+    ensureHostMounted();
+    lastSubjectHint = readSubjectHint();
     syncMode();
     if (!modeObs && document.body) {
       let obsTimer = 0;
       modeObs = new MutationObserver(() => {
+        ensureHostMounted();
         if (obsTimer) return;
         obsTimer = setTimeout(() => { obsTimer = 0; syncMode(); }, 120);
       });
