@@ -157,6 +157,18 @@ function buildKcg() {
   const kcgEd = buildKcgEdition(fs.readFileSync(edPath, 'utf8'));
   fs.writeFileSync(edPath, kcgEd, 'utf8');
 
+  // native/install-converter.ps1：轉檔元件改註冊高雄版名稱（要跟 edition.js 的 convertHost 一致），只放行本機載入的高雄版
+  const convPath = path.join(outDir, 'native', 'install-converter.ps1');
+  let conv = fs.readFileSync(convPath, 'utf8');
+  conv = replaceRequired(conv, /\$name = 'tw\.edu\.smes\.gw_convert'/, "$name = 'tw.edu.smes.gw_convert_kcg'", 'install-converter $name');
+  conv = replaceRequired(
+    conv,
+    /allowed_origins = @\("chrome-extension:\/\/\$extId\/", "chrome-extension:\/\/mgngigfchifffeiajgekeeadcoglcfbe\/"\)/,
+    'allowed_origins = @("chrome-extension://$extId/")',
+    'install-converter allowed_origins'
+  );
+  fs.writeFileSync(convPath, conv, 'utf8');
+
   return outDir;
 }
 

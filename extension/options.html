@@ -116,6 +116,8 @@ button { font: inherit; cursor: pointer; }
 .cls-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 92px auto; gap: 10px; align-items: end; }
 .cls-row .cls-act { gap: 6px; padding-bottom: 4px; flex-wrap: nowrap; }
 .cls-row .tag { font-size: var(--fs-xs); color: var(--green); font-weight: 700; }
+/* 縣市版檔號只能從分類表選（高雄）：選單直接顯示「分類號 名稱」，佔用名稱欄的寬度 */
+.cls-row.pick { grid-template-columns: minmax(0, 1fr) 92px auto; }
 /* 範本卡片 */
 .tpl-list { display: grid; gap: 16px; }
 .tpl { border: 1px solid var(--line); border-left: 5px solid var(--brown); border-radius: 12px; padding: 16px 18px; background: var(--surface); display: grid; gap: 12px; }
@@ -185,6 +187,8 @@ footer.foot p { margin: 0; }
   .cls-row { grid-template-columns: 1fr 1fr; }
   .cls-row .grow { grid-column: 1 / -1; }
   .cls-row .cls-act { grid-column: 1 / -1; padding-bottom: 0; flex-wrap: wrap; }
+  .cls-row.pick { grid-template-columns: 1fr 1fr; }
+  .cls-row.pick > label:first-child { grid-column: 1 / -1; }
   .co-row { grid-template-columns: 1fr; }
   footer.foot .wrap { justify-content: center; text-align: center; }
 }

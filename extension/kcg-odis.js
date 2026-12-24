@@ -1524,6 +1524,42 @@
     return true;
   }
 
+  // ---------- 清單頁的高雄版說明文字：共用 odis.js 的桃園字樣，在畫面出現時換成高雄版（不改共用檔） ----------
+  const KCG_REPO_URL = 'https://github.com/sj115566/tw-school-gongwen-autofill';
+  function localizeKcgListUi(doc) {
+    const fix = (root) => {
+      if (!root || !root.querySelectorAll) return;
+      root.querySelectorAll('.gw-og-chip').forEach((c) => {
+        if (c.textContent === '✍ 簽辦（一鍵填便簽）') c.textContent = '✍ 簽辦（一鍵填擬辦）';
+        else if (c.textContent === '🗄 歸檔（決行存查一鍵送出）') c.textContent = '🗄 存查／歸檔（逐件核對）';
+      });
+      root.querySelectorAll('a.gw-og-btn[href*="cagoooo.github.io/Akai/wish"]').forEach((a) => {
+        a.href = KCG_REPO_URL + '/issues';
+        a.textContent = '💬 問題回報';
+      });
+      root.querySelectorAll('#gw-em-to').forEach((i) => { if (/tyc\.edu\.tw/.test(i.placeholder)) i.placeholder = '例：a@example.kh.edu.tw, b@example.kh.edu.tw'; });
+      root.querySelectorAll('#gw-em-a11y').forEach((b) => { if (/XOOPS/.test(b.title)) b.title = '複製符合 AA/AAA 無障礙規範的 HTML 原始碼，可貼到其他校網公告'; });
+      root.querySelectorAll('.gw-sm-setup small').forEach((sm) => {
+        if (sm.textContent.includes('（遇 306 未立案點這裡改）')) sm.textContent = sm.textContent.replace('（遇 306 未立案點這裡改）', '');
+      });
+      root.querySelectorAll('.gw-btn.sign:not(.review)').forEach((b) => {
+        if (/填好便簽/.test(b.title)) b.title = '選簽辦範本，自動打開公文編輯器並填好擬辦、決行層級與檔號；送出由您自己按';
+      });
+      root.querySelectorAll('#gw-odis-updated span').forEach((sp) => {
+        if (/近期亮點/.test(sp.textContent) && !sp.dataset.kcg) {
+          sp.dataset.kcg = '1';
+          sp.textContent = '近期亮點：多層次擬辦、送陳/會自動排會辦、待結案「👁 批核」與批次存查、SWeb 送校網。';
+        }
+      });
+    };
+    fix(doc);
+    try {
+      new MutationObserver((muts) => {
+        for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) fix(n.parentNode || n);
+      }).observe(doc.documentElement, { childList: true, subtree: true });
+    } catch (e) { /* ignore */ }
+  }
+
   root.GW_ODIS_ADAPTER = {
     id: 'kcg',
     extraCss: `
@@ -1632,6 +1668,7 @@
     },
     onInit: (doc, helpers) => {
       savedHelpers = helpers;
+      localizeKcgListUi(doc);
       try {
         chrome.storage.onChanged.addListener((ch, area) => {
           if (area === 'local' && ch[KCG_CLOSE_BATCH_KEY] && isKcgCloseList(doc)) {

@@ -201,22 +201,64 @@
   }
   function touch() { dirty = true; setMsg('有修改還沒儲存。', ''); refreshSide(); }
 
+  // 縣市目錄設了 clsPickOnly（例如高雄：公文系統只接受分類表上的檔號）時，檔號改成只能從分類表選，避免打錯字；桃園版沒有縣市目錄，仍是輸入框
+  const pickOnlyList = () => (activeCountyCatalog && activeCountyCatalog.clsPickOnly && Array.isArray(activeCountyCatalog.list) && activeCountyCatalog.list.length)
+    ? activeCountyCatalog.list : null;
+  const clsFieldOf = (row) => row && row.querySelector('select, input');
+  function clsPicker(c, i, nameInput) {
+    const list = pickOnlyList();
+    const known = list.find((it) => it.cls === String(c.cls || '').trim());
+    const sel = el('select', {
+      'aria-label': `第 ${i + 1} 個檔號`,
+      onchange: (e) => {
+        const it = list.find((x) => x.cls === e.target.value);
+        c.cls = e.target.value; // 選回「不在分類表」那一項時保留原號碼，存檔時會被擋下來提醒
+        c.name = it ? it.name : (c.cls ? c.name : '');
+        nameInput.value = c.name;
+        e.target.classList.toggle('bad', !!c.cls && !it);
+        touch();
+      },
+    });
+    sel.append(el('option', { value: '', text: '請選擇檔號…' }));
+    if (c.cls && !known) {
+      // 匯入或舊設定裡不在分類表的號碼：留著讓使用者看到，但標紅請重選
+      sel.append(el('option', { value: c.cls, text: `${c.cls}（不在分類表，請重新選擇）` }));
+      sel.classList.add('bad');
+    }
+    const groups = Array.isArray(activeCountyCatalog.groups) ? activeCountyCatalog.groups : [];
+    for (const g of groups) {
+      const og = el('optgroup', { label: `${g.code} ${g.name}` });
+      for (const it of list.filter((x) => x.group === g.code)) og.append(el('option', { value: it.cls, text: `${it.cls} ${it.name}` }));
+      if (og.children.length) sel.append(og);
+    }
+    sel.value = String(c.cls || '');
+    return sel;
+  }
+
   function renderClasses() {
     const box = $('#cls-list');
     box.textContent = '';
     const n = cfg.classes.length;
     const defCase = getDefaultCaseNo();
+    const pickOnly = !!pickOnlyList();
     cfg.classes.forEach((c, i) => {
-      const move = (d) => { const j = i + d; [cfg.classes[i], cfg.classes[j]] = [cfg.classes[j], cfg.classes[i]]; renderClasses(); touch(); box.children[j].querySelector('input').focus(); };
-      const cls = el('input', { type: 'text', value: c.cls, inputmode: 'numeric', placeholder: '例如 019', 'aria-label': `第 ${i + 1} 個檔號`, oninput: (e) => { c.cls = e.target.value.trim(); e.target.classList.remove('bad'); touch(); } });
-      const name = el('input', { type: 'text', value: c.name, placeholder: '例如 綜合業務', 'aria-label': `第 ${i + 1} 個檔號名稱`, oninput: (e) => { c.name = e.target.value; touch(); } });
-      const caseNo = el('input', { type: 'text', value: c.caseNo || defCase, placeholder: '01 或 1', inputmode: 'numeric', 'aria-label': `第 ${i + 1} 個案次號`, oninput: (e) => { c.caseNo = e.target.value.trim(); touch(); } });
+      const move = (d) => { const j = i + d; [cfg.classes[i], cfg.classes[j]] = [cfg.classes[j], cfg.classes[i]]; renderClasses(); touch(); clsFieldOf(box.children[j]).focus(); };
+      let cls = el('input', { type: 'text', value: c.cls, inputmode: 'numeric', placeholder: (activeCountyCatalog && activeCountyCatalog.clsPlaceholder) || '例如 019', 'aria-label': `第 ${i + 1} 個檔號`, oninput: (e) => { c.cls = e.target.value.trim(); e.target.classList.remove('bad'); touch(); } });
+      const name = el('input', { type: 'text', value: c.name, placeholder: (activeCountyCatalog && activeCountyCatalog.clsNamePlaceholder) || '例如 綜合業務', 'aria-label': `第 ${i + 1} 個檔號名稱`, oninput: (e) => { c.name = e.target.value; touch(); } });
+      if (pickOnly) {
+        const known = pickOnlyList().find((it) => it.cls === String(c.cls || '').trim());
+        if (known && !String(c.name || '').trim()) { c.name = known.name; name.value = known.name; }
+        cls = clsPicker(c, i, name);
+        name.readOnly = true;
+        name.placeholder = '選好檔號會自動帶入';
+      }
+      const caseNo = el('input', { type: 'text', value: c.caseNo || defCase, placeholder: (activeCountyCatalog && activeCountyCatalog.caseNoPlaceholder) || '01 或 1', inputmode: 'numeric', 'aria-label': `第 ${i + 1} 個案次號`, oninput: (e) => { c.caseNo = e.target.value.trim(); touch(); } });
       const up = el('button', { type: 'button', class: 'btn sm', text: '↑ 上移', disabled: i === 0, 'aria-label': `將第 ${i + 1} 個檔號往上移`, onclick: () => move(-1) });
       const down = el('button', { type: 'button', class: 'btn sm', text: '↓ 下移', disabled: i === n - 1, 'aria-label': `將第 ${i + 1} 個檔號往下移`, onclick: () => move(1) });
       const del = el('button', { type: 'button', class: 'btn sm danger', text: '刪除', 'aria-label': `刪除第 ${i + 1} 個檔號`, onclick: () => { cfg.classes.splice(i, 1); renderClasses(); touch(); } });
-      box.append(el('div', { class: 'cls-row' }, [
+      box.append(el('div', { class: pickOnly ? 'cls-row pick' : 'cls-row' }, [
         field(i === 0 ? '檔號（預設）' : '檔號', cls),
-        el('div', { class: 'grow' }, field('名稱', name)),
+        pickOnly ? null : el('div', { class: 'grow' }, field('名稱', name)),
         field('案次號', caseNo),
         el('div', { class: 'row-act cls-act' }, [up, down, del]),
       ]));
@@ -346,7 +388,7 @@
           ]),
         ]),
         el('div', { class: 'grid-lv' }, [field('按鈕名稱', label), field('決行層級', level)]),
-        field('填入內容', text, '寫進便簽「擬辦」的字，可以分行'),
+        field('填入內容', text, (activeCountyCatalog && activeCountyCatalog.tplTextHint) || '寫進便簽「擬辦」的字，可以分行'),
         el('div', { class: 'var-chips' }, [
           el('span', { text: '點一下插入自動帶入：' }),
           el('button', { type: 'button', class: 'var-chip', text: '＋{活動}', onclick: () => insertVar('{活動}') }),
@@ -391,8 +433,9 @@
     // 預覽：跟公文系統上的簽辦選單長得一樣
     const p = $('#preview');
     p.textContent = '';
-    p.append(el('div', { class: 'gw-sm-h', text: '✍ 1159900000 簽辦（自動填便簽）' }));
-    p.append(el('label', { class: 'gw-sm-auto' }, [el('input', { type: 'checkbox', checked: true, tabindex: '-1' }), ' 填好後自動傳送（陳核／會辦）']));
+    const pvCat = activeCountyCatalog || {};
+    p.append(el('div', { class: 'gw-sm-h', text: '✍ 1159900000 ' + (pvCat.previewHeader || '簽辦（自動填便簽）') }));
+    p.append(el('label', { class: 'gw-sm-auto' }, [el('input', { type: 'checkbox', checked: true, tabindex: '-1' }), ' ' + (pvCat.previewAutoText || '填好後自動傳送（陳核／會辦）')]));
     const cl = cfg.classes.filter((c) => c.cls);
     p.append(el('div', { class: 'gw-sm-cls' }, cl.length ? cl.map((c, i) => el('label', {}, [el('input', { type: 'radio', name: 'pv', checked: i === 0, tabindex: '-1' }), ` ${c.cls} ${c.name}`])) : [el('span', { text: '（還沒有檔號）' })]));
     cfg.templates.filter((t) => t.label.trim()).forEach((t) => p.append(el('div', { class: 'gw-sm-tpl' }, [t.label, el('small', { text: (t.level || '第二層決行') + coSummary(t) })])));
@@ -406,7 +449,7 @@
     cfg.emailGroups.forEach((g, i) => {
       const nameIn = el('input', { type: 'text', value: g.name || '', placeholder: '群組名稱（如：學年主任）', 'aria-label': `第 ${i + 1} 個轉寄群組名稱`, oninput: (e) => { g.name = e.target.value; touch(); } });
       const toIn = el('input', {
-        type: 'text', value: g.to || '', placeholder: 'a@school.tyc.edu.tw, b@school.tyc.edu.tw',
+        type: 'text', value: g.to || '', placeholder: (activeCountyCatalog && activeCountyCatalog.emailPlaceholder) || 'a@school.tyc.edu.tw, b@school.tyc.edu.tw',
         'aria-label': `第 ${i + 1} 個轉寄群組信箱`,
         oninput: (e) => { g.to = e.target.value; e.target.classList.remove('bad'); touch(); },
         onblur: (e) => {
@@ -494,7 +537,7 @@
   // 找出要改的輸入框：先找出錯的那個範本，按鈕名稱改過了就找任何填著同一個字的範本
   function fixTarget(fix) {
     if (fix.field === 'cls') {
-      const input = $('#cls-list .cls-row input');
+      const input = clsFieldOf($('#cls-list .cls-row'));
       return input ? { input, row: input.closest('.cls-row') } : null;
     }
     let ti = cfg.templates.findIndex((t) => t.label.trim() === fix.tpl && tplHasUnit(t, fix.unit));
@@ -643,11 +686,13 @@
     const bad = (sel, msg) => { const e = typeof sel === 'string' ? $(sel) : sel; if (e) { e.classList.add('bad'); e.focus(); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return msg; };
     if (!v.title) return bad('#title', '請填職稱（校網發布者會用它自動選你）');
     if (v.createUrl && !normalizeCreateUrl(v.createUrl)) return bad('#create-url', '校網網址格式不對：請貼上桃園市學校網址（例如 https://www.ltes.tyc.edu.tw）或「新增公告」完整網址，或先留空');
-    const clsInputs = [...document.querySelectorAll('#cls-list .cls-row input:first-of-type')];
+    const clsInputs = [...document.querySelectorAll('#cls-list .cls-row')].map(clsFieldOf);
     if (!v.classes.length) return bad(clsInputs[0] || '#add-cls', '請至少填一個檔號');
+    const pickList = pickOnlyList();
     for (let i = 0; i < cfg.classes.length; i++) {
       const c = cfg.classes[i].cls.trim();
-      if (c && !/^\d{1,6}$/.test(c)) return bad(document.querySelectorAll('#cls-list .cls-row')[i].querySelector('input'), `檔號「${c}」只能是數字`);
+      if (c && !/^\d{1,6}$/.test(c)) return bad(clsInputs[i], `檔號「${c}」只能是數字`);
+      if (c && pickList && !pickList.some((it) => it.cls === c)) return bad(clsInputs[i], `檔號「${c}」不在${activeCountyCatalog.label || ''}分類表，請重新選擇`);
     }
     if (!v.templates.length) return bad('#add-tpl', '請至少留一個擬辦範本');
     const cards = document.querySelectorAll('#tpl-list .tpl');
@@ -1313,7 +1358,7 @@
       else if (!e.shiftKey && document.activeElement === tail) { e.preventDefault(); head.focus(); }
     });
   }
-  $('#add-cls').addEventListener('click', () => { cfg.classes.push({ cls: '', name: '', caseNo: getDefaultCaseNo() }); renderClasses(); touch(); const rows = document.querySelectorAll('#cls-list .cls-row'); rows[rows.length - 1].querySelector('input').focus(); });
+  $('#add-cls').addEventListener('click', () => { cfg.classes.push({ cls: '', name: '', caseNo: getDefaultCaseNo() }); renderClasses(); touch(); const rows = document.querySelectorAll('#cls-list .cls-row'); clsFieldOf(rows[rows.length - 1]).focus(); });
   $('#add-tpl').addEventListener('click', () => {
     cfg.templates.push({ label: '', text: '', level: '第二層決行', coUnit: '', coUnitParent: '', coUnits: [] });
     renderTemplates(); touch();
@@ -1352,15 +1397,15 @@
         `【公文自動填入 使用回饋／問題回報】`,
         `外掛版本：${ver || '（請填版本號）'}（${ED.label || '通用版'}）`,
         `使用身分：${role}`,
-        `所在頁面：（例：主辦公文／受會公文／會核公文／決行公文／校網新增公告）`,
+        `所在頁面：${(activeCountyCatalog && activeCountyCatalog.feedbackPageExample) || '（例：主辦公文／受會公文／會核公文／決行公文／校網新增公告）'}`,
         `遇到狀況或許願內容：`,
         `（請描述狀況，勿貼上機密公文或真實姓名～）`,
       ].join('\n');
       try {
         await navigator.clipboard.writeText(tpl);
-        setMsg('✓ 已複製去識別化回報模板！直接貼到「阿凱老師的許願池」即可～', 'ok');
+        setMsg((activeCountyCatalog && activeCountyCatalog.feedbackCopiedMsg) || '✓ 已複製去識別化回報模板！直接貼到「阿凱老師的許願池」即可～', 'ok');
       } catch (e) {
-        setMsg('複製失敗，請直接點「前往許願池」留言。', 'err');
+        setMsg((activeCountyCatalog && activeCountyCatalog.feedbackFailMsg) || '複製失敗，請直接點「前往許願池」留言。', 'err');
       }
     });
   }
@@ -1457,9 +1502,50 @@
     }
     const allowDecCb = $('#allow-decision-send');
     const allowDecRow = allowDecCb && allowDecCb.closest('label');
-    if (allowDecRow) allowDecRow.hidden = !!(cat && cat.hideAllowDecisionSend);
+    if (allowDecRow) {
+      // label.opt-chk 自己有 display 樣式，只設 hidden 蓋不掉，要一併設 style.display
+      const hideDec = !!(cat && cat.hideAllowDecisionSend);
+      allowDecRow.hidden = hideDec;
+      allowDecRow.style.display = hideDec ? 'none' : '';
+    }
     const storeBtn = $('#copy-store-url');
     if (storeBtn) storeBtn.hidden = !!(cat && cat.hideStoreCopyBtn);
+    applyCountyUiText(cat);
+  }
+  // 縣市版說明文字：縣市目錄（例如高雄 kcg-file-classes.js）的 uiText 逐條替換設定頁文字；沒有縣市目錄（桃園版）時完全不動
+  // 每條規則：{ sel, closest?, hide?, text?, html?, attr?, value?, openUrl? }；html 只用擴充功能內建的固定字串
+  function applyCountyUiText(cat) {
+    if (!cat || !Array.isArray(cat.uiText)) return;
+    for (const r of cat.uiText) {
+      if (!r || !r.sel) continue;
+      document.querySelectorAll(r.sel).forEach((found) => {
+        const node = r.closest ? (found.closest(r.closest) || found) : found;
+        if (r.hide) { node.hidden = true; node.style.display = 'none'; return; } // 有些元素自己設了 display，只設 hidden 蓋不掉
+        if (typeof r.text === 'string') node.textContent = r.text;
+        if (typeof r.html === 'string') node.innerHTML = r.html;
+        if (r.attr) node.setAttribute(r.attr, String(r.value == null ? '' : r.value));
+        if (r.openUrl && !node.dataset.gwOpenUrl) {
+          // 換成新的按鈕，拿掉原本向商店檢查更新等行為，改成開啟指定網址
+          const btn = node.cloneNode(true);
+          btn.dataset.gwOpenUrl = r.openUrl;
+          btn.addEventListener('click', (e) => { e.preventDefault(); window.open(r.openUrl, '_blank', 'noopener'); });
+          node.replaceWith(btn);
+        }
+      });
+    }
+  }
+  // 縣市目錄設了 pickerAtOpenOdis：拿掉「開啟公文系統查檔號」按鈕，把檔號速查清單放到那個位置；沒設（桃園版）就維持原位
+  let pickerHome = null;
+  function placeCountyClassPicker(picker, cat) {
+    const openRow = $('#open-odis') && $('#open-odis').closest('.row-act');
+    if (!pickerHome) pickerHome = { parent: picker.parentNode, next: picker.nextSibling };
+    const atOpen = !!(cat && cat.pickerAtOpenOdis && openRow);
+    if (openRow) { openRow.hidden = atOpen; openRow.style.display = atOpen ? 'none' : ''; }
+    if (atOpen) {
+      if (picker.previousElementSibling !== openRow) openRow.after(picker);
+    } else if (pickerHome.parent && picker.parentNode !== pickerHome.parent) {
+      pickerHome.parent.insertBefore(picker, pickerHome.next);
+    }
   }
   function initCountyClassPicker(cat) {
     const picker = $('#county-cls-picker');
@@ -1468,6 +1554,7 @@
     const searchIn = $('#county-cls-search');
     const resultsBox = $('#county-cls-results');
     if (!picker) return;
+    placeCountyClassPicker(picker, cat);
     const groups = (cat && Array.isArray(cat.groups)) ? cat.groups : [];
     const list = (cat && Array.isArray(cat.list)) ? cat.list : [];
     if (!cat || !groups.length || !list.length) {

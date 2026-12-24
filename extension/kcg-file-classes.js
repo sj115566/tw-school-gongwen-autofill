@@ -242,6 +242,8 @@
     }
   }
 
+  const KCG_REPO = 'https://github.com/sj115566/tw-school-gongwen-autofill'; // 高雄版專案（Releases／Issues）
+
   const CATALOG = {
     id: 'kcg',
     label: '高雄市',
@@ -251,6 +253,10 @@
     searchAriaLabel: '搜尋高雄市檔號',
     emptyHint: '找不到符合條件的高雄市檔號。',
     defaultCaseNo: '1',
+    // 高雄公文系統的檔號視窗打了分類表沒有的號碼會跳「無此檔號，請重新輸入」：設定頁的檔號改成只能從分類表選
+    clsPickOnly: true,
+    // 拿掉「開啟高雄市公文系統查檔號」按鈕，檔號速查清單直接放在那個位置
+    pickerAtOpenOdis: true,
     decisionLevels: ['第一層決行', '第二層決行', '第三層決行', '第四層決行'],
     cmsUrlHint: '高雄市學校網站（SWeb）免填校網網址：按「📤 送校網」會自動由高雄市教育局資訊服務入口單一簽入轉導。',
     cmsTestUrl: 'https://portal.kh.edu.tw/redirect.php?func=kh:school',
@@ -268,11 +274,69 @@
       '4️⃣ 點 Chrome 右上角「🧩 拼圖」圖示釘選本外掛，進入「⚙ 我的設定」設定職稱、檔號（或匯入同事分享的 .json 設定檔）並按「💾 儲存並套用」即可！',
     ].join('\n'),
     tourSteps: [
-      { sel: '#sec-me', block: 'center', title: '1. 填寫處室與職稱（SWeb 免填網址）', desc: '先選自己的處室與職稱（SWeb 校網公告會自動帶入處室／發布者），也能勾選公文清單要顯示哪些按鈕。高雄市 SWeb 校網會由資訊服務入口單一簽入自動轉導，校網網址欄可留空！' },
-      { sel: '#sec-cls', block: 'center', title: '2. 設定我的檔號（支援 167 項一鍵加入）', desc: '可展開下方「高雄市學校公文檔號速查」搜尋並一鍵加入（例如 1499 其他、1402 資訊教育活動），案次號預設為 1；排第一個就是預設檔號。' },
+      { sel: '#sec-me', block: 'center', title: '1. 填寫處室與職稱（SWeb 免填網址）', desc: '先選自己的處室與職稱（SWeb 校網公告會自動帶入處室／發布者），也能勾選公文清單要顯示哪些按鈕。高雄市 SWeb 校網會由資訊服務入口單一簽入自動轉導，不用填校網網址！' },
+      { sel: '#sec-cls', block: 'center', title: '2. 設定我的檔號（從 167 項分類表選）', desc: '檔號直接從高雄市分類表選，不用自己打字；也可以展開「高雄市學校公文檔號速查」搜尋並一鍵加入（例如 1499 其他、1402 資訊教育活動）。案次號預設為 1；排第一個就是預設檔號。' },
       { sel: '#sec-tpl', block: 'start', title: '3. 客製我的擬辦範本', desc: '已內建常用擬辦範本可直接修改，也能設定「一鍵簽辦」自動填擬辦後進「送陳/會」流程頁（由您親自確認才送出，絕不自動按送出或決行）。' },
       { sel: '#sec-io', block: 'center', title: '4. 組長／六處室主任一鍵範例與備份', desc: '可一鍵套用各組長與六處室主任常用範本，也能匯出／匯入設定檔分享給同校同事，或設定常用轉寄 Email 收件人群組。' },
       { sel: '#savebar', block: 'end', title: '5. 按下「儲存並套用」就開工囉！', desc: '全部確認後按綠色「💾 儲存並套用」，接著點「🚀 前往高雄市公文系統開工」即可開始使用！' },
+    ],
+    // ---------- 設定頁的高雄版說明文字（options.js applyCountyUiText 逐條替換；桃園版沒有這個檔，完全不受影響） ----------
+    previewHeader: '簽辦（自動填擬辦）',
+    previewAutoText: '填好後自動按「送陳/會」（停在流程頁由您確認送出）',
+    emailPlaceholder: '例：a@example.kh.edu.tw, b@example.kh.edu.tw',
+    clsPlaceholder: '例如 1499',
+    clsNamePlaceholder: '例如 其他',
+    caseNoPlaceholder: '例如 1',
+    tplTextHint: '寫進「擬辦」的字，可以分行；行首打「一、」「（一）」等編號會排成多層項次',
+    feedbackPageExample: '（例：承辦中／陳核案件／受會案件／待結案／待歸檔／SWeb 新增公告）',
+    feedbackCopiedMsg: '✓ 已複製去識別化回報模板！請貼到高雄版 GitHub 專案的 Issues～',
+    feedbackFailMsg: '複製失敗，請直接點「前往高雄版問題回報」留言。',
+    uiText: [
+      // 頁首：高雄版不在商店上架，「檢查更新」改開 Releases；教學影片是桃園系統畫面，先隱藏
+      { sel: 'h1 + p', html: '公文自動填入<span id="ed-label">（高雄市各校通用版）</span>：填好自己的職稱、檔號和常用擬辦內容，公文系統的「✍ 簽辦」就會照你的設定自動填好擬辦。' },
+      { sel: '#check-update', attr: 'title', value: '到高雄版 GitHub Releases 下載最新版（下載後解壓縮覆蓋原資料夾，再到擴充功能頁按「↻ 重新載入」）' },
+      { sel: '#check-update', openUrl: KCG_REPO + '/releases/latest' },
+      { sel: '#hdr-video', hide: true },
+      { sel: '#welcome-video-link', hide: true },
+      { sel: '#fb-video-link', hide: true },
+      { sel: '#help-video-link', hide: true },
+      { sel: '.tut-video-row', hide: true },
+      { sel: '#hdr-feedback', attr: 'href', value: KCG_REPO + '/issues' },
+      { sel: '#hdr-feedback', attr: 'title', value: '到高雄版 GitHub 專案回報問題或許願新功能' },
+      // 第一次使用
+      { sel: '#welcome li:nth-child(1)', html: '<b>我是誰</b>：處室與職稱（高雄 SWeb 校網免填網址，送校網會自動經資訊服務入口轉導）。' },
+      { sel: '#welcome li:nth-child(2)', html: '<b>我的檔號</b>：簽辦要用的檔號，第一個是預設；直接從高雄市分類表選，也可用「高雄市學校公文檔號速查」搜尋加入。' },
+      { sel: '#welcome .pin-tip', html: '📌 <b>超實用小步驟：</b>點 Chrome 右上角「🧩 拼圖」圖示 → 找到「公文自動填入」按旁邊的「📌 釘選」，以後點工具列圖示就能一秒回來改範本與檔號。' },
+      // 我是誰：SWeb 不用填校網網址
+      { sel: '#create-url', closest: 'label', hide: true },
+      { sel: '#check li[data-k="url"]', hide: true },
+      // 我的檔號
+      { sel: '#sec-cls .tips > b', text: '⚠️ 填檔號前先確認：要用貴校今年已經立案的檔號！' },
+      { sel: '#sec-cls .tips > ol', html: '<li><b>直接用選的</b>：下方每一列的「檔號」是高雄市分類表的選單（顯示分類號和名稱），不用自己打字（公文系統打了分類表沒有的號碼會跳「無此檔號」）。</li><li><b>搜尋加入</b>：展開下面「🏛 高雄市學校公文檔號速查」，搜尋關鍵字或分類號（例如 <code>1499</code> 其他）就能一鍵加入，案次號預設為 <code>1</code>。不確定用哪個，可以打開自己以前<b>已經簽辦過的公文</b>，看編輯器上的「<code>檔號：115/分類號/案次號</code>」。</li><li><b>案次號</b>：請依貴校實際立案的案次號填寫，不是 <code>1</code> 的話直接修改即可。</li>' },
+      // 我的擬辦範本
+      { sel: '#sec-tpl .tips li:nth-child(1)', text: '「按鈕名稱」是選單上看到的字；「填入內容」是真正寫進「擬辦」的字。' },
+      { sel: '#sec-tpl .tips li:nth-child(2)', html: '內容可以分好幾行，每行會變成一個項次（一、二、…）；行首打「<code>（一）</code>」「<code>1.</code>」等編號，會用編輯器的「增加／減少階層」排成下一層（最多八層）。' },
+      { sel: '#sec-tpl .tips li:nth-child(4)', text: '需要會辦時勾「要會辦」：會辦單位直接填單位名稱（例如：人事室）；會辦個人要填姓名和他所屬的單位。自動送陳/會時會依設定排進會辦流程（2 位以上用分會、1 位用順會），找不到或不確定的對象不會加入，請在流程頁核對。' },
+      // 使用回饋
+      { sel: '#h-fb', html: '<span class="no">5</span>使用回饋與問題回報' },
+      { sel: '#sec-feedback > p.hint:first-of-type', html: '使用上有卡關、發現公文格式對不上，或是有想要的新功能？歡迎到 <b>高雄版 GitHub 專案的 Issues</b> 留言回報。' },
+      { sel: '#fb-wish-link', text: '💬 前往高雄版問題回報（GitHub Issues）' },
+      { sel: '#fb-wish-link', attr: 'href', value: KCG_REPO + '/issues' },
+      { sel: '#fb-home-link', text: '🏫 原專案（阿凱老師・桃園版）' },
+      { sel: '#fb-home-link', attr: 'href', value: 'https://github.com/cagoooo/tw-school-gongwen-autofill' },
+      // 頁尾：保留原作者署名，加上高雄版專案
+      { sel: '.site-credit', html: 'Made with <span aria-label="愛心">❤️</span> by <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>（原始專案）・高雄版改編維護：<a href="' + KCG_REPO + '" target="_blank" rel="noopener noreferrer" class="site-credit__author">sj115566</a>' },
+      // 幫助：更新亮點與常見問題
+      { sel: '.help-whatsnew ul', html: '<li><b>多層次擬辦</b>：範本打「一、」「（一）」等編號，會用編輯器的「增加／減少階層」自動排好層級</li><li><b>送陳/會自動排會辦</b>：依範本加入會辦對象，2 位以上分會、1 位順會；不確定的人不加，用紅框提醒核對，永遠不按「送出」</li><li><b>待結案「👁 批核」</b>：不用開公文就能看主管意見、決行紀錄與整條簽核流程</li><li><b>批次存查</b>：預設全不勾，「只勾如擬」只勾整句同意的；欄位空白、文號不符或查不到存查紀錄都會自動暫停</li><li><b>SWeb 送校網</b>：經資訊服務入口轉導進 SWeb，到「新增公告」自動帶入標題、有效期限、內文與附件，不自動按確定</li>' },
+      { sel: '.help-body > details.qa:nth-of-type(1)', html: '<summary>檔號要怎麼填才不會出錯？</summary><p>高雄版的檔號是從分類表選的，不會打錯號碼。不確定該選哪一個時，打開以前成功簽辦過的公文，看編輯器上「<code>檔號：115/分類號/案次號</code>」，再到「我的檔號」選同一個分類號（或展開「高雄市學校公文檔號速查」搜尋加入）。</p>' },
+      { sel: '.help-body > details.qa:nth-of-type(2)', html: '<summary>案次號要填 <code>1</code> 還是 <code>01</code>？</summary><p>請依貴校實際立案的案次號填寫。用檔號速查加入時案次號預設為 <code>1</code>；如果貴校立案成其他號碼，直接在「我的檔號」修改即可。</p>' },
+      { sel: '.help-body > details.qa:nth-of-type(3)', html: '<summary>自然人憑證 PIN 碼會不會有安全疑慮？</summary><p>完全不會！外掛<b>絕不讀取、不儲存、也不填入 PIN 碼或任何密碼</b>，需要憑證或密碼的步驟一律由你親自操作。</p>' },
+      { sel: '.help-body > details.qa:nth-of-type(4)', html: '<summary>批次存查／批次歸檔怎麼用最安全？</summary><p>在「待結案」清單點上方「<b>🗄 批次存查</b>」，或在「待歸檔」清單點「<b>🗄 批次歸檔</b>」。核對視窗會先讀每件的主管批示（整句是<code>如擬</code>、<code>同意</code>才綠標，其他一律黃標），而且<b>預設全部不勾選</b>，確認後才逐件處理；存查時任何欄位空白、文號不符或查不到存查紀錄都會自動暫停。也可以先按每列的「👁 批核」看主管意見。</p>' },
+      { sel: '.help-body > details.qa:nth-of-type(5) > p', html: '這不是故障喔！只是校網無障礙規範建議上傳 PDF／ODT，有兩種做法：<br><b>① 免安裝最快做法</b>：把 Word 檔另存成 PDF，回公告面板點「<b>🔄 改選已轉好的 PDF／ODT</b>」換上去即可。<br><b>② 安裝自動轉 PDF 選用元件（限 Windows）</b>：確認電腦有裝 LibreOffice 或 Microsoft Office，打開當初解壓縮的擴充功能資料夾，雙擊 <code>native</code> 資料夾裡的 <code>install-converter.bat</code>（用老師平常登入的 Windows 帳號即可，不用系統管理員身分）。之後更新高雄版請覆蓋同一個資料夾，元件就不用重裝。' },
+      { sel: '#copy-conv-cmd', closest: 'div', hide: true },
+      { sel: '.help-body > details.qa:nth-of-type(6)', html: '<summary>我們學校的校網不是 SWeb，也能用嗎？</summary><p>可以！簽辦、核稿／會辦、存查、歸檔、存檔、轉寄 Email 都不受影響；要發公告時，可以用轉寄視窗的「<b>&lt;/&gt; 複製無障礙 HTML</b>」貼到其他校網。</p>' },
+      { sel: '.help-body > details.qa:nth-of-type(7)', html: '<summary>按鈕突然點了沒反應怎麼辦？</summary><p>如果剛在擴充功能頁按過「<b>↻ 重新載入</b>」或更新了版本，原本開著的公文分頁要按 <code>F5</code> 重新整理，才會用到新版。</p>' },
+      { sel: '.help-fb', html: '<span>💬 <b>找不到解答，或想許願新功能？</b></span><span style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center"><a class="btn sm pri" href="' + KCG_REPO + '/issues" target="_blank" rel="noopener noreferrer">前往高雄版問題回報 →</a></span>' },
     ],
     odisHomeUrl: 'https://dmedu.kcg.gov.tw/',
     odisHomeLabel: '🚀 前往高雄市公文系統開工',

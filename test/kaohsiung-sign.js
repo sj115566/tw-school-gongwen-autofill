@@ -98,13 +98,15 @@ async function testOptionsKcgPicker() {
   );
   addBtn.click();
   await sleep(40);
-  const firstRowInputs = [...d.querySelectorAll('#cls-list .cls-row input')];
-  check('點擊「＋ 加入」將 1499 / 其他 / 1 寫入 #cls-list',
-    firstRowInputs.length >= 3 &&
-    firstRowInputs[0].value === '1499' &&
-    firstRowInputs[1].value === '其他' &&
-    firstRowInputs[2].value === '1',
-    JSON.stringify(firstRowInputs.slice(0, 3).map((x) => x.value))
+  // 高雄版的檔號只能從分類表選：第一欄是下拉選單（顯示「1499 其他」），旁邊只剩案次號輸入框
+  const firstRow = d.querySelector('#cls-list .cls-row');
+  const clsSel = firstRow && firstRow.querySelector('select');
+  const caseIn = firstRow && firstRow.querySelector('input');
+  const selText = clsSel && clsSel.selectedOptions[0] ? clsSel.selectedOptions[0].textContent : '';
+  check('點擊「＋ 加入」將 1499 / 其他 / 1 寫入 #cls-list（檔號是分類表下拉選單）',
+    !!clsSel && clsSel.value === '1499' && selText === '1499 其他' &&
+    !!caseIn && caseIn.value === '1',
+    JSON.stringify({ sel: clsSel && clsSel.value, selText, caseNo: caseIn && caseIn.value })
   );
 }
 
