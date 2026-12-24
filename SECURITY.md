@@ -19,7 +19,8 @@
 
 如果您發現任何潛在的安全問題、權限濫用風險或可能導致誤送公文的缺陷，**請勿直接公開張貼細節於公開討論區**，請透過以下管道通報：
 
-1. 使用本專案 GitHub 頁面的 **Security → Advisories → Report a vulnerability**（私密安全通報）。
-2. 或透過 [阿凱老師教育科技創新專區・回饋與聯絡](https://cagoooo.github.io/Akai/wish/) 註明「安全通報」，我們會優先查證與修補。
+1. 使用[本專案 GitHub 頁面](https://github.com/sj115566/tw-school-gongwen-autofill)的 **Security → Advisories → Report a vulnerability**（私密安全通報），我們會優先查證與修補。
+2. 不方便使用上述管道時，可在[本專案 Issues](https://github.com/sj115566/tw-school-gongwen-autofill/issues) 留言「有安全問題想私下通報」（**不要寫細節**），我們會再與您聯絡。
+3. 如果問題出在**桃園版也有的共用程式**（PDF 解析、無障礙 HTML、轉寄 Email 等），也請一併通報[原專案](https://github.com/cagoooo/tw-school-gongwen-autofill/security)。
 
 > 通報時請勿附上含真實教師、學生或機關人員個資的原始公文檔案，提供去識別化後的重現步驟即可。

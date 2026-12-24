@@ -1,8 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: 🎬 5 步驟使用教學影片（YouTube）
-    url: https://youtu.be/HjLUcOu5ylQ
-    about: 第一次安裝外掛？看這支影片 5 步驟快速上手
-  - name: 💬 阿凱老師教育科技創新專區・許願池
-    url: https://cagoooo.github.io/Akai/wish/
-    about: 非 GitHub 使用者也可以直接到許願池留言回饋
+  - name: 📘 高雄版安裝與使用說明
+    url: https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/docs/KAOHSIUNG-INSTALL.md
+    about: 第一次安裝？先看安裝步驟與常見問題
+  - name: 📦 下載最新版（Releases）
+    url: https://github.com/sj115566/tw-school-gongwen-autofill/releases/latest
+    about: 回報問題前，請先確認已更新到最新版
+  - name: 🏫 桃園版／共用功能問題（原專案）
+    url: https://github.com/cagoooo/tw-school-gongwen-autofill/issues
+    about: 桃園版，或其他縣市的改造討論，請到阿凱老師的原專案

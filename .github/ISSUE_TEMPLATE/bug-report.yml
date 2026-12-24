@@ -1,5 +1,5 @@
 name: 回報問題或公文格式異常
-description: 回報外掛 Bug、欄位抓錯、校網無障礙退件或特殊公文排版問題
+description: 回報高雄版的外掛 Bug、欄位抓錯、公文系統改版或校網（SWeb）問題
 title: "[Bug] "
 labels: ["bug"]
 body:
@@ -7,12 +7,13 @@ body:
     attributes:
       value: |
         感謝幫忙回報！**請務必先將截圖與文字中的老師、長官、學生真實姓名、電話與敏感個資遮罩後再送出**。
+        這裡是**高雄版**；桃園版的問題請到[原專案](https://github.com/cagoooo/tw-school-gongwen-autofill/issues)回報。
   - type: input
     id: version
     attributes:
       label: 擴充功能版本號
-      description: 可在「⚙ 我的設定」頁首或公文清單上方工具列看到（例如 v1.9.59）
-      placeholder: "v1.9.59"
+      description: 可在「⚙ 我的設定」頁首看到（例如 高雄市各校通用版 v1.9.71）
+      placeholder: "v1.9.71"
     validations:
       required: true
   - type: dropdown
@@ -20,12 +21,14 @@ body:
     attributes:
       label: 發生問題的功能區域
       options:
-        - 主辦公文（一鍵簽辦）
-        - 受會／會核公文（會辦／核稿）
-        - 決行公文（一鍵歸檔／批次歸檔）
-        - 送校網（PDF 解析／附檔命名／無障礙 HTML）
-        - 純本機轉寄 Email／加入日曆
-        - 我的設定頁／檢查更新
+        - 承辦簽辦（填擬辦／檔號／決行層級）
+        - 主管核稿／會辦（填意見）
+        - 送陳/會自動排會辦
+        - 待結案（👁 批核／批次存查）
+        - 待歸檔（批次核對）
+        - 送校網 SWeb（PDF 解析／附檔命名／無障礙 HTML）
+        - 存檔／轉寄 Email／加入日曆
+        - 我的設定頁（範本／檔號速查）
         - 本機 Word 轉 PDF 元件
         - 其他
     validations:
