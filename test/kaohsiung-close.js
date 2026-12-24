@@ -22,13 +22,13 @@ const odisSrc = fs.readFileSync('extension/odis.js', 'utf8');
 const editionSrc = fs.readFileSync('extension/edition.js', 'utf8');
 const tplSrc = fs.readFileSync('extension/sign-templates.js', 'utf8');
 
-function buildRowHtml({ id, docNo, subject, agency, sendTime, statusText, warn, doSnoTitle }) {
+function buildRowHtml({ id, docNo, subject, agency, sendTime, statusText, warn, doSnoTitle, overdue }) {
   const objJson = JSON.stringify({ id, doDeptno: '0901', doSno: docNo, folderId: '03' }).replace(/"/g, '&quot;');
   return `<tr class="highLight">
     <td class="list-td TDhover"><div class="icheckbox_minimal-orange"><input type="checkbox" name="ids" value="${id}"><ins class="iCheck-helper"></ins></div></td>
     <td data-th="序號" class="list-td">1<input type="hidden" id="gbDocflowObj${id}" name="gbDocflowObj" value="${objJson}"></td>
     <td data-th="狀態" class="list-td"><div class="unsignTooltip"><button type="button" id="guide"></button>${statusText}${warn ? `<span class="unsignTooltip-text">${warn}</span>` : ''}</div></td>
-    <td data-th="公文文號" class="list-td"><span id="doSnoSpan"${doSnoTitle ? ` title="${doSnoTitle}"` : ''}>${docNo}</span></td>
+    <td data-th="公文文號" class="list-td"><div class="doc-wrapper"><div class="status-group">${overdue ? '<span class="docStatus2 overdue2">逾期公文</span>' : ''}</div><span id="doSnoSpan"${doSnoTitle ? ` title="${doSnoTitle}"` : ''}>${docNo}</span></div></td>
     <td data-th="主旨摘要" class="list-td"><span id="mainSpan"><p title="${subject}">${subject.slice(0, 10)}...</p></span></td>
     <td data-th="送件時間" class="list-td">${sendTime}</td>
     <td data-th="來文機關" class="list-td">${agency}</td>
@@ -122,6 +122,7 @@ const row1 = buildRowHtml({
   sendTime: '115/12/20 09:00:00',
   statusText: '陳核決行(待結案)',
   warn: '',
+  overdue: true, // 正式系統逾期時文號上方多一個「逾期公文」標籤：文號不能把它讀進去
 });
 const row2 = buildRowHtml({
   id: '991002',
@@ -309,7 +310,7 @@ async function run() {
   goBtn.click();
   await waitUntil(() => nativeClicks === 2, 2000);
   const stAfterStart = storage.data.kcgCloseBatch;
-  check('按「開始逐件存查」寫入 kcgCloseBatch 並僅勾選第 1 列點擊系統「存查」',
+  check('按「開始逐件存查」寫入 kcgCloseBatch 並僅勾選第 1 列點擊系統「存查」（第 1 列有「逾期公文」標籤，文號仍正確）',
     !d.getElementById('gw-batch-modal') &&
     !!stAfterStart && stAfterStart.active === true && stAfterStart.current === '1159900001' &&
     stAfterStart.queue.length === 2 &&

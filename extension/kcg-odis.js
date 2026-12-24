@@ -103,7 +103,11 @@
   function kcgRowMeta(tr, cleanCellText) {
     const clean = cleanCellText || cleanTextDefault;
     const obj = parseKcgRowObj(tr) || {};
-    const docNo = clean(tr.querySelector('td[data-th="公文文號"]')) || String(obj.doSno || '');
+    // 文號格裡還可能有「逾期公文」之類的標籤和擴充功能的按鈕：只取文號本身
+    const noTd = tr.querySelector('td[data-th="公文文號"]');
+    const noSpan = noTd && noTd.querySelector('#doSnoSpan');
+    const docNo = (noSpan && clean(noSpan)) || String(obj.doSno || '') ||
+      ((clean(noTd) || '').match(/\d{10,}/) || [])[0] || '';
     const subjP = tr.querySelector('td[data-th="主旨摘要"] p[title]');
     const subject = (subjP && subjP.getAttribute('title')) || clean(tr.querySelector('td[data-th="主旨摘要"]')) || '';
     const dateRaw = clean(tr.querySelector('td[data-th="收文時間"]')) || clean(tr.querySelector('td[data-th="送件時間"]')) || tr.innerText || '';
@@ -1597,6 +1601,10 @@
     extraCss: `
       .gw-btn.kcg-note-btn { background: #fff; color: #1d4ed8; border-color: #1d4ed8; }
       .gw-btn.kcg-note-btn:hover { background: #eff6ff; }
+      /* 高雄清單的格子不換行，文號外面還包一層直排區塊（逾期時多一個「逾期公文」標籤）：
+         按鈕列要自成一行排在文號下面、在格子裡換行，不然會被擠到同一行、疊到主旨欄上 */
+      td[data-th="公文文號"] > .gw-btns, td[data-th="主旨摘要"] > .gw-btns {
+        display: flex; flex-wrap: wrap; white-space: normal; max-width: 200px; margin-top: 4px; }
       .gw-kcg-close-warn { margin: 0 0 10px; padding: 10px 14px; background: #fef3c7; border: 2px solid #d97706; border-radius: 8px;
         font: 13.5px/1.5 "Microsoft JhengHei", sans-serif; color: #78350f; text-align: left; }`,
     postTitle: '取得本文與附件，打開高雄市 SWeb 校網管理系統並自動帶入新增公告',

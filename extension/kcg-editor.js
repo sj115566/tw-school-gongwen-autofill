@@ -356,7 +356,10 @@
       const pw = window.parent;
       if (!pw || pw === window || !doSno) return '';
       for (const no of pw.document.querySelectorAll('td[data-th="公文文號"]')) {
-        if (String(no.textContent || '').trim() !== doSno) continue;
+        // 文號格裡還有「逾期公文」標籤和擴充功能的按鈕：只比文號本身
+        const span = no.querySelector('#doSnoSpan');
+        const txt = String((span || no).textContent || '');
+        if ((span ? txt.trim() : (txt.match(/\d{10,}/) || [])[0]) !== doSno) continue;
         const tr = no.closest('tr');
         const p = tr && (tr.querySelector('#mainSpan p') || tr.querySelector('#mainSpan'));
         return p ? String(p.getAttribute('title') || p.textContent || '').trim() : '';
