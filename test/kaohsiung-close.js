@@ -447,6 +447,35 @@ async function run() {
     );
   }
 
+  // Test 6b: 分類號停在預設選項（value="-1"「請選擇」）不算填好 → 暫停，不點擊 #updateSubmit
+  {
+    const html6b = buildConfirmHtml({ docNo: '1159900001', kindno: '' })
+      .replace('<select name="q_fsKindno">\n          <option value="">請選擇</option>', '<select name="q_fsKindno">\n          <option value="-1" selected>請選擇</option>');
+    const dom6b = new JSDOM(html6b, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
+    let clicked6b = 0;
+    dom6b.window.document.getElementById('updateSubmit').addEventListener('click', (e) => { e.preventDefault(); clicked6b++; });
+    const st6b = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false,
+        queue: [{ id: '991001', docNo: '1159900001' }],
+        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    dom6b.window.chrome = {
+      storage: { local: st6b.api, onChanged: { addListener() {} } },
+      runtime: { id: 'test-ext-id', getManifest: () => ({ version: '1.9.60' }), sendMessage() {} },
+    };
+    dom6b.window.eval(editionSrc);
+    dom6b.window.eval(tplSrc);
+    dom6b.window.eval(kcgOdisSrc);
+    dom6b.window.eval(odisSrc);
+    await waitUntil(() => st6b.data.kcgCloseBatch.paused === true, 2500);
+    check('存查確認頁：分類號停在「請選擇」（value=-1）時也算空白，暫停且不點擊 #updateSubmit',
+      dom6b.window.document.querySelector('select[name="q_fsKindno"]').value === '-1' &&
+      clicked6b === 0 && st6b.data.kcgCloseBatch.paused === true && /分類號/.test(st6b.data.kcgCloseBatch.reason),
+      JSON.stringify({ clicked6b, st: st6b.data.kcgCloseBatch }));
+  }
+
   // Test 7: AOSDA062F_s18.jsp — 無啟用批次（單筆手動存查）→ 絕不自動點擊 #updateSubmit
   {
     const dom7 = new JSDOM(buildConfirmHtml({ docNo: '1159900001' }), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp' });
@@ -696,6 +725,51 @@ async function run() {
     bm10.querySelector('.gw-modal-x').click();
   }
 
+  // Test 10b: 決行者是「陳範例」：「陳範例哲」寫的如擬不算決行者批示；「陳範例（處室主任）」算；署名空白不算
+  {
+    const specs = [
+      { docNo: '1159903001', author: '陳範例哲', expectOk: false },
+      { docNo: '1159903002', author: '陳範例（處室主任）', expectOk: true },
+      { docNo: '1159903003', author: '', expectOk: false },
+    ];
+    const rows = specs.map((s, i) => buildRowHtml({
+      id: `99300${i + 1}`, docNo: s.docNo, subject: `測試批示者比對 ${i + 1}`, agency: '高雄市範例局',
+      sendTime: '115/12/22 10:00:00', statusText: '陳核決行(待結案)',
+    })).join('');
+    const html = `<!doctype html><html><body>
+      <div class="panel btnLine nowrap">
+        <button type="button" class="btn btn-primary" name="000011803" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+      </div>
+      <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    </body></html>`;
+    const vMap = {};
+    for (const s of specs) {
+      vMap[s.docNo] = `<div class="x-list-item"><div class="x-innerhtml"><div style="color:blue;"><p>如擬</p></div><p class="version-user">${s.author}</p></div></div>`;
+    }
+    const mA = mountPage(html, 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452', {
+      storage: makeStorage(), fetchFn: makeMockFetch(), viewerHtmlByDocNo: vMap,
+    });
+    await sleep(60);
+    const dA = mA.dom.window.document;
+    dA.querySelector('.gw-btn.batch-archive').click();
+    await waitUntil(() => {
+      const m = dA.getElementById('gw-batch-modal');
+      if (!m) return false;
+      const ps = [...m.querySelectorAll('[data-pill]')];
+      return ps.length === 3 && ps.every((p) => !p.textContent.includes('讀取批核中'));
+    }, 3000);
+    const bmA = dA.getElementById('gw-batch-modal');
+    const pillsA = [...bmA.querySelectorAll('[data-pill]')];
+    const okA = bmA.querySelector('#gw-bm-only-ok');
+    if (!okA.disabled) okA.click();
+    const boxesA = [...bmA.querySelectorAll('#gw-bm-list input[type="checkbox"]')];
+    check('批示者比對：「陳明」不會配到「陳明哲」、帶職稱括號的署名可以、署名空白不自動勾',
+      specs.every((s, i) => pillsA[i].classList.contains(s.expectOk ? 'good' : 'warn') && boxesA[i].checked === s.expectOk),
+      JSON.stringify({ pills: pillsA.map((p) => p.className + ':' + p.textContent), checked: boxesA.map((b) => b.checked) }));
+    bmA.querySelector('.gw-modal-x').click();
+  }
+
   // Test 11 (P2-5): 無「決行」流程紀錄時顯示「最新簽核紀錄：」而非「決行紀錄：」
   {
     const nonDecFetch = async (url) => {
@@ -941,6 +1015,43 @@ async function run() {
       st15.data.kcgCloseBatch.paused === false &&
       nextClicked15 === 1,
       JSON.stringify({ st: st15.data.kcgCloseBatch, nextClicked15 })
+    );
+  }
+
+  // Test 15b: 流程筆數變多、狀態含「退回／不予」都不能當成已存查 → 暫停，不推進下一件
+  for (const spec of [
+    { label: '流程多了一筆「退文」', payload: { isClosed: 'N', folderId: '03', statusName: '承辦中', gbOdflows: [{ actionName: '決行' }, { actionName: '退文' }] } },
+    { label: '狀態「不予存查」', payload: { isClosed: 'N', folderId: '03', statusName: '不予存查', gbOdflows: [{ actionName: '決行' }] } },
+    { label: '狀態「存查退回」', payload: { isClosed: 'N', folderId: '03', statusName: '存查退回', gbOdflows: [{ actionName: '決行' }, { actionName: '存查退回' }] } },
+  ]) {
+    const listOnlyRow2b = `<!doctype html><html><body>
+      <div class="panel btnLine nowrap">
+        <button type="button" class="btn btn-primary" name="000011803" id="native-close" onclick="gbActionButtonFireEvent(this.name,eval({&quot;subId&quot;:&quot;1609&quot;,&quot;subActionName&quot;:&quot;存查&quot;,&quot;subActionUrl&quot;:&quot;../../tbkn/aosda/AOSDA062F_s18.jsp&quot;}))">存查</button>
+      </div>
+      <table><thead><tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨摘要</th><th>送件時間</th><th>來文機關</th><th>承辦人</th></tr></thead>
+      <tbody>${row2}</tbody></table>
+    </body></html>`;
+    const fetchB = async (url) => (String(url).includes('defaultTab=6')
+      ? { ok: true, status: 200, json: async () => ({ success: true, data: spec.payload }) }
+      : { ok: false, status: 404 });
+    const stB = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false, pausedByUser: false,
+        queue: [
+          { id: '991001', docNo: '1159900001', doDeptno: '0901', preFlowCount: 1, preLastAction: '決行' },
+          { id: '991002', docNo: '1159900002', doDeptno: '0901', preFlowCount: 1, preLastAction: '決行' },
+        ],
+        done: [], skipped: [], current: '1159900001', submitted: '1159900001', reason: '', ts: Date.now(), stepTs: Date.now(),
+      },
+    });
+    const mB = mountPage(listOnlyRow2b, 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452', { storage: stB, fetchFn: fetchB });
+    let clickedB = 0;
+    mB.dom.window.document.getElementById('native-close').addEventListener('click', () => { clickedB++; });
+    await waitUntil(() => stB.data.kcgCloseBatch.paused === true, 2000);
+    await sleep(100);
+    check(`${spec.label}：不算已存查，暫停且不推進下一件`,
+      clickedB === 0 && stB.data.kcgCloseBatch.paused === true && !stB.data.kcgCloseBatch.done.includes('1159900001'),
+      JSON.stringify({ clickedB, st: stB.data.kcgCloseBatch })
     );
   }
 

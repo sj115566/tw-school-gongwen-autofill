@@ -388,7 +388,7 @@ async function testEditorFlow(autoSend, directYears = true) {
   );
 }
 
-async function testReopenSavedDraftAndSwitchClass() {
+async function testReopenSavedDraftAndSwitchClass(answer = true) {
   const dom = new JSDOM(`<!doctype html><html><body>
     <div id="toolActions1"><div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div></div>
     <div id="canvas"></div>
@@ -407,6 +407,9 @@ async function testReopenSavedDraftAndSwitchClass() {
   let chosenLevel = '第二層決行';
   let chosenClass = '1499';
   let pickerOpened = false;
+  // 從清單交接過來、畫面上已有「舊擬辦」：一定要先問要不要覆蓋
+  let confirmMsg = '';
+  w.confirm = (m) => { confirmMsg = String(m || ''); return answer; };
 
   d.execCommand = (cmd, ui, val) => {
     if (cmd === 'insertText') {
@@ -502,6 +505,15 @@ async function testReopenSavedDraftAndSwitchClass() {
     if (store.lastSign) break;
   }
 
+  if (!answer) {
+    check('清單交接的簽辦：畫面已有擬辦時先問，按「取消」就停手、不改擬辦和檔號',
+      /覆蓋/.test(confirmMsg) && !!store.lastSign && store.lastSign.ok === false && /已取消/.test(store.lastSign.msg) &&
+      d.getElementById('KDRichTextBlock_2_context').textContent === '舊擬辦' && filledText === '' &&
+      d.getElementById('檔號').textContent === '115/1499/1',
+      JSON.stringify({ confirmMsg, lastSign: store.lastSign, filledText }));
+    return;
+  }
+  check('清單交接的簽辦：畫面已有不同的擬辦時先問要不要覆蓋', /覆蓋/.test(confirmMsg), confirmMsg);
   check('重開已存草稿（延遲掛載且無新增文稿鈕）正常等待並將檔號從 1499 改為 1402',
     !!store.lastSign &&
     store.lastSign.ok === true &&
@@ -594,7 +606,8 @@ async function testStrictGateStopsBeforeSendWhenBlank() {
     sentClicked === false &&
     !!store.lastSign &&
     store.lastSign.ok === false &&
-    store.lastSign.msg.includes('未能寫入畫布'),
+    // 背景程式回報失敗（不確定有沒有動手）：直接停手，不再改用一般輸入重打
+    /未能寫入畫布|沒有完成/.test(store.lastSign.msg) && store.lastSign.msg.includes('沒有送出'),
     JSON.stringify({ trustedCalled, sentClicked, lastSign: store.lastSign })
   );
 }
@@ -784,16 +797,18 @@ async function testSecurityTrustedGate() {
   await sleep(60);
 
   const resList = [];
+  let realJobId = '';
   w.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'GW_KCG_TRUSTED_RES') resList.push(e.data);
+    if (e.data && e.data.type === 'GW_KCG_SIGN') realJobId = e.data.job.jobId;
   });
 
-  // 1) 無 activeJob 偽造 GW_KCG_TRUSTED_REQ 與 GW_KCG_PREPARE_ROUTE
+  // 1) 無 activeJob 偽造 GW_KCG_TRUSTED_REQ 與 GW_KCG_PREPARE_ROUTE（沒有工作編號：不回應、不動作）
   w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'forge1', targetKind: 'draftCanvas', action: 'type', payload: { x: 10, y: 10, text: 'hacked' } }, w.location.origin);
   w.postMessage({ type: 'GW_KCG_PREPARE_ROUTE', hint: { docNo: '1159900001', label: 'hacked' } }, w.location.origin);
   await sleep(50);
   check('P0-2：無 activeJob 時偽造 GW_KCG_TRUSTED_REQ 與 GW_KCG_PREPARE_ROUTE 皆被拒絕且不觸發 debugger',
-    resList.some((r) => r.reqId === 'forge1' && r.ok === false) && sendCount === 0 && !store.kcgRoutingHint,
+    !resList.some((r) => r.reqId === 'forge1' && r.ok) && sendCount === 0 && !store.kcgRoutingHint,
     JSON.stringify({ resList, sendCount, hasHint: !!store.kcgRoutingHint })
   );
 
@@ -804,9 +819,14 @@ async function testSecurityTrustedGate() {
   const firstTpl = hostShadow.querySelector('#tpl-box .tpl');
   firstTpl.click();
   await sleep(30);
-  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'badKind', targetKind: 'decisionSubmit', action: 'click' }, w.location.origin);
+  // 工作編號是隨機的；這裡從派出去的 GW_KCG_SIGN 取得（模擬最壞情況：頁面程式偷看到了編號），白名單仍要擋
+  check('工作編號是隨機的 kcgjob_<hex>', /^kcgjob_[0-9a-f]{24}$/.test(realJobId), realJobId);
+  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'badKind', targetKind: 'decisionSubmit', action: 'click', jobId: realJobId }, w.location.origin);
+  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'noJob', targetKind: 'draftCanvas', action: 'type' }, w.location.origin);
   await sleep(50);
-  w.postMessage({ type: 'GW_KCG_SIGN_DONE', ok: true, sent: false, msg: 'done' }, w.location.origin);
+  check('執行中但沒帶工作編號的模擬輸入請求不回應、不送出',
+    !resList.some((r) => r.reqId === 'noJob') && sendCount === 0, JSON.stringify({ resList, sendCount }));
+  w.postMessage({ type: 'GW_KCG_SIGN_DONE', jobId: realJobId, ok: true, sent: false, msg: 'done' }, w.location.origin);
   await sleep(30);
   check('P0-2：activeJob 執行中送出非白名單 targetKind 被拒絕且不送出 GW_KCG_TRUSTED_INPUT',
     resList.some((r) => r.reqId === 'badKind' && r.ok === false) && sendCount === 0,
@@ -1271,9 +1291,10 @@ async function testTrustedCoveredAndReentry() {
   await sleep(60);
   const resList = [];
   let signCount = 0;
+  let realJobId = '';
   w.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'GW_KCG_TRUSTED_RES') resList.push(e.data);
-    if (e.data && e.data.type === 'GW_KCG_SIGN') signCount++;
+    if (e.data && e.data.type === 'GW_KCG_SIGN') { signCount++; realJobId = e.data.job.jobId; }
   });
   const hostShadow = d.getElementById('gw-kcg-sign-host').shadowRoot;
   hostShadow.getElementById('fab').click();
@@ -1284,7 +1305,7 @@ async function testTrustedCoveredAndReentry() {
   await sleep(20);
   hostShadow.querySelector('#tpl-box .tpl').click();
   await sleep(30);
-  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'covered', targetKind: 'draftCanvas', action: 'type' }, w.location.origin);
+  w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'covered', targetKind: 'draftCanvas', action: 'type', jobId: realJobId }, w.location.origin);
   await sleep(50);
   check('真實點擊座標被「決行」蓋住時拒絕，且不送出 GW_KCG_TRUSTED_INPUT',
     resList.some((r) => r.reqId === 'covered' && r.ok === false) && sendCount === 0,
@@ -1325,12 +1346,12 @@ async function testCancelStopsAutoSend() {
     if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
   });
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
-  const job = { jobId: 'job_cancel_1', docNo: '1159900001', label: '網路公告周知', text: '網路公告周知。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: true, mode: 'sign' };
+  const job = { jobId: 'kcgjob_00000000000000000000ca01', docNo: '1159900001', label: '網路公告周知', text: '網路公告周知。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: true, mode: 'sign' };
   w.postMessage({ type: 'GW_KCG_SIGN', job }, w.location.origin);
-  w.postMessage({ type: 'GW_KCG_CANCEL', jobId: 'job_cancel_1' }, w.location.origin);
+  w.postMessage({ type: 'GW_KCG_CANCEL', jobId: 'kcgjob_00000000000000000000ca01' }, w.location.origin);
   for (let i = 0; i < 60 && !done; i++) await sleep(100);
   check('逾時取消後 MAIN 回報失敗且絕不按「送陳/會」',
-    !!done && done.ok === false && done.jobId === 'job_cancel_1' && sentClicked === false,
+    !!done && done.ok === false && done.jobId === 'kcgjob_00000000000000000000ca01' && sentClicked === false,
     JSON.stringify({ done, sentClicked })
   );
 }
@@ -1516,7 +1537,7 @@ async function testIncomingSwitchAndDelayedCanvas() {
     if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
   });
   w2.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
-  w2.postMessage({ type: 'GW_KCG_SIGN', job: { jobId: 'job_delay_1', docNo: '1159900001', label: '網路公告周知', text: '網路公告周知。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: false, mode: 'sign' } }, w2.location.origin);
+  w2.postMessage({ type: 'GW_KCG_SIGN', job: { jobId: 'kcgjob_00000000000000000000de01', docNo: '1159900001', label: '網路公告周知', text: '網路公告周知。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: false, mode: 'sign' } }, w2.location.origin);
   for (let i = 0; i < 150 && !done; i++) await sleep(100);
   check('畫布延遲重繪並換掉文字元素時仍判斷為寫入成功（不誤報「未能寫入畫布」）',
     !!done && done.ok === true && !/未能寫入畫布/.test(done.msg || ''),
@@ -1753,7 +1774,7 @@ async function testSwitchTemplateLevelWhenTrustedMisses() {
     if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
   });
   w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
-  w.postMessage({ type: 'GW_KCG_SIGN', job: { jobId: 'job_switch_1', docNo: '1159900001', label: '新範本', text: '新範本文字。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: false, mode: 'sign' } }, w.location.origin);
+  w.postMessage({ type: 'GW_KCG_SIGN', job: { jobId: 'kcgjob_000000000000000000005e01', docNo: '1159900001', label: '新範本', text: '新範本文字。', level: '第二層決行', fileClass: '1499', caseNo: '1', autoSend: false, mode: 'sign' } }, w.location.origin);
   for (let i = 0; i < 150 && !done; i++) await sleep(100);
   check('換範本時模擬點擊沒點中「確定」會改用一般點擊補按，決行層級改成功且視窗關閉',
     !!done && done.ok === true && /第二層決行/.test(d.getElementById('決行層級_title').textContent) && modal.style.display === 'none' && okSynthetic >= 1,
@@ -2063,12 +2084,33 @@ async function testPanelOverwriteBusyAndStepLimit() {
   check('範本面板：上一個範本還在填時再點含 {活動} 的範本，不會切到「來文」分頁打斷',
     busy.st.segClicks === 0 && /還在填入中/.test(busy.sh.textContent + (busy.d.body.textContent || '')), JSON.stringify({ seg: busy.st.segClicks }));
 
+  // 背景程式回報打完了，但舊的「三、四、」沒刪掉：段數不符就停手，不能當成成功
+  const left = mount(['舊1', '舊2', '舊3']);
+  await sleep(60);
+  left.w.chrome.runtime.sendMessage = (msg, cb) => {
+    left.st.sent.push(msg);
+    if (msg && msg.type === 'GW_KCG_TRUSTED_INPUT') {
+      left.d.getElementById('KDRichTextBlock_2_context').textContent = '職將參加虛構研習';
+      left.d.getElementById('KDRichTextBlock-2001_context').textContent = '敬會人事主任';
+    }
+    if (typeof cb === 'function') cb({ ok: true });
+  };
+  let leftDone = null;
+  left.w.addEventListener('message', (e) => { if (e.data && e.data.type === 'GW_KCG_SIGN_DONE') leftDone = e.data; });
+  left.pick('兩點');
+  for (let i = 0; i < 160 && !leftDone; i++) await sleep(50);
+  check('多行擬辦：打完後畫面還留著舊項目（段數比範本多）→ 回報失敗、不送陳/會',
+    !!leftDone && leftDone.ok === false && /不一致/.test(leftDone.msg) && leftDone.sent === false, JSON.stringify(leftDone));
+
   const many = mount(Array.from({ length: 45 }, (_, i) => `舊子項${i + 1}`));
   await sleep(60);
   many.pick('兩點');
   await sleep(1500);
-  check('多行擬辦：步驟超過 120 步時不送模擬輸入（改走一般輸入並由畫布驗證把關），不會只點一下就回報成功',
-    !many.st.sent.some((m) => Array.isArray(m.steps)), JSON.stringify(many.st.sent.map((m) => (m.steps || []).length)));
+  const manyText = many.sh.textContent + (many.d.body.textContent || '');
+  check('多行擬辦：步驟超過 120 步時明講「太長」並停手，不送模擬輸入、也不改用一般輸入把文字塞進同一格',
+    !many.st.sent.some((m) => Array.isArray(m.steps)) && /太長/.test(manyText) &&
+    many.d.getElementById('KDRichTextBlock-2045_context').textContent === '舊子項45',
+    JSON.stringify(many.st.sent.map((m) => (m.steps || []).length)));
 }
 
 function testCleanPdfFooterStamp() {
@@ -2087,12 +2129,14 @@ Promise.resolve()
   .then(() => testEditorFlow(true, true))
   .then(() => testEditorFlow(false, true))
   .then(() => testEditorFlow(false, false))
-  .then(testReopenSavedDraftAndSwitchClass)
+  .then(() => testReopenSavedDraftAndSwitchClass(true))
+  .then(() => testReopenSavedDraftAndSwitchClass(false))
   .then(testStrictGateStopsBeforeSendWhenBlank)
   .then(testReviewListAndMenu)
   .then(() => testEditorReviewMode({ canvasLevel: '第二層決行', autoSend: false, expectSent: false, caseLabel: 'autoSend=false' }))
   .then(() => testEditorReviewMode({ canvasLevel: '第二層決行', autoSend: true, expectSent: false, caseLabel: '第二層決行+autoSend=true 攔截' }))
   .then(() => testEditorReviewMode({ canvasLevel: '第一層決行', autoSend: true, expectSent: true, caseLabel: '第一層決行+autoSend=true 送陳/會' }))
+  .then(() => testEditorReviewMode({ canvasLevel: '第一層決行', autoSend: true, expectSent: false, meetDone: true, caseLabel: '受會案件（有「會畢」）+autoSend=true：不按送陳/會也不按會畢' }))
   .then(testSecurityTrustedGate)
   .then(testStrictDocNoAndRoutingLevels)
   .then(testTemplateVarsAndReviewFilter)

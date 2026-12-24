@@ -123,6 +123,10 @@
   // 覆蓋舊內容時，先從最後一項開始：全選→刪字→再刪一次（移除空項並回到上一項尾），最後清空本段。
   const DRAFT_ITEM_RE = /^KDRichTextBlock-2(\d{3}(?:\.\d+)*)_context$/;
   const MAX_DRAFT_STEPS = 120; // 與 kcg-background.js 的步數上限一致
+  const MAX_DRAFT_CHARS = 2000; // 與 kcg-background.js 的總字數上限一致
+  const MAX_LEVEL_CLICKS = 40; // 與 kcg-background.js 的階層點擊上限一致
+  // 背景程式每一步約 0.16 秒＋重繪：用來延長這件工作的期限，避免長擬辦打到一半被當成逾時
+  const estDraftMs = (steps) => 2000 + steps.length * 220;
   const DRAFT_HEAD_RE = /^(?:擬辦|擬)\s*[:：]?$/;
   const DRAFT_OPTS = { trim: true, dropLine: DRAFT_HEAD_RE };
   function draftItemEls() {
@@ -218,8 +222,16 @@
           // 單行：打在「擬辦：」冒號後面（略過單獨的「擬：」標題行）
           text = parsed.head.join('') || text;
         }
-        // 背景程式最多執行 MAX_DRAFT_STEPS 步：超過就不送（不能只點一下就回報成功），改走一般輸入備援並由畫布驗證把關
-        if (draftSteps && draftSteps.length > MAX_DRAFT_STEPS) return null;
+        // 背景程式的上限（步數、總字數、階層點擊次數）：超過就明講、一個字都不打，不靜默截斷後回報成功
+        if (draftSteps) {
+          const chars = draftSteps.reduce((n, s) => n + (typeof s.t === 'string' ? s.t.length : 0), 0);
+          const clicks = draftSteps.filter((s) => s.k === 'click').length;
+          if (draftSteps.length > MAX_DRAFT_STEPS || chars > MAX_DRAFT_CHARS || clicks > MAX_LEVEL_CLICKS) {
+            return { fatal: `這個範本的擬辦太長（${parsed.items.length} 項、${chars} 字），超過自動輸入的上限，沒有自動填入。請把範本拆短，或手動貼上擬辦` };
+          }
+        } else if (text.length > MAX_DRAFT_CHARS) {
+          return { fatal: `擬辦超過 ${MAX_DRAFT_CHARS} 字，沒有自動填入，請手動貼上` };
+        }
         break;
       }
       case 'fieldNote':
@@ -437,8 +449,8 @@
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_PREPARE_ROUTE') return;
     if (!activeJob || !activeJob.autoSend || activeJob.routePrepared) return;
-    if (e.data.jobId && activeJob.jobId !== e.data.jobId) return;
-    if (Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS) {
+    if (activeJob.jobId !== e.data.jobId) return;
+    if (Date.now() > activeJob.deadline) {
       activeJob = null;
       return;
     }
@@ -465,23 +477,24 @@
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_REQ') return;
     const { reqId, targetKind, action, jobId } = e.data;
-    // 別份擴充功能（或別件工作）的請求不回應，避免兩份都回覆、同一動作被執行兩次
-    if (jobId && (!activeJob || activeJob.jobId !== jobId)) return;
+    // 一定要帶著這件工作的隨機編號：別份擴充功能、別件工作或頁面自己發的請求都不回應
+    if (!activeJob || !jobId || activeJob.jobId !== jobId) return;
     const reply = (res) => window.postMessage({
       type: 'GW_KCG_TRUSTED_RES',
       reqId,
       ok: !!(res && res.ok),
       error: (res && res.error) || '',
       fatal: !!(res && res.fatal), // 不能改走一般輸入的錯誤（例如找不到「增加階層」按鈕）：直接停下來說明
+      notStarted: !!(res && res.notStarted), // 背景程式完全沒動手：只有這種情況 MAIN world 才可以改用一般輸入
     }, location.origin);
-    if (!activeJob || Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS || activeJob.trustedCount >= MAX_TRUSTED_PER_JOB) {
-      if (activeJob && Date.now() - activeJob.startedAt > JOB_TIMEOUT_MS) activeJob = null;
-      reply({ ok: false, error: '非擴充功能執行中的簽辦工作，拒絕模擬輸入' });
+    if (Date.now() > activeJob.deadline || activeJob.trustedCount >= MAX_TRUSTED_PER_JOB) {
+      if (Date.now() > activeJob.deadline) activeJob = null;
+      reply({ ok: false, error: '非擴充功能執行中的簽辦工作，拒絕模擬輸入', notStarted: true });
       return;
     }
     const payload = resolveTrustedTarget(targetKind, action, activeJob);
     if (!payload) {
-      reply({ ok: false, error: '非白名單目標或找不到指定元件，拒絕模擬輸入' });
+      reply({ ok: false, error: '非白名單目標或找不到指定元件，拒絕模擬輸入', notStarted: true });
       return;
     }
     if (payload.fatal) {
@@ -489,14 +502,22 @@
       return;
     }
     activeJob.trustedCount++;
+    if (Array.isArray(payload.steps) && typeof activeJob.extend === 'function') activeJob.extend(estDraftMs(payload.steps) + 10000);
     try {
       chrome.runtime.sendMessage(payload, (res) => {
         if (chrome.runtime.lastError) return reply({ ok: false, error: chrome.runtime.lastError.message });
         reply(res || { ok: false });
       });
     } catch (err) {
-      reply({ ok: false, error: String((err && err.message) || err) });
+      reply({ ok: false, error: String((err && err.message) || err), notStarted: true });
     }
+  });
+
+  // MAIN world 等太久：請背景程式在下一步之前停手（不再繼續打字）
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_ABORT') return;
+    if (!activeJob || !e.data.jobId || activeJob.jobId !== e.data.jobId) return;
+    try { chrome.runtime.sendMessage({ type: 'GW_KCG_TRUSTED_ABORT' }, () => void chrome.runtime.lastError); } catch (err) { /* ignore */ }
   });
 
   // ---------- 左下角浮動「✍ 簽辦範本」面板（Shadow DOM） ----------
@@ -622,7 +643,7 @@
         btn.addEventListener('click', async () => {
           if (panelEl) panelEl.classList.remove('open');
           // 上一件還在填（或還在讀來文）就先擋：不然讀來文時會切到「來文」分頁，打斷正在進行的自動填入
-          if (resolvingVars || (activeJob && Date.now() - activeJob.startedAt <= JOB_TIMEOUT_MS)) {
+          if (resolvingVars || (activeJob && Date.now() <= activeJob.deadline)) {
             showToast('✗ 上一個範本還在填入中，請等它完成後再試', true);
             return;
           }
@@ -663,17 +684,22 @@
   function runKcgSign(job) {
     return new Promise((resolve) => {
       // 防重入：上一件還在填就不再開第二件，避免兩個流程同時操作同一組視窗
-      if (activeJob && Date.now() - activeJob.startedAt <= JOB_TIMEOUT_MS) {
+      if (activeJob && Date.now() <= activeJob.deadline) {
         const msg = '✗ 上一個範本還在填入中，請等它完成後再試';
         showToast(msg, true);
         resolve({ ok: false, sent: false, msg });
         return;
       }
-      const jobId = 'kcgjob_' + (++jobSeq) + '_' + Date.now();
+      // 工作編號用隨機數：頁面上的程式猜不到，偽造的訊息會被忽略
+      const rnd = new Uint8Array(12);
+      crypto.getRandomValues(rnd);
+      const jobId = 'kcgjob_' + [...rnd].map((b) => b.toString(16).padStart(2, '0')).join('');
+      jobSeq++;
       job = Object.assign({}, job, { jobId });
-      activeJob = Object.assign({}, job, { routePrepared: false, trustedCount: 0, startedAt: Date.now() });
+      activeJob = Object.assign({}, job, { routePrepared: false, trustedCount: 0, startedAt: Date.now(), deadline: Date.now() + JOB_TIMEOUT_MS });
       showToast(`✍ 正在填入「${job.label || '範本'}」…`, false);
-      const timer = setTimeout(() => {
+      let timer = null;
+      const onTimeout = () => {
         window.removeEventListener('message', onDone);
         activeJob = null;
         // 通知 MAIN world 中止這件工作，避免回報逾時後頁面又自己按「送陳/會」
@@ -681,10 +707,20 @@
         const msg = '✗ 編輯器逾時未回應，已中止自動填入，請確認畫面已載入完成後再試';
         showToast(msg, true);
         resolve({ ok: false, sent: false, msg });
-      }, JOB_TIMEOUT_MS);
+      };
+      timer = setTimeout(onTimeout, JOB_TIMEOUT_MS);
+      // 長的多項擬辦要打比較久：延長期限（只會往後延）
+      activeJob.extend = (ms) => {
+        if (!activeJob || activeJob.jobId !== jobId) return;
+        const until = Date.now() + ms;
+        if (until <= activeJob.deadline) return;
+        activeJob.deadline = until;
+        clearTimeout(timer);
+        timer = setTimeout(onTimeout, until - Date.now());
+      };
       function onDone(e) {
         if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN_DONE') return;
-        if (e.data.jobId && e.data.jobId !== jobId) return;
+        if (e.data.jobId !== jobId) return;
         clearTimeout(timer);
         window.removeEventListener('message', onDone);
         activeJob = null;
@@ -727,7 +763,8 @@
         const resolvedMode = job.mode === 'sign' ? 'sign'
           : job.mode === 'review' ? 'review'
             : (detectReviewMode() ? 'review' : 'sign');
-        const safeJob = Object.assign({}, job, { mode: resolvedMode });
+        // 從清單交接過來的：畫面上若已有寫好的擬辦／意見，MAIN world 會先問要不要覆蓋
+        const safeJob = Object.assign({}, job, { mode: resolvedMode, confirmOverwrite: true });
         // 清單頁只看得到主旨；編輯器裡有完整來文，可以把 {時間} 等變數補得更準
         const I = globalThis.GW_KCG_INCOMING;
         if (resolvedMode === 'sign' && I && I.hasVars(job.rawText)) {

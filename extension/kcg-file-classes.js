@@ -282,6 +282,8 @@
     ],
     // ---------- 設定頁的高雄版說明文字（options.js applyCountyUiText 逐條替換；桃園版沒有這個檔，完全不受影響） ----------
     previewHeader: '簽辦（自動填擬辦）',
+    noConverter: true, // 高雄版沒有附 Word 轉 PDF 元件：完整度檢查不列這一項
+    noCreateUrl: true, // 高雄 SWeb 經資訊服務入口自動進入，不用校網網址：儲存時清掉舊設定或匯入帶進來的網址，也不檢查格式
     previewAutoText: '填好後自動按「送陳/會」（停在流程頁由您確認送出）',
     emailPlaceholder: '例：a@example.kh.edu.tw, b@example.kh.edu.tw',
     clsPlaceholder: '例如 1499',

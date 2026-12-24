@@ -94,18 +94,20 @@
   function trustedAction(targetKind, action) {
     return new Promise((resolve) => {
       const reqId = 'kcg_' + (++_trustedSeq) + '_' + Date.now();
+      // 擬辦多行要逐段按 Enter、調階層，最多 120 步約 25 秒：等久一點；真的逾時就請背景程式停手，不再改用其他方式重打
       const timer = setTimeout(() => {
         window.removeEventListener('message', onRes);
-        resolve({ ok: false, error: 'timeout' });
-      }, targetKind === 'draftCanvas' ? 12000 : 4000); // 擬辦多行要逐段按 Enter、刪舊子項，給比較長的時間
+        window.postMessage({ type: 'GW_KCG_TRUSTED_ABORT', jobId: runningJobId || '' }, location.origin);
+        resolve({ ok: false, error: 'timeout', timeout: true });
+      }, targetKind === 'draftCanvas' ? 60000 : 4000);
       function onRes(e) {
         if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_TRUSTED_RES' || e.data.reqId !== reqId) return;
         clearTimeout(timer);
         window.removeEventListener('message', onRes);
-        resolve({ ok: !!e.data.ok, error: e.data.error || '', fatal: !!e.data.fatal });
+        resolve({ ok: !!e.data.ok, error: e.data.error || '', fatal: !!e.data.fatal, notStarted: !!e.data.notStarted });
       }
       window.addEventListener('message', onRes);
-      window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, targetKind, action, jobId: runningJobId && runningJobId !== 'anon' ? runningJobId : '' }, location.origin);
+      window.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId, targetKind, action, jobId: runningJobId || '' }, location.origin);
     });
   }
   async function smartClick(el, targetKind) {
@@ -154,12 +156,36 @@
     const items = [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => /^KDRichTextBlock-2\d{3}(?:\.\d+)*_context$/.test(e.id || ''));
     return [node ? node.textContent : '', ...items.map((e) => e.textContent)].join('\n');
   }
-  // expectBlocks：kcg-editor.js 用 kcg-draft-lines.js 算好的各段文字（略過單獨的「擬：」標題行、去掉範本自己的編號）
+  // 畫布上的擬辦依序排好：本段（冒號後）＋各項（依 2001、2001.1、2002… 排序），空白的不算
+  const ITEM_ID_RE = /^KDRichTextBlock-2(\d{3}(?:\.\d+)*)_context$/;
+  function canvasBlocks(node) {
+    const pathOf = (e) => e.id.match(ITEM_ID_RE)[1].split('.').map(Number);
+    const cmp = (a, b) => {
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if (a[i] === undefined) return -1;
+        if (b[i] === undefined) return 1;
+        if (a[i] !== b[i]) return a[i] - b[i];
+      }
+      return 0;
+    };
+    const items = [...document.querySelectorAll('[id^="KDRichTextBlock-2"]')].filter((e) => ITEM_ID_RE.test(e.id || ''))
+      .sort((a, b) => cmp(pathOf(a), pathOf(b)));
+    const norm = (t) => String(t || '').replace(/[\s\u200b\ufeff]+/g, '').replace(LEAD_NUM_RE, '');
+    return [node ? node.textContent : '', ...items.map((e) => e.textContent)].map(norm).filter(Boolean);
+  }
+  // expectBlocks：kcg-editor.js 用 kcg-draft-lines.js 算好的各段文字（略過單獨的「擬：」標題行、去掉範本自己的編號）。
+  // 畫面上的段數要剛好相同、順序一致：舊的項目沒刪乾淨、多出或少了一項都算失敗（不能只看「每一行都出現在某處」）
   function canvasHasText(node, text, expectBlocks) {
-    const plain = Array.isArray(expectBlocks)
-      ? expectBlocks.join('\n')
-      : String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => !/^(?:擬辦|擬)\s*[:：]?$/.test(l)).map((l) => l.replace(LEAD_NUM_RE, '')).join('\n');
-    return textMatchesFull(draftSectionText(node), plain);
+    const exp = (Array.isArray(expectBlocks)
+      ? expectBlocks
+      : String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => !/^(?:擬辦|擬)\s*[:：]?$/.test(l)).map((l) => l.replace(LEAD_NUM_RE, '')))
+      .map((t) => String(t || '').replace(/[\s\u200b\ufeff]+/g, '')).filter(Boolean);
+    if (!exp.length) return true;
+    const act = canvasBlocks(node);
+    return act.length === exp.length && exp.every((t, i) => act[i].includes(t));
+  }
+  function existingDraftText() {
+    return canvasBlocks(document.getElementById('KDRichTextBlock_2_context')).join('\n');
   }
   function findVisibleSendError() {
     for (const box of document.querySelectorAll('.x-msgbox')) {
@@ -187,7 +213,7 @@
         resolve();
       }
       window.addEventListener('message', onMsg);
-      window.postMessage({ type: 'GW_KCG_PREPARE_ROUTE', hint, jobId: runningJobId && runningJobId !== 'anon' ? runningJobId : '' }, location.origin);
+      window.postMessage({ type: 'GW_KCG_PREPARE_ROUTE', hint, jobId: runningJobId || '' }, location.origin);
     });
   }
 
@@ -255,9 +281,21 @@
     // 1. 優先走 Chrome debugger 真實滑鼠點擊＋全選清除＋Input.insertText（與人類打字等價）
     const typed = await trustedAction('draftCanvas', 'type');
     if (typed && typed.fatal) throw new Error(typed.error);
-    if (await written(typed && typed.ok ? 4000 : 600)) return true;
+    if (typed && typed.ok) {
+      if (await written(4000)) return true;
+      throw new Error('擬辦打完了，但畫面上的項目跟範本不一致（可能有舊的項目沒刪乾淨），已停下來、沒有送出，請手動核對擬辦');
+    }
+    // 背景程式已經開始打字（逾時或中途出錯）：不能再用別的方式重打，否則兩邊交錯會讓內容重複或錯亂
+    if (!typed || !typed.notStarted) {
+      throw new Error('擬辦自動輸入沒有完成（' + ((typed && typed.error) || '沒有回應') + '），已停下來、沒有送出，請檢查擬辦內容');
+    }
+    if (await written(600)) return true;
+    // 多項擬辦（一、二、或分層）一般輸入排不出編號，直接停手請使用者處理，不要把全部文字塞進同一格
+    if (Array.isArray(expectBlocks) && expectBlocks.filter(Boolean).length > 1) {
+      throw new Error('沒辦法用模擬鍵盤輸入多項擬辦（' + (typed.error || '未知原因') + '），已停下來、沒有送出，請手動輸入');
+    }
 
-    // 2. 備援：DOM 點擊＋execCommand / textarea
+    // 2. 備援（只限單行、背景程式完全沒動過）：DOM 點擊＋execCommand / textarea
     realClick(canvasNode() || node);
     await sleep(150);
     try {
@@ -492,9 +530,21 @@
     return true;
   }
 
+  // 從公文清單交接過來的簽辦（pendingSign）：畫面上已有不一樣的擬辦就先問，比照編輯器內範本面板的覆蓋確認
+  function confirmOverwrite(job, existing, next) {
+    if (!job.confirmOverwrite) return;
+    const a = String(existing || '').replace(/\s+/g, '');
+    const b = String(next || '').replace(/\s+/g, '');
+    if (!a || a === b) return;
+    if (!window.confirm('這份公文已經有寫好的' + (job.mode === 'review' ? '「我的意見」' : '擬辦') + '，確定要用範本「' + (job.label || '範本') + '」覆蓋嗎？\n\n按「取消」不會改動任何內容。')) {
+      throw new Error('已取消：原本的內容沒有改動，也沒有送出');
+    }
+  }
+
   async function runSign(job) {
     await ensureDraft();
     assertNotCancelled(job);
+    confirmOverwrite(job, existingDraftText(), (job.expectBlocks || []).join('\n'));
     const textOk = await fillDraftText(job.text || '', job.expectBlocks);
     assertNotCancelled(job);
     await selectDecisionLevel(job.level || '');
@@ -557,6 +607,7 @@
     if (!ta) throw new Error('找不到可輸入的右上角「我的意見」欄位（可能尚未輪到您簽核或欄位為唯讀）');
 
     const val = String(job.text || '').trim();
+    confirmOverwrite(job, ta.value, val);
     if (val) {
       await smartType(ta, val, 'fieldNote');
       await sleep(150);
@@ -621,6 +672,8 @@
     if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN') return;
     const job = e.data.job || {};
     const jobId = job.jobId || '';
+    // 只接受擴充功能發出、帶隨機工作編號的工作（沒有編號的一律不處理，也就不會自動按送陳/會）
+    if (!/^kcgjob_[0-9a-f]{16,}$/.test(jobId)) return;
     // 防重入：已有工作在跑就直接拒絕，避免兩個流程同時操作同一組視窗
     if (runningJobId) {
       window.postMessage({
@@ -628,7 +681,7 @@
       }, location.origin);
       return;
     }
-    runningJobId = jobId || 'anon';
+    runningJobId = jobId;
     try {
       const isReview = job.mode === 'review' || (job.mode !== 'sign' && detectReviewModeMain());
       const res = isReview ? await runReview(job) : await runSign(job);

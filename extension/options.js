@@ -585,6 +585,7 @@
     } catch (e) { return null; }
   }
   function showUrlNeeded() {
+    if (activeCountyCatalog && activeCountyCatalog.noCreateUrl) return;
     if ($('#url-needed-bar')) $('#url-needed-bar').hidden = false;
     if ($('#create-url')) {
       setTimeout(() => {
@@ -657,6 +658,8 @@
       office: cfg.office || '',
       title: cfg.title.trim(),
       createUrl: (() => {
+        // 縣市目錄標明不用校網網址（例如高雄 SWeb）：欄位已隱藏，舊值或匯入帶進來的網址一律清掉
+        if (activeCountyCatalog && activeCountyCatalog.noCreateUrl) return '';
         const raw = String(cfg.createUrl || '').trim().split('#')[0];
         if (!raw) return '';
         const norm = normalizeCreateUrl(raw);

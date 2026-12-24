@@ -464,6 +464,8 @@
       const BAD_RE = /[不未勿否非無緩再改補修退疑酌洽請另待但惟須應或？?]/;
       const GOOD_RE = /^(?:如擬|同意|照辦|准|可|照准|准予照辦|同意辦理|同意照辦|如擬辦理|敬悉如擬|擬如擬|同意存查|如擬存查|准予存查)$/;
       if (!BAD_RE.test(normalized) && GOOD_RE.test(normalized)) {
+        // 確認不了是決行者寫的：黃標顯示，「只勾如擬」不自動勾
+        if (authorCtx && authorCtx.authorUnsure) return { cls: 'warn', label: `${op}（無法確認是決行者的批示）`, isOk: false };
         return { cls: 'good', label: op, isOk: true };
       }
       return { cls: 'warn', label: op, isOk: false };
@@ -552,10 +554,20 @@
     }
   }
 
+  // 寬鬆比對：只用來認出「承辦人自己寫的備註」——認錯的結果只是不自動勾，方向安全
   function authorMatches(a, b) {
     const sa = String(a || '').replace(/\s+/g, '');
     const sb = String(b || '').replace(/\s+/g, '');
     return !!sa && !!sb && (sa === sb || sa.includes(sb) || sb.includes(sa));
+  }
+  // 嚴格比對：用來認出「決行者的批示」——一定要整個姓名相同（「陳明」不會配到「陳明哲」）。
+  // 署名可能帶職稱、時間或括號（例如「王小明（資訊組長）」「教務處 王小明」），所以拆成片段逐一比
+  function authorIsExactly(a, b) {
+    const sb = String(b || '').replace(/\s+/g, '');
+    if (!sb) return false;
+    const raw = String(a || '').trim();
+    if (raw.replace(/\s+/g, '') === sb) return true;
+    return raw.split(/[\s()（）\[\]【】<>〈〉,，、;；:：/|・·\-—]+/).some((t) => t === sb);
   }
 
   async function fetchKcgApprovalInfo(obj, doc, rowCtx, signal) {
@@ -603,20 +615,27 @@
     const ownerName = (rowCtx && rowCtx.ownerName) ? String(rowCtx.ownerName).trim() : '';
     let latestOpinion = '';
     let isAuthorOwnerOnly = false;
+    let authorUnsure = false;
     if (entries.length) {
-      const deciderHit = deciderName ? entries.find((e) => e.author && authorMatches(e.author, deciderName)) : null;
+      const deciderHit = deciderName ? entries.find((e) => e.author && authorIsExactly(e.author, deciderName)) : null;
       if (deciderHit) {
         latestOpinion = deciderHit.text;
       } else if (ownerName) {
-        const nonOwner = entries.find((e) => !e.author || !authorMatches(e.author, ownerName) || (deciderName && authorMatches(e.author, deciderName)));
+        // 署名空白的意見不知道是誰寫的：不當成主管批示
+        const nonOwner = entries.find((e) => e.author && !authorMatches(e.author, ownerName));
         if (nonOwner) {
           latestOpinion = nonOwner.text;
+          // 不是決行者本人的意見（例如會辦主任）：照樣顯示，但不讓「只勾如擬」自動勾
+          if (deciderName) authorUnsure = true;
         } else {
           latestOpinion = entries[0].text;
-          isAuthorOwnerOnly = true;
+          if (entries.some((e) => e.author)) isAuthorOwnerOnly = true;
+          else authorUnsure = true;
         }
       } else {
+        // 讀不到承辦人姓名：分不出是誰的意見，顯示但不自動勾
         latestOpinion = entries[0].text;
+        authorUnsure = true;
       }
     }
     const info = {
@@ -626,9 +645,10 @@
       opinion: latestOpinion,
       isDecisionFlow,
       isAuthorOwnerOnly,
+      authorUnsure,
       decisionMeta,
       flows,
-      badge: classifyKcgOpinion(latestOpinion, decisionMeta, { isAuthorOwnerOnly }),
+      badge: classifyKcgOpinion(latestOpinion, decisionMeta, { isAuthorOwnerOnly, authorUnsure }),
       viewerError,
     };
     if (key && viewerFound && !(signal && signal.aborted)) {
@@ -854,15 +874,20 @@
             const data = json.data;
             const flows = Array.isArray(data.gbOdflows) ? data.gbOdflows : [];
             const lastAction = flows.length
-              ? String((flows[flows.length - 1] && flows[flows.length - 1].actionName) || '')
+              ? String((flows[flows.length - 1] && flows[flows.length - 1].actionName) || '').replace(/\s+/g, '')
               : '';
+            const statusName = String(data.statusName || '').replace(/\s+/g, '');
+            // 只認「真的進了待歸檔／已存查」：系統的結案旗標、待歸檔資料夾（07）、整段相符的狀態或最後動作。
+            // 流程筆數變多不算（退文、續辦、後會也會變多）；含退回／不予／取消／撤回等字樣的一律不算
+            const NEG = /退|不予|取消|撤|未|否|駁/;
+            const statusOk = /^(?:已存查|存查|待歸檔|已歸檔|歸檔|已結案|結案)(?:[(（][^)）]*[)）])?$/.test(statusName)
+              || /[(（](?:已存查|待歸檔|已歸檔|已結案)[)）]$/.test(statusName);
             if (
               data.isClosed === 'Y'
               || data.isClosed === true
               || String(data.folderId || '') === '07'
-              || /(?<![待未不])(?:存查|結案|歸檔)/.test(String(data.statusName || ''))
-              || /(?<![待未不])(?:存查|結案|歸檔)/.test(lastAction)
-              || (Number(item.preFlowCount) > 0 && flows.length > Number(item.preFlowCount))
+              || (statusOk && !NEG.test(statusName))
+              || /^(?:存查|存查送件)$/.test(lastAction)
             ) {
               return 'closed';
             }
@@ -1222,9 +1247,16 @@
       { sel: 'select[name="q_caseno"]', label: '案次號' },
       { sel: 'input[name="q_fsYrlimit"]', label: '保存年限' },
     ];
+    // 「請選擇」「-1」「0」這類預設選項不算填好（正式系統的實際值格式未核對，不另外猜格式）
     const findMissingField = () => reqFields.find((f) => {
       const el = doc.querySelector(f.sel);
-      return !el || !String(el.value || '').trim();
+      const v = el ? String(el.value || '').trim() : '';
+      if (!v || /^(?:-1|0|null|undefined)$/i.test(v)) return true;
+      if (el.tagName === 'SELECT') {
+        const opt = el.options && el.options[el.selectedIndex];
+        if (!opt || /請選擇|--/.test(String(opt.textContent || ''))) return true;
+      }
+      return false;
     });
     let missing = findMissingField();
     if (missing) {
@@ -1236,7 +1268,7 @@
       }
     }
     if (missing) {
-      await pauseWithWarn(`文號 ${st.current} 的必填欄位「${missing.label}」空白或不存在`);
+      await pauseWithWarn(`文號 ${st.current} 的必填欄位「${missing.label}」空白或還是預設值（請選擇）`);
       return;
     }
     const submitBtn = doc.getElementById('updateSubmit');
