@@ -61,6 +61,7 @@ async function start() {
     text: () => d.body.textContent,
     hide: (no) => { for (const tr of [...d.querySelectorAll('#list tr')]) if (tr.textContent.includes(no)) tr.remove(); },
     result: (docNo, ok, msg = '') => local.set({ lastArchive: { docNo, ok, msg, ts: now } }),
+    submitted: (docNo, closed, closedTs = now) => local.set({ archiveSubmitted: { docNo, tabId: 99, ts: now, closed, closedTs } }),
     resume: async () => { d.querySelector('#gw-bb-resume').click(); await flush(); },
   };
 }
@@ -104,6 +105,36 @@ async function start() {
   await t.result(B, true);
   await t.wait(5000);
   check('結束訊息：共送出 1 件，並列出待確認的文號', !t.st() && /共送出 1 件/.test(t.text()) && new RegExp(`1 件[^。]*確認[^。]*${A}`).test(t.text()) && !/批次歸檔完成！/.test(t.text()));
+
+  // 新情境 5：已按歸檔確定但公文系統直接關窗沒來得及送 GW_ARCHIVE_DONE → 編輯視窗關閉＋該筆已從決行清單消失 → 自動算完成並送第二件
+  t = await start();
+  await t.submitted(A, false, 0);
+  t.hide(A);
+  await t.wait(8000);
+  check('已按確定但編輯視窗尚未關閉 → 不搶先算完成、不中斷簽章', !(t.st().done || []).includes(A) && t.sent.join() === A, t.bar());
+  await t.submitted(A, true);
+  await t.wait(6000);
+  check('已按確定且編輯視窗關閉＋清單已移除 → 自動算完成並續送第二件', (t.st().done || []).join() === A && t.sent.join() === `${A},${B}`, t.bar());
+  await t.result(B, true);
+  await t.wait(5000);
+  check('第二件也完成 → 顯示批次歸檔完成！共送出 2 件', !t.st() && /批次歸檔完成！共送出 2 件/.test(t.text()));
+
+  // 新情境 6：已按確定且編輯視窗關閉，但重整後該筆仍在清單上 → 立刻暫停提示未歸檔，不乾等 90 秒
+  t = await start();
+  t.store.archiveBatch.reloadedFor = A;
+  await t.submitted(A, true);
+  await t.wait(6000);
+  check('編輯視窗已關但公文仍在清單上 → 立即暫停並提示尚未歸檔', !!t.st() && t.st().paused === true && /還在決行清單上/.test(t.bar()) && t.sent.join() === A, t.bar());
+
+  // 新情境 7：進行中（未暫停）且清單已看不到第一件、沒收到回報時，點「▶ 檢查並續送」立刻轉暫停給提示，不再毫無反應
+  t = await start();
+  t.hide(A);
+  await t.resume();
+  await t.wait(500);
+  check('進行中按「檢查並續送」若公文已不在清單 → 立即提示並可按繼續送第二件', !!t.st() && t.st().paused === true && /已不在清單上/.test(t.bar()), t.bar());
+  await t.resume();
+  await t.wait(5000);
+  check('　接著按「看過了，繼續下一件」→ 立刻送出第二件', t.sent.join() === `${A},${B}`, t.sent.join());
 
   console.log(bad ? `✗ 共 ${bad} 項失敗` : '✓ 批次歸檔測試全部通過');
   process.exit(bad ? 1 : 0);

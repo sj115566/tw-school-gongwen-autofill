@@ -693,7 +693,7 @@ body.has-dock { padding-bottom: 92px; }
       <div class="brand-seal" aria-hidden="true">練習<br>專用</div>
       <div>
         <h1>公文自動填入練習場・高雄市學校版</h1>
-        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.71-kcg.1</p>
+        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.74-kcg.1</p>
       </div>
     </div>
     <span class="sim-note">全部是模擬畫面：文號、人名都是虛構的，按了也不會真的送出公文</span>
@@ -769,7 +769,7 @@ body.has-dock { padding-bottom: 92px; }
   </div>
   <div class="wrap foot-bottom">
     <p class="site-credit">練習場原作：<a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">阿凱老師</a>（桃園版）<span class="footer-dot" aria-hidden="true">・</span>高雄版改編：<a href="https://github.com/sj115566/tw-school-gongwen-autofill" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">sj115566</a></p>
-    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.71-kcg.1｜畫面中的學校、人名、文號都是虛構的</p>
+    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.74-kcg.1｜畫面中的學校、人名、文號都是虛構的</p>
   </div>
 </footer>
 
@@ -939,7 +939,7 @@ body.has-dock { padding-bottom: 92px; }
   // ---------- 模擬畫面：Chrome 擴充功能頁 ----------
   function rExt(x) {
     const card = x.loaded
-      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.71-kcg.1</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
+      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.74-kcg.1</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
       : `<p class="ce-empty">${x.dev ? '按上方「載入未封裝項目」加入擴充功能' : '這裡會列出自己載入的擴充功能'}</p>`;
     return `<div class="sys cext"><div class="ce-top"><strong>擴充功能</strong><div class="ce-search">🔍 搜尋擴充功能</div><span class="ce-dev" data-t="dev-toggle">開發人員模式 <span class="sw ${x.dev ? 'on' : ''}"><i></i></span></span></div>${x.dev ? '<div class="ce-tools"><button class="ce-btn" data-t="load-unpacked">載入未封裝項目</button><button class="ce-btn">封裝擴充功能</button><button class="ce-btn">更新</button></div>' : ''}<div class="ce-cards">${card}</div>${x.picker ? rPicker(x) : ''}</div>`;
   }

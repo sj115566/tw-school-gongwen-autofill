@@ -38,9 +38,10 @@ def main():
                 page.goto(f"chrome-extension://{ext_id}/options.html", wait_until="domcontentloaded")
                 page.wait_for_selector("#help-open")
                 # Wait for first-time spotlight tour (opens at 400ms) and close it cleanly
-                # 機器忙的時候導覽會晚一點才出現：最多等 3 秒，出現就按「跳過」
+                # 機器忙的時候（例如同時跑兩個瀏覽器測試）導覽可能超過 3 秒才出現、蓋住後面的按鈕：
+                # 全新設定頁一定會跳導覽，所以最多等 10 秒，一出現就按「跳過」
                 try:
-                    page.wait_for_selector("#tut-overlay.show #tut-skip", state="visible", timeout=3000)
+                    page.wait_for_selector("#tut-overlay.show #tut-skip", state="visible", timeout=10000)
                     page.click("#tut-skip")
                     page.wait_for_selector("#tut-overlay.show", state="detached", timeout=3000)
                 except Exception:
@@ -92,18 +93,34 @@ def main():
 
                 to_input.fill("a@smes.tyc.edu.tw，b@smes.tyc.edu.tw")
                 to_input.blur()
+                # Verify saveFolderFormat selector defaults to docno_title, persists across reload, and exports cleanly
+                assert page.input_value("#save-folder-format") == "docno_title", page.input_value("#save-folder-format")
+                page.select_option("#save-folder-format", "date_subject")
                 page.click("#save")
                 page.wait_for_function("() => (document.querySelector('#msg')?.textContent || '').includes('已儲存')", timeout=3000)
                 assert "已儲存" in (page.text_content("#msg") or "")
 
-                # Verify export checkbox default unchecked & clean export strips emailGroups
+                # Verify export checkbox default unchecked & clean export strips emailGroups while keeping saveFolderFormat
                 assert not page.is_checked("#export-with-groups"), "export-with-groups should default unchecked"
                 with page.expect_download() as dl_info:
                     page.click("#export")
                 dl_path = dl_info.value.path()
                 exported = json.loads(pathlib.Path(dl_path).read_text(encoding="utf-8"))
                 assert "emailGroups" not in exported, f"exported should strip emailGroups: {exported.keys()}"
-                print("通過：匯出設定檔預設自動去除轉寄群組信箱")
+                assert exported.get("saveFolderFormat") == "date_subject", exported
+                # Verify persistence across page reload and Service Worker folder builder
+                page.reload(wait_until="domcontentloaded")
+                page.wait_for_function("() => document.querySelector('#save-folder-format')?.value === 'date_subject'", timeout=3000)
+                sw_folder = sw.evaluate("""async () => {
+                  const cfg = (await chrome.storage.local.get('gwConfig')).gwConfig || {};
+                  return self.GongwenParser.buildSaveFolder(
+                    { date: '中華民國115年9月15日', subject: '為編製本局115年9月會計月報需要，請查照。' },
+                    { docNo: '1150000457', date: '115/09/16', subject: '為編製本局115年9月會計月報需要，請查照。' },
+                    { saveFolderFormat: cfg.saveFolderFormat }
+                  ).path;
+                }""")
+                assert sw_folder == "公文/115年09月/1150915_為編製本局115年9月會計月報需要，請查照", sw_folder
+                print("通過：匯出設定檔預設自動去除轉寄群組信箱，且「存檔資料夾命名格式」可儲存、重整保留並於背景套用")
 
                 # Director presets check (6 directors + hr_dir has no self co-unit + allowDecisionSend toggle)
                 dir_count = page.locator("[data-director-preset]").count()
@@ -252,6 +269,31 @@ def main():
                 odis.click("#gw-bb-stop")
                 odis.wait_for_timeout(150)
                 print("通過：批次歸檔完成第 1 件後不依賴整頁重整，自動推進至第 2 件（1/2）")
+
+                # Regression v1.9.73: 編輯視窗按下核對過的歸檔「確定」（GW_ARCHIVE_SUBMITTING）後直接被公文系統關閉、來不及送 GW_ARCHIVE_DONE，
+                # background.js 的 chrome.tabs.onRemoved 應自動標記 archiveSubmitted.closed=true，配合清單已移除該文號自動推進至第 2 件
+                odis.click(".gw-btn.batch-archive")
+                odis.wait_for_selector("#gw-bm-all")
+                odis.click("#gw-bm-all")
+                odis.click("#gw-bm-go")
+                odis.wait_for_selector("#gw-batch-bar")
+                edms_fast = ctx.new_page()
+                edms_fast.on("pageerror", lambda e: errors.append(str(e)))
+                edms_fast.route("https://edms.tycg.gov.tw/DocEditorHome*", lambda route: route.fulfill(
+                    content_type="text/html; charset=utf-8",
+                    body="<!doctype html><html><body><div><span>傳送歸檔</span><span>文號1150001111</span></div></body></html>"
+                ))
+                edms_fast.goto("https://edms.tycg.gov.tw/DocEditorHome?fast_close=1", wait_until="domcontentloaded")
+                edms_fast.wait_for_function("() => !!document.getElementById('gw-sign-host')", timeout=8000)
+                # 模擬 edms-main.js 按下「確定」當下發出 GW_ARCHIVE_SUBMITTING，接著公文系統立刻關閉視窗且清單移除 1150001111
+                edms_fast.evaluate("() => window.postMessage({ type: 'GW_ARCHIVE_SUBMITTING' }, '*')")
+                page.wait_for_function("async () => { const r = await chrome.storage.local.get('archiveSubmitted'); return r.archiveSubmitted && r.archiveSubmitted.docNo === '1150001111' && r.archiveSubmitted.closed === false; }", timeout=4000)
+                odis.evaluate("() => { for (const tr of document.querySelectorAll('tr')) if (tr.textContent.includes('1150001111')) tr.remove(); }")
+                edms_fast.close()
+                odis.wait_for_function("() => (document.querySelector('#gw-batch-bar')?.textContent || '').includes('1/2') && (document.querySelector('#gw-batch-bar')?.textContent || '').includes('1150002222')", timeout=6000)
+                odis.click("#gw-bb-stop")
+                odis.wait_for_timeout(150)
+                print("通過：編輯視窗按確定後若直接關閉來不及回報 GW_ARCHIVE_DONE，背景偵測關窗＋清單已移除後自動續送第 2 件（1/2）")
 
                 # Regression: 決行公文 without OpenPopMenuUser on 主旨 + 決行日期/決行單位/決行長官 columns should NOT misread them as 批示
                 commit2 = ctx.new_page()

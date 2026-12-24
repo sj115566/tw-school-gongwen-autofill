@@ -333,4 +333,105 @@ for (const kw of ['h1、h2', '直接放網址', 'Email', 'title 只能寫', '不
   console.log('通過：apple.co / pse.is / aka.ms / .ai 裸短網址與冒號跨行轉無障礙超連結');
 }
 
+// 存檔資料夾命名格式（文號在前／發文日期在前精簡或完整主旨／發文日期＋文號）與日期容錯
+{
+  assert.strictEqual(P.rocDateCompact('中華民國115年9月15日'), '1150915');
+  assert.strictEqual(P.rocDateCompact('中華民國 115 年 9 月 5 日'), '1150905');
+  assert.strictEqual(P.rocDateCompact('115/09/15'), '1150915');
+  assert.strictEqual(P.rocDateCompact('2026-09-15'), '1150915');
+  assert.strictEqual(P.rocDateCompact('無效日期'), '');
+
+  const gAcc = {
+    agency: '桃園市政府教育局',
+    docType: '函',
+    date: '中華民國115年9月15日',
+    docNo: '桃教會字第1150000457號',
+    subject: '為編製本局115年9月會計月報需要，請貴校協助查填115年度9月「重大計畫預算執行績效分析表」，並請依說明事項配合辦理，請查照。',
+  };
+  const metaAcc = {
+    docNo: '1150000457',
+    date: '115/09/16',
+    subject: gAcc.subject,
+    agency: gAcc.agency,
+  };
+
+  // 預設 docno_title：與既有用戶原行為完全一致
+  assert.strictEqual(
+    P.buildSaveFolder(gAcc, metaAcc).path,
+    '公文/115年09月/1150000457_編製本局115年9月會計月報需要'
+  );
+  // date_title：發文日期在前＋精簡主旨
+  assert.strictEqual(
+    P.buildSaveFolder(gAcc, metaAcc, { saveFolderFormat: 'date_title' }).path,
+    '公文/115年09月/1150915_編製本局115年9月會計月報需要'
+  );
+  // date_subject：發文日期在前＋完整主旨（保留「重大計畫預算執行績效分析表」）
+  assert.strictEqual(
+    P.buildSaveFolder(gAcc, metaAcc, { saveFolderFormat: 'date_subject' }).path,
+    '公文/115年09月/1150915_為編製本局115年9月會計月報需要，請貴校協助查填115年度9月「重大計畫預算執行績效分析表」，並請依說明事項配合辦理，請查照'
+  );
+  // date_docno_title：發文日期＋文號＋精簡主旨
+  assert.strictEqual(
+    P.buildSaveFolder(gAcc, metaAcc, { saveFolderFormat: 'date_docno_title' }).path,
+    '公文/115年09月/1150915_1150000457_編製本局115年9月會計月報需要'
+  );
+  // 跨月來文（8/31 發文、9/1 收文）：預設沿用清單收文月，發文日期模式改依發文年月歸類
+  const gCross = { ...gAcc, date: '中華民國115年8月31日' };
+  const metaCross = { ...metaAcc, date: '115/09/01' };
+  assert.strictEqual(P.buildSaveFolder(gCross, metaCross, { saveFolderFormat: 'docno_title' }).month, '115年09月');
+  assert.strictEqual(P.buildSaveFolder(gCross, metaCross, { saveFolderFormat: 'date_title' }).path, '公文/115年08月/1150831_編製本局115年9月會計月報需要');
+  // 掃描檔無解析文字（g=null）→ 改用清單日期；連日期都沒有 → 退回文號不出現開頭底線
+  assert.strictEqual(P.buildSaveFolder(null, metaAcc, { saveFolderFormat: 'date_title' }).path, '公文/115年09月/1150916_編製本局115年9月會計月報需要');
+  assert.strictEqual(P.buildSaveFolder(null, { docNo: '1150000457', date: '', subject: '測試主旨' }, { saveFolderFormat: 'date_title', now: new Date(2026, 8, 1) }).path, '公文/115年09月/1150000457_測試主旨');
+  // 超長完整主旨安全截斷且不留孤立標點；未知格式自動退回預設
+  const longSubj = '為辦理本市115學年度第一學期國民中小學各領域教師專業成長研習暨課程計畫審查作業，請各校於規定日期前完成線上填報與紙本核章資料上傳作業，逾期不候，請查照。';
+  const longRes = P.buildSaveFolder({ date: '中華民國115年9月15日', subject: longSubj }, metaAcc, { saveFolderFormat: 'date_subject' });
+  assert.ok(longRes.folderName.startsWith('1150915_') && longRes.folderName.length <= 76 && !/[，,、；;：:（(「『_\-]$/.test(longRes.folderName), longRes.folderName);
+  assert.strictEqual(P.normSaveFolderFormat('unknown'), 'docno_title');
+  // 本文檔名：PDF 沒讀到發文日期但清單有日期時，使用 fallbackDate
+  assert.strictEqual(
+    P.mainDocFileName({ docType: '函', date: '', subject: '轉知研習，請查照。' }, { includeDocNoInMain: true, fallbackDate: '115/09/15' }),
+    '1150915函-研習（公文）.pdf'
+  );
+  console.log('通過：存檔資料夾 4 種命名格式（文號／發文日期／完整主旨／日期＋文號）與跨月／掃描檔容錯');
+}
+
+// 標題尾巴的「原函與活動消息1份」要整串去掉，書名號裡面和沒有份數的不動（2026-12-24 自強國中實測回饋）
+{
+  const t = (subject) => P.buildTitle({ agency: '桃園市政府教育局', subject });
+  assert.strictEqual(t('檢送教育部轉知「116年iWIN網路內容防護機構 - 網路安全校園宣導」原函與活動消息1份，請查照。'),
+    '教育部轉知「116年iWIN網路內容防護機構 - 網路安全校園宣導」');
+  assert.strictEqual(t('檢送教育部「某活動」原函影本1份，請查照。'), '教育部「某活動」');
+  assert.strictEqual(t('檢送「某競賽」實施計畫及報名表各1份，請查照。'), '「某競賽」');
+  assert.strictEqual(t('檢送「某研習」之簡章、海報及報名表各乙份，請查照。'), '「某研習」');
+  assert.strictEqual(t('檢送某研習簡章及報名表各1份，請查照。'), '某研習簡章及報名表', '沒有書名號時只去掉「各1份」');
+  // 不可誤刪：書名號後面接的是真正的內容，或沒有寫份數
+  assert.strictEqual(t('檢送「某競賽」成果發表會簡章1份，請查照。'), '「某競賽」成果發表會');
+  assert.strictEqual(t('轉知「某競賽」報名表填寫說明會，請查照。'), '「某競賽」報名表填寫說明會');
+  assert.strictEqual(t('檢送本校科技中心辦理「某活動」實施計畫，請查照。'), '桃園市政府教育局科技中心辦理「某活動」實施計畫');
+  console.log('通過：標題尾巴的原函、簡章、報名表等附件清單整串去掉');
+}
+
+// 活動日期已過要提醒；發文日以前的日期多半是引用別的公文，不算（2026-12-24）
+{
+  const now = new Date(2026, 11, 24, 14, 58, 0);
+  const doc = (text, extra = {}) => ({
+    date: '中華民國115年12月16日', subject: '檢送「某活動」1份，請查照。', sectionOrder: ['說明'],
+    paragraphs: { 說明: [{ text: '一、依據教育部115年12月14日臺教資通字第1150000000號函辦理。' }, { text }] }, ...extra,
+  });
+  const past = P.guessDisableTime(doc('二、旨揭活動自即日起至115年12月20日止，貴校得洽主辦單位申請。'), now);
+  assert.ok(/115年12月20日/.test(past.warning) && /已經過了/.test(past.warning), JSON.stringify(past));
+  assert.strictEqual(past.value, '2027-01-14 14:58:00', '過期時仍先給預設 21 天，不可填成過去的時間');
+  const noYear = P.guessDisableTime(doc('二、請於12月20日前完成報名。'), now);
+  assert.ok(/115年12月20日/.test(noYear.warning), '沒寫年份也要認得');
+  const none = (r, why) => assert.ok(!r.warning, why + '：' + JSON.stringify(r));
+  none(P.guessDisableTime(doc('二、活動至115年12月31日止。'), now), '還沒到期');
+  none(P.guessDisableTime(doc('二、報名至115年12月20日止，活動日期116年1月10日。'), now), '還有未來日期');
+  none(P.guessDisableTime(doc('二、活動至115年12月24日止。'), now), '最後一天當天還沒過');
+  none(P.guessDisableTime(doc('二、本局115年11月3日函諒達。'), now), '發文日以前的日期是引用別的公文');
+  none(P.guessDisableTime(doc('二、請鼓勵師生參加。'), now), '沒有日期');
+  none(P.guessDisableTime(doc('二、活動至115年12月20日止。', { date: '' }), now), '讀不到發文日期就不猜');
+  console.log('通過：活動日期已過會提醒，引用舊公文的日期不誤報');
+}
+
 console.log('\n單元測試全部通過');

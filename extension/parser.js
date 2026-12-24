@@ -305,6 +305,8 @@
   }
 
   // ---------- 4. 標題 ----------
+  const TITLE_PAPER = '(?:(?:原函|來函|函文|公文|函)(?:影本)?|活動(?:消息|訊息|資訊|簡章|辦法|計畫|海報)|(?:宣導|宣傳)?(?:海報|文宣|單張)|實施(?:計畫|要點)|計畫|簡章|辦法|須知|報名(?:表|簡章)|課程表|議程|流程表|附件|資料|文件|DM)';
+  const RE_TITLE_PAPERS = new RegExp('([」』])\\s*(?:之|的)?\\s*' + TITLE_PAPER + '(?:\\s*[及與和暨、]\\s*' + TITLE_PAPER + ')*\\s*各?\\s*(?:乙|一|1)\\s*[份則]$', 'i');
   function buildTitle(g) {
     let s = g.subject || '';
     // 去掉尾巴的公文套語
@@ -324,8 +326,10 @@
     if (city) s = s.replace(/^本[市縣]/, city);
     s = s.replace(/[（(]\s*如附件\s*[)）]/g, '');
     s = s.replace(/(?:乙|一|1)\s*案$/, '').replace(/之相關事宜$|相關事宜$|事宜$/, '');
-    // 「…研習營」簡章一份」→「…研習營」」
-    s = s.replace(/(?:簡章|實施計畫|計畫|海報|資料|文件)?\s*(?:乙|一|1)\s*[份則]$/, '');
+    // 「…宣導」原函與活動消息1份」→「…宣導」」：書名號後面整串都是附件名稱、又寫了份數，才整串去掉
+    s = s.replace(RE_TITLE_PAPERS, '$1');
+    // 「…研習營」簡章一份」→「…研習營」」；「簡章及報名表各1份」只去掉「各1份」
+    s = s.replace(/(?:\s*各|(?:簡章|實施計畫|計畫|海報|資料|文件)?)\s*(?:乙|一|1)\s*[份則]$/, '');
     s = s.replace(/^[「『]/, (m) => m).trim();
     // 去掉後只剩「辦理…」「與…合作」時，補上發文機關名稱
     if (selfRef && /^(?:辦理|舉辦|主辦|訂於|將於|於|與|和|偕同|聯合)/.test(s) && g.agency) s = g.agency + s;
@@ -722,7 +726,17 @@
       return { value: fmt(max), reason: '公文中最晚的日期當天結束時下架' };
     }
     const d = new Date(now.getTime() + fallbackDays * 86400000);
-    return { value: fmt(d), reason: `公文內沒有未來日期，預設 ${fallbackDays} 天後下架` };
+    const out = { value: fmt(d), reason: `公文內沒有未來日期，預設 ${fallbackDays} 天後下架` };
+    // 發文日之後的日期都過了＝活動或報名可能已截止；發文日以前的多半是引用別的公文，不算
+    const issued = docDate[1] ? rocToDate(docDate[1], docDate[2], docDate[3]) : null;
+    const passed = issued ? dates.filter((x) => x && x > issued) : [];
+    if (passed.length) {
+      const last = new Date(Math.max(...passed.map((x) => x.getTime())));
+      const lastText = `${last.getFullYear() - 1911}年${last.getMonth() + 1}月${last.getDate()}日`;
+      out.warning = `⏰ 公文裡最晚的日期 ${lastText}已經過了，活動或報名可能已截止，請先確認還要不要公告`;
+      out.reason = `公文裡最晚的日期 ${lastText}已經過了，先預設 ${fallbackDays} 天後下架`;
+    }
+    return out;
   }
 
   // ---------- 9. 附檔改名與附檔無障礙檢查 ----------
@@ -846,12 +860,17 @@
     return sanitizeFileName(stem.trim() + tag) + ext;
   }
 
-  // 民國日期簡碼：「中華民國115年12月15日」→「1151215」
+  // 民國日期簡碼：「中華民國115年12月15日」「115/12/15」「2026-12-15」→「1151215」
   function rocDateCompact(dateStr) {
-    const s = String(dateStr || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-    const m = s.match(/(\d{2,3})\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})/);
+    const s = String(dateStr || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
+    const m = s.match(/(?<!\d)(\d{2,4})[年/.\-](\d{1,2})[月/.\-](\d{1,2})/);
     if (!m) return '';
-    return m[1] + String(m[2]).padStart(2, '0') + String(m[3]).padStart(2, '0');
+    let y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    if (y > 1911) y -= 1911;
+    if (y <= 0 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+    return String(y) + String(mo).padStart(2, '0') + String(d).padStart(2, '0');
   }
 
   // 精簡公文核心主題（優先取「…」中的活動名稱，避免檔名過長把結尾截斷）
@@ -937,16 +956,67 @@
     return applyFormatTag(outName, !!opts.appendFileType);
   }
 
-  // 公文本文（…_print.pdf）的檔名；opts 可選：{ includeDocNoInMain, appendFileType }
+  // 公文本文（…_print.pdf）的檔名；opts 可選：{ includeDocNoInMain, appendFileType, fallbackDate }
   function mainDocFileName(g, opts = {}) {
     let base = (buildTitle(g) || '公文') + '（公文）';
     if (opts.includeDocNoInMain && g) {
-      const dt = rocDateCompact(g.date);
+      const dt = rocDateCompact(g.date) || rocDateCompact(opts.fallbackDate);
       const docType = g.docType || '函';
       if (dt) base = `${dt}${docType}-${base}`;
       else if (g.docNo) base = `${String(g.docNo).replace(/\s+/g, '')}-${base}`;
     }
     return applyFormatTag(sanitizeFileName(base) + '.pdf', !!opts.appendFileType);
+  }
+
+  // ---------- 9b. 存檔資料夾命名格式（下載／公文／年月／…） ----------
+  const SAVE_FOLDER_FORMATS = ['docno_title', 'date_title', 'date_subject', 'date_docno_title'];
+  function normSaveFolderFormat(v) {
+    return SAVE_FOLDER_FORMATS.includes(v) ? v : 'docno_title';
+  }
+  function cleanFolderSegment(s, n) {
+    return String(s || '')
+      .replace(/[\\/:*?"<>|\r\n\t]+/g, '_')
+      .replace(/\s+/g, '')
+      .replace(/[.。]+$/, '')
+      .slice(0, n)
+      .replace(/[，,、；;：:（(「『_\-]+$/, '');
+  }
+  function rocMonthFolder(dateStr, now) {
+    const s = String(dateStr || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
+    const m = s.match(/(?<!\d)(\d{2,4})[年/.\-](\d{1,2})/);
+    if (m) {
+      let y = Number(m[1]);
+      const mo = Number(m[2]);
+      if (y > 1911) y -= 1911;
+      if (y > 0 && mo >= 1 && mo <= 12) return `${y}年${String(mo).padStart(2, '0')}月`;
+    }
+    const d = now instanceof Date ? now : new Date();
+    return `${d.getFullYear() - 1911}年${String(d.getMonth() + 1).padStart(2, '0')}月`;
+  }
+  // 依設定組合「下載／公文／年月／資料夾」路徑；預設 docno_title 與既有用戶行為完全一致
+  function buildSaveFolder(g, meta = {}, opts = {}) {
+    const fmt = normSaveFolderFormat(opts.saveFolderFormat);
+    const m = meta || {};
+    const docNo = String(m.docNo || '').trim();
+    const gTitle = g && g.subject ? buildTitle(g) : '';
+    const metaTitle = m.subject ? (buildTitle({ subject: m.subject, agency: m.agency || '' }) || m.subject) : '';
+    const shortSubj = gTitle || metaTitle;
+    const fullSubj = String((g && g.subject) || m.subject || '').trim();
+    const dateCode = rocDateCompact(g && g.date) || rocDateCompact(m.date);
+    const useIssueMonth = fmt !== 'docno_title';
+    const month = rocMonthFolder(useIssueMonth ? ((g && g.date) || m.date) : (m.date || (g && g.date)), opts.now);
+    let leaf = '';
+    if (fmt === 'date_title') {
+      leaf = cleanFolderSegment([dateCode || docNo, cleanFolderSegment(shortSubj, 40)].filter(Boolean).join('_'), 70);
+    } else if (fmt === 'date_subject') {
+      leaf = cleanFolderSegment([dateCode || docNo, cleanFolderSegment(fullSubj || shortSubj, 68)].filter(Boolean).join('_'), 76);
+    } else if (fmt === 'date_docno_title') {
+      leaf = cleanFolderSegment([dateCode, docNo, cleanFolderSegment(shortSubj, 40)].filter(Boolean).join('_'), 70);
+    } else {
+      leaf = cleanFolderSegment([docNo, cleanFolderSegment(shortSubj, 40)].filter(Boolean).join('_'), 70);
+    }
+    const folderName = leaf || '未命名公文';
+    return { month, folderName, path: ['公文', month, folderName].join('/') };
   }
 
   // 附檔無障礙檢查（WCAG 2.4.4 連結目的明確＋圖片替代文字提醒）
@@ -1238,6 +1308,7 @@
     guessTag, guessDisableTime, renameAttachment, sanitizeFileName, isMainDocName, looksLikeGongwen,
     markerLevel, cleanText, parseAttachmentMap, parseBodyAttachmentNames, isMeaninglessAttachName,
     applyFormatTag, checkAttachmentA11y, attachIndex, mainDocFileName, joinParagraphs, shortTopicName,
+    rocDateCompact, normSaveFolderFormat, rocMonthFolder, buildSaveFolder,
     extractAttachmentTitle, isNoiseAttachment, speedPrefix, buildEmailDraft, buildCalendarUrl,
   };
   root.GongwenParser = api;

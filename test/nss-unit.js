@@ -92,5 +92,81 @@ test('NSS 填表程式與面板絕不包含自動點擊「發布」或「存為�
   assert.ok(!/截圖傳給\s*[A-Za-z]/.test(panelSrc) && !/截圖傳給\s*[A-Za-z]/.test(nssSrc), '不可殘留特定個人稱呼');
 });
 
-console.log(results.join('\n'));
-process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
+// 只貼首頁的 NSS 學校：以前會被帶到 XOOPS 舊網址變成 404，現在要認出來並請老師改貼公告頁（2026-12-24 自強國中實測回饋）
+async function testAsync(name, fn) {
+  try { await fn(); results.push(`通過：${name}`); } catch (e) { results.push(`失敗：${name}（${e && e.message || e}）`); }
+}
+function loadBg({ pages = {}, store = {} }) {
+  const code = bgSrc.slice(bgSrc.indexOf('function normalizeCreateUrl'), bgSrc.indexOf('function openDb')) +
+    bgSrc.slice(bgSrc.indexOf('async function handleHandoff'), bgSrc.indexOf('\n}\n', bgSrc.indexOf('async function handleHandoff')) + 3) +
+    bgSrc.slice(bgSrc.indexOf('async function openSchoolCreate'), bgSrc.indexOf('\n}\n', bgSrc.indexOf('async function openSchoolCreate')) + 3);
+  const log = { tabs: [], options: 0, saved: 0 };
+  const chrome = {
+    storage: { local: {
+      get: async (k) => Object.fromEntries([].concat(k).filter((x) => x in store).map((x) => [x, store[x]])),
+      set: async (o) => { Object.assign(store, o); },
+    } },
+    tabs: { create: async (o) => { log.tabs.push(o.url); } },
+    runtime: { openOptionsPage: () => { log.options++; } },
+  };
+  const fetch = async (url) => {
+    const p = pages[url];
+    if (!p) return { ok: false, url, text: async () => '' };
+    return { ok: true, url: p.url || url, text: async () => p.html || '' };
+  };
+  const api = new Function('chrome', 'fetch', 'DEFAULT_CREATE_URL', 'dbDo', 'saveCopies',
+    code + '\nreturn { handleHandoff, openSchoolCreate };')(chrome, fetch, '', async () => {}, async () => { log.saved++; return { saved: 1, folder: 'x' }; });
+  return { api, log, store };
+}
+const HOST = 'https://www.demo.tyc.edu.tw';
+const NSS_PAGE = HOST + '/nss/s/main/p/staff1';
+const NSS_HOME = { [HOST + '/']: { url: HOST + '/nss/p/index', html: '<script src="/nss/core?v=4"></script>' } };
+const XOOPS_HOME = { [HOST + '/']: { html: '<a href="/modules/school/index.php?department_id=5&page_id=12&type=news">教務處</a><a href="https://www.other.tyc.edu.tw/nss/s/main/p/index">友校</a>' } };
+const files = [{ name: 'a_print.pdf', b64: '' }];
+
+(async () => {
+  await testAsync('設定頁「前往新增公告頁」：NSS 學校只貼首頁時不開 404 舊網址，改提示貼公告頁', async () => {
+    for (const createUrl of [HOST, HOST + '/nss']) {
+      const { api, log } = loadBg({ pages: NSS_HOME });
+      const r = await api.openSchoolCreate({ createUrl });
+      assert.strictEqual(r.ok, false);
+      assert.ok(/NSS/.test(r.error) && /公告頁/.test(r.error), r.error);
+      assert.deepStrictEqual(log.tabs, []);
+    }
+  });
+  await testAsync('公文系統「📤 送校網」：NSS 學校只貼首頁時打開設定頁提示，不存檔也不開 404', async () => {
+    const { api, log, store } = loadBg({ pages: NSS_HOME, store: { gwConfig: { createUrl: HOST } } });
+    await assert.rejects(api.handleHandoff({ action: 'post', files }), /NSS[\s\S]*公告頁/);
+    assert.deepStrictEqual([log.tabs.length, log.options, log.saved], [0, 1, 0]);
+    assert.ok(store.needCreateUrlHint);
+    const diagSrc = fs.readFileSync(path.join(ROOT, 'extension', 'diag.js'), 'utf8');
+    assert.ok(/\['D09', \/NSS 校網，只貼首頁\//.test(diagSrc) && /NSS 校網，只貼首頁/.test(bgSrc), '問題資訊要有對應的錯誤代碼');
+  });
+  await testAsync('NSS 學校只貼首頁但已記住公告頁時，直接用記住的公告頁', async () => {
+    const a = loadBg({ pages: NSS_HOME, store: { createUrl: NSS_PAGE, gwConfig: { createUrl: HOST } } });
+    await a.api.handleHandoff({ action: 'post', files });
+    assert.deepStrictEqual(a.log.tabs, [NSS_PAGE + '#gongwen-handoff']);
+    const b = loadBg({ pages: NSS_HOME, store: { createUrl: NSS_PAGE } });
+    assert.strictEqual((await b.api.openSchoolCreate({ createUrl: HOST })).url, NSS_PAGE);
+    // 別校的記憶不可以拿來用
+    const c = loadBg({ pages: NSS_HOME, store: { createUrl: 'https://www.other.tyc.edu.tw/nss/s/main/p/staff1' } });
+    assert.strictEqual((await c.api.openSchoolCreate({ createUrl: HOST })).ok, false);
+  });
+  await testAsync('XOOPS 學校照舊自動偵測，連不上首頁時也維持原本備援', async () => {
+    const x = loadBg({ pages: XOOPS_HOME });
+    assert.strictEqual((await x.api.openSchoolCreate({ createUrl: HOST })).url, HOST + '/modules/school/index.php?op=school_content_create&department_id=5&page_id=12&type=news');
+    const off = loadBg({});
+    assert.strictEqual((await off.api.openSchoolCreate({ createUrl: HOST })).url, HOST + '/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news');
+  });
+  await testAsync('設定頁與說明都有寫 NSS 要貼公告頁，不再只叫人貼首頁', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'extension', 'options.html'), 'utf8');
+    for (const [name, re] of [['欄位說明', /<label class="f">貴校校網網址[^\n]*NSS/], ['欄位提示', /id="create-url-hint">[^\n]*NSS[^\n]*公告頁/], ['送校網提示條', /id="url-needed-bar"[\s\S]{0,400}NSS/]]) {
+      assert.ok(re.test(html), name + '要提到 NSS');
+    }
+    assert.ok(/sel: '#sec-me'[^\n]*NSS/.test(optSrc), '導覽第一步要提到 NSS');
+  });
+  test('面板會顯示活動過期提醒', () => assert.ok(/dis\.warning/.test(panelSrc)));
+
+  console.log(results.join('\n'));
+  process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
+})();

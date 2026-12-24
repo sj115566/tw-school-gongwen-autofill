@@ -205,6 +205,30 @@ def test_chief(pw):
         cleared_auto = page.evaluate("async () => (await chrome.storage.local.get('createUrl')).createUrl || ''")
         check('切換處室並改回首頁儲存時，自動清除舊處室記憶', cleared_auto == '', repr(cleared_auto))
 
+        # NSS 學校只貼首頁（2026-12-24 自強國中回饋）：按「前往新增公告頁」要提示改貼公告頁，不開 404 舊網址
+        # 背景程式的連線用假回應代替，不會真的連到學校網站
+        sw.evaluate('''() => {
+          self.__realFetch = self.fetch;
+          self.fetch = async () => ({ ok: true, url: 'https://www.demo.tyc.edu.tw/nss/p/index', text: async () => '<script src="/nss/core?v=4"></script>' });
+        }''')
+        tabs_before = len(ctx.pages)
+        page.fill('#create-url', 'https://www.demo.tyc.edu.tw')
+        page.click('#test-create-url')
+        page.wait_for_function("() => /NSS/.test(document.querySelector('#msg').textContent)", timeout=5000)
+        nss_home = page.evaluate('''() => ({
+          msg: document.querySelector('#msg').textContent,
+          bad: document.querySelector('#create-url').classList.contains('bad'),
+          btn: document.querySelector('#test-create-url').disabled,
+        })''')
+        check('NSS 學校只貼首頁時提示改貼公告頁，且不開新分頁', '公告頁' in nss_home['msg'] and nss_home['bad'] and not nss_home['btn'] and len(ctx.pages) == tabs_before, str(nss_home))
+        sw.evaluate('() => { self.fetch = self.__realFetch; }')
+        page.fill('#create-url', 'https://www.demo.tyc.edu.tw/nss/p/index')
+        idx_hint = page.locator('#create-url-hint').text_content()
+        check('貼到 NSS 首頁（/nss/p/index）時提醒這是首頁', '首頁' in idx_hint and '公告頁' in idx_hint, idx_hint)
+        page.fill('#create-url', 'https://www.demo.tyc.edu.tw/nss/s/main/p/staff1')
+        pg_hint = page.locator('#create-url-hint').text_content()
+        check('貼 NSS 處室公告頁時顯示已指定', '已指定 NSS 校網公告頁' in pg_hint, pg_hint)
+
         # 寬桌機 1900px + 深色 OS 預設仍為淺色 + 手動切換深色 + 手機 375px 無溢出
         page.emulate_media(color_scheme='dark')
         page.set_viewport_size({'width': 1900, 'height': 950})

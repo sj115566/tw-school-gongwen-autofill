@@ -266,7 +266,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
     <button type="button" class="btn" id="open-extensions">🧩 前往擴充功能頁</button>
   </div>
   <div class="upd-bar guide" id="url-needed-bar" hidden role="status" aria-live="polite">
-    <p>📢 <b>剛剛按「📤 送校網」還不知道貴校校網網址！</b>請在下方「貴校校網網址」貼上貴校首頁（例如 <code>https://www.smes.tyc.edu.tw</code>）→ 按「💾 儲存並套用」，也可點「🚀 前往貴校新增公告頁」立刻確認右下角綠色按鈕已常駐。</p>
+    <p>📢 <b>剛剛按「📤 送校網」還找不到貴校的公告頁！</b>請在下方「貴校校網網址」貼上貴校首頁（例如 <code>https://www.smes.tyc.edu.tw</code>；<b>NSS 校網</b>只貼首頁到不了，請改貼<b>處室公告頁</b>的整串網址，像 <code>https://貴校網址/nss/s/main/p/staff1</code>）→ 按「💾 儲存並套用」，也可點「🚀 前往貴校新增公告頁」立刻確認右下角綠色按鈕已常駐。</p>
   </div>
   <div class="welcome" id="welcome" hidden>
     <h2>👋 第一次使用，只要填一次</h2>
@@ -298,22 +298,30 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
             <input type="text" id="title" placeholder="例如：教學組長" autocomplete="off">
           </label>
         </div>
-        <label class="f">貴校校網網址 <small>選填｜只要貼桃園市學校首頁網址即可</small>
+        <label class="f">貴校校網網址 <small>選填｜XOOPS 校網貼首頁，NSS 校網貼處室公告頁</small>
           <input type="text" id="create-url" placeholder="例如：https://www.ltes.tyc.edu.tw" autocomplete="off">
         </label>
-        <p class="hint" id="create-url-hint">只要貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw）就好，不用貼後面一長串公告網址；若貴校不是桃園市 XOOPS 校網可留空，不影響簽辦、存檔與歸檔。</p>
+        <p class="hint" id="create-url-hint">XOOPS 校網貼首頁就好（如 https://www.ltes.tyc.edu.tw）；NSS 校網（網址裡有 /nss/）請貼處室公告頁的整串網址（如 https://貴校網址/nss/s/main/p/staff1）。不確定是哪一種，先貼首頁再按下方按鈕，小幫手會幫您認；其他校網可留空，不影響簽辦、存檔與歸檔。</p>
         <div class="row-act">
           <button class="btn sm" type="button" id="test-create-url">🚀 前往貴校新增公告頁（確認右下角綠色按鈕）</button>
         </div>
         <div class="opt-box">
-          <b>附檔命名偏好（無障礙選配）</b>
-          <label class="opt-chk">
-            <input type="checkbox" id="append-file-type">
-            <span>附檔名結尾標示檔案格式，例如 <code>(PDF)</code>、<code>(Excel)</code>、<code>(圖片)</code><small>若貴校校網列表預設隱藏副檔名、只靠圖示區分，勾選後可讓報讀軟體明確唸出格式</small></span>
+          <b>存檔與附檔命名偏好</b>
+          <label class="f">📥 公文「存檔」資料夾命名格式 <small>下載／公文／年月／底下的資料夾名稱（可選發文日期或文號在前）</small>
+            <select id="save-folder-format">
+              <option value="docno_title">文號_精簡主旨（預設，例：1150000457_研習實施計畫）</option>
+              <option value="date_title">發文日期_精簡主旨（例：1151215_研習實施計畫）</option>
+              <option value="date_subject">發文日期_完整主旨（例：1151215_為編製本局115年9月會計月報…）</option>
+              <option value="date_docno_title">發文日期_文號_精簡主旨（例：1151215_1150000457_研習實施計畫）</option>
+            </select>
           </label>
           <label class="opt-chk">
             <input type="checkbox" id="include-docno-main">
-            <span>公文本文檔名加上發文日期，例如 <code>1151215函-主旨（公文）.pdf</code><small>適合需要區分同主題多次來文或依日期排序的學校</small></span>
+            <span>公文本文檔名加上發文日期，例如 <code>1151215函-主旨（公文）.pdf</code><small>適合需要區分同主題多次來文或依日期排序的學校（套用於存檔、送校網與轉寄）</small></span>
+          </label>
+          <label class="opt-chk">
+            <input type="checkbox" id="append-file-type">
+            <span>附檔名結尾標示檔案格式，例如 <code>(PDF)</code>、<code>(Excel)</code>、<code>(圖片)</code><small>若貴校校網列表預設隱藏副檔名、只靠圖示區分，勾選後可讓報讀軟體明確唸出格式</small></span>
           </label>
           <label class="opt-chk">
             <input type="checkbox" id="allow-decision-send">
@@ -493,6 +501,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
         </h3>
         <div id="env-check-result" hidden style="margin:6px 0 10px;padding:8px 11px;border-radius:8px;background:var(--surface);border:1px solid var(--line);font-size:var(--fs-xs);white-space:pre-line"></div>
         <ul>
+          <li><b>📥 存檔資料夾命名可自選</b>：設定頁可自由切換「文號_精簡主旨」「發文日期_精簡主旨」「發文日期_完整主旨」「發文日期_文號_精簡主旨」，搭配公文本文加發文日期排序更清楚</li>
           <li><b>窄螢幕「⋯ 精簡模式」</b>：公文清單上方可一鍵切換精簡，把次常用按鈕收進 <code>⋯</code> 小選單，表格不再被撐高</li>
           <li><b>更新後一鍵重整卡片</b>：分頁開一整天遇到外掛自動升版，直接按黃卡上的「立即重整」就能繼續用，不再冒英文錯</li>
           <li><b>常用轉寄群組 ＋ 複製無障礙 HTML</b>：轉寄視窗可一鍵套用常用收件人群組，還能直接複製 AA/AAA 無障礙 HTML 貼去其他平台</li>
@@ -528,7 +537,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
       </details>
       <details class="qa">
         <summary>我們學校不是用桃園 XOOPS 校網，也能用嗎？</summary>
-        <p>可以！除了桃園 <b>XOOPS</b>，本版也已原生支援 <b>NSS（New SiteServer）</b> 校網（設定頁貼上 <code>/nss/...</code> 公告頁網址即可一鍵送校網）；其他縣市或校網也能使用簽辦、歸檔、存檔、<code>Alt+Shift+E</code> 轉寄 Email 與「<b>&lt;/&gt; 複製無障礙 HTML</b>」。</p>
+        <p>可以！除了桃園 <b>XOOPS</b>，本版也已原生支援 <b>NSS（New SiteServer）</b> 校網（設定頁要貼<b>處室公告頁</b>的整串網址，像 <code>https://貴校網址/nss/s/main/p/staff1</code>，只貼首頁到不了公告頁）；其他縣市或校網也能使用簽辦、歸檔、存檔、<code>Alt+Shift+E</code> 轉寄 Email 與「<b>&lt;/&gt; 複製無障礙 HTML</b>」。</p>
       </details>
       <details class="qa">
         <summary>公文分頁放了一整天沒關，突然點按鈕沒反應怎麼辦？</summary>

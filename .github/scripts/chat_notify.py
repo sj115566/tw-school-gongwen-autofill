@@ -16,6 +16,8 @@ import os
 import pathlib
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
 sys.stdout.reconfigure(encoding='utf-8')
@@ -23,6 +25,36 @@ REPO = os.environ.get('GITHUB_REPOSITORY', 'cagoooo/tw-school-gongwen-autofill')
 OWNER = REPO.split('/')[0]
 REPO_URL = f'https://github.com/{REPO}'
 STATE = pathlib.Path(os.environ.get('STATE_FILE', 'chat-watch-state.json'))
+GAP = 1.5  # Google Chat 同一個聊天室每秒大約只收 1 則，每則之間要停一下
+RETRY_WAITS = (2, 4, 8, 16)  # 被擋或對方暫時出錯時，等幾秒再試
+last_try = None
+
+
+class PushFailed(Exception):
+    def __init__(self, reason, busy):
+        super().__init__(reason)
+        self.busy = busy  # True＝對方太忙，後面的先不要再送
+
+
+def send(hook, data):
+    """送一則：和上一則隔開，太快被擋（429）或對方暫時出錯（5xx）就等一下再試。錯誤訊息不含網址。"""
+    global last_try
+    for wait in (*RETRY_WAITS, None):
+        if last_try is not None:
+            time.sleep(max(0, last_try + GAP - time.monotonic()))
+        last_try = time.monotonic()
+        try:
+            return http(hook, data, {'Content-Type': 'application/json; charset=utf-8'})
+        except urllib.error.HTTPError as e:
+            busy = e.code == 429 or e.code >= 500
+            if not busy or wait is None:
+                raise PushFailed(f'HTTPError {e.code}', busy) from None
+            after = str((e.headers or {}).get('Retry-After') or '')
+            wait = max(wait, min(int(after), 30) if after.isdigit() else 0)
+            print(f'對方回 {e.code}，{wait} 秒後再試')
+            time.sleep(wait)
+        except Exception as e:  # 連線中斷時不確定有沒有送到，不馬上重送
+            raise PushFailed(type(e).__name__, True) from None
 
 
 def http(url, data=None, headers=None):
@@ -43,7 +75,7 @@ def plain(s, limit=300):
     return s if len(s) <= limit else s[:limit] + '…'
 
 
-def push(title, rows, url, button='打開看看'):
+def push(title, rows, url, button='打開看看', raise_error=False):
     """rows：[(標籤, 外來文字)]。摘要拿掉 <> 與格式符號，避免有人用 <users/all> 標記整個聊天室。"""
     summary = re.sub(r'[<>*_~`]', '', f"{title}｜" + '，'.join(f'{k}：{plain(v, 80)}' for k, v in rows))
     widgets = [{'decoratedText': {'topLabel': k, 'text': html.escape(plain(v)), 'wrapText': True}} for k, v in rows]
@@ -57,9 +89,11 @@ def push(title, rows, url, button='打開看看'):
     if not hook.startswith('https://chat.googleapis.com/'):
         sys.exit('CHAT_WEBHOOK 沒有設定，或不是 Google Chat 的網址')
     try:
-        http(hook, json.dumps(body).encode(), {'Content-Type': 'application/json; charset=utf-8'})
-    except Exception as e:  # 不印網址
-        sys.exit(f'推播失敗：{type(e).__name__} {getattr(e, "code", "")}')
+        send(hook, json.dumps(body).encode())
+    except PushFailed as e:
+        if raise_error:
+            raise
+        sys.exit(f'推播失敗：{e}')
     print('已推播一則')
 
 
@@ -119,29 +153,55 @@ def watch():
         fork_jobs = {f['full_name']: ex.submit(attempt, read_fork, f['full_name']) for f in forks}
         alerts = alert_job.result()
         now = {k: j.result() for k, j in fork_jobs.items()}
-    prev = old or {'forks': {}}
+    prev = old or {'forks': {}, 'alerts': None}
     new = {'forks': {**prev['forks'], **{k: v for k, v in now.items() if v is not None}},
            'alerts': sorted(alerts) if alerts is not None else prev.get('alerts')}
 
+    # 要通知的先從紀錄裡留白，送出一則才補上一則；中途失敗時下次只補送剩下的，不會重複也不會漏
+    done = json.loads(json.dumps(new))
+    todo = []
     if old:
         for name, branches in new['forks'].items():
             for b, v in branches.items():
-                if (prev['forks'].get(name, {}).get(b) or {}).get('sha') != v['sha']:
-                    push('🗺️ 縣市版本有新修改', [('專案', name), ('分支', b), ('最新一筆', v['last']), ('累計修改', f"{v['ahead']} 次")],
-                         f'https://github.com/{name}/commits/{b}')
+                before = prev['forks'].get(name, {}).get(b)
+                if (before or {}).get('sha') != v['sha']:
+                    if before:
+                        done['forks'][name][b] = before
+                    else:
+                        del done['forks'][name][b]
+                    todo.append((('🗺️ 縣市版本有新修改', [('專案', name), ('分支', b), ('最新一筆', v['last']), ('累計修改', f"{v['ahead']} 次")],
+                                  f'https://github.com/{name}/commits/{b}'), lambda name=name, b=b, v=v: done['forks'][name].update({b: v})))
         if alerts is not None and prev.get('alerts') is not None:
             for n in sorted(set(alerts) - set(prev['alerts']), key=int):
+                done['alerts'].remove(n)
                 pkg, level, text, url = alerts[n]
-                push('🛡️ 套件有漏洞警報', [('套件', pkg), ('嚴重程度', {'critical': '嚴重', 'high': '高', 'medium': '中', 'low': '低'}.get(level, level)),
-                                     ('說明', text)], url, '看警報')
+                todo.append((('🛡️ 套件有漏洞警報', [('套件', pkg), ('嚴重程度', {'critical': '嚴重', 'high': '高', 'medium': '中', 'low': '低'}.get(level, level)),
+                                              ('說明', text)], url, '看警報'), lambda n=n: done.update(alerts=sorted([*done['alerts'], n]))))
 
-    changed = new != old
+    sent = 0
+    start = time.monotonic()
+    for args, mark in todo:
+        if time.monotonic() - start > 150:  # 流程上限五分鐘，留時間存紀錄
+            break
+        try:
+            push(*args, raise_error=True)
+        except PushFailed as e:
+            print(f'推播失敗：{e}')
+            if e.busy:
+                break
+            continue
+        mark()
+        sent += 1
+
+    changed = done != old
     if changed:
-        STATE.write_text(json.dumps(new, ensure_ascii=False), 'utf-8')
+        STATE.write_text(json.dumps(done, ensure_ascii=False), 'utf-8')
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
             f.write(f'changed={str(changed).lower()}\n')
-    print(f"第一次執行，只記錄起點" if not old else '比對完成', f"Fork {len(new['forks'])} 個，警報{'讀取成功' if alerts is not None else '讀取失敗'}")
+    print('比對完成' if old else '第一次執行，只記錄起點', f"Fork {len(new['forks'])} 個，警報{'讀取成功' if alerts is not None else '讀取失敗'}")
+    if sent < len(todo):
+        sys.exit(f'還有 {len(todo) - sent} 則沒送出，下次檢查會再送')
 
 
 if __name__ == '__main__':

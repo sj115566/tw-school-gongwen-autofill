@@ -98,9 +98,14 @@
     if (!Array.isArray(arr)) return [];
     return arr.map((g) => ({ name: String((g && g.name) || ''), to: String((g && g.to) || '') })).slice(0, 10);
   }
+  const SAVE_FOLDER_FORMATS = ['docno_title', 'date_title', 'date_subject', 'date_docno_title'];
+  function normSaveFolderFormat(v) {
+    return SAVE_FOLDER_FORMATS.includes(v) ? v : 'docno_title';
+  }
   const blank = () => ({
     version: 1, office: DEF.office || '', title: DEF.title || '', createUrl: DEF.createUrl || '',
     appendFileType: !!DEF.appendFileType, includeDocNoInMain: !!DEF.includeDocNoInMain,
+    saveFolderFormat: normSaveFolderFormat(DEF.saveFolderFormat),
     allowDecisionSend: !!DEF.allowDecisionSend,
     uiButtons: normUiBtns(DEF.uiButtons),
     emailGroups: rawEmailGroups(DEF.emailGroups),
@@ -162,6 +167,10 @@
       return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&type=news`;
     } catch (e) { return null; }
   }
+  // NSS 首頁（/nss、/nss/p/index、/nss/s/main/p/index）通常沒有「新增公告」，只提醒、不擋
+  function isNssHome(u) {
+    try { return /\/nss\/(?:(?:s\/[^/]+\/)?p\/index\/?)?$/i.test(new URL(u).pathname); } catch (e) { return false; }
+  }
   function refreshCreateUrlHint() {
     const h = $('#create-url-hint');
     if (!h) return;
@@ -170,7 +179,9 @@
     const dept = norm ? getUrlDeptId(norm) : '';
     const fallback = autoCreateUrl || ED.defaultCreateUrl || '';
     if (cur && norm) {
-      h.textContent = /\/nss\//i.test(norm)
+      h.textContent = isNssHome(norm)
+        ? '這是 NSS 校網的首頁，通常沒有「新增公告」。請打開處室公告頁，把整串網址貼過來（如 https://貴校網址/nss/s/main/p/staff1）'
+        : /\/nss\//i.test(norm)
         ? `已指定 NSS 校網公告頁：${norm}（點下方「儲存並套用」生效，送校網將直接開啟此 NSS 公告頁）`
         : dept
         ? `已指定處室校網：${shortSchoolUrl(cur)}（處室編號 ${dept}，點下方「儲存並套用」生效，送校網將直接開啟此處室新增公告頁）`
@@ -182,7 +193,7 @@
     } else if (activeCountyCatalog && activeCountyCatalog.cmsUrlHint) {
       h.textContent = activeCountyCatalog.cmsUrlHint;
     } else {
-      h.textContent = '可貼上貴校首頁網址（如 https://www.ltes.tyc.edu.tw）、XOOPS 處室公告頁或 NSS 公告頁網址（含 /nss/）；非此兩系統亦可留空，不影響簽辦、存檔與歸檔。';
+      h.textContent = 'XOOPS 校網貼首頁就好（如 https://www.ltes.tyc.edu.tw）；NSS 校網（網址裡有 /nss/）請貼處室公告頁的整串網址（如 https://貴校網址/nss/s/main/p/staff1）。不確定是哪一種，先貼首頁再按下方按鈕，小幫手會幫您認；其他校網可留空，不影響簽辦、存檔與歸檔。';
     }
   }
 
@@ -508,6 +519,7 @@
     if ($('#create-url')) $('#create-url').value = cfg.createUrl || '';
     if ($('#append-file-type')) $('#append-file-type').checked = !!cfg.appendFileType;
     if ($('#include-docno-main')) $('#include-docno-main').checked = !!cfg.includeDocNoInMain;
+    if ($('#save-folder-format')) $('#save-folder-format').value = normSaveFolderFormat(cfg.saveFolderFormat);
     if ($('#allow-decision-send')) $('#allow-decision-send').checked = !!cfg.allowDecisionSend;
     const btns = normUiBtns(cfg.uiButtons);
     for (const k of Object.keys(DEF_UI_BTNS)) {
@@ -619,6 +631,7 @@
             cfg = {
               version: 1, office: next.office || '', title: next.title || '', createUrl: next.createUrl || '',
               appendFileType: !!next.appendFileType, includeDocNoInMain: !!next.includeDocNoInMain,
+              saveFolderFormat: normSaveFolderFormat(next.saveFolderFormat),
               allowDecisionSend: !!next.allowDecisionSend,
               uiButtons: normUiBtns(next.uiButtons),
               emailGroups: rawEmailGroups(next.emailGroups),
@@ -682,6 +695,7 @@
       })(),
       appendFileType: !!cfg.appendFileType,
       includeDocNoInMain: !!cfg.includeDocNoInMain,
+      saveFolderFormat: normSaveFolderFormat(cfg.saveFolderFormat),
       allowDecisionSend: !!cfg.allowDecisionSend,
       uiButtons: normUiBtns(cfg.uiButtons),
       emailGroups: normEmailGroups(cfg.emailGroups),
@@ -799,6 +813,7 @@
         cfg = {
           version: 1, office: String(v.office || ''), title: String(v.title || ''), createUrl: String(v.createUrl || ''),
           appendFileType: !!v.appendFileType, includeDocNoInMain: !!v.includeDocNoInMain,
+          saveFolderFormat: normSaveFolderFormat(v.saveFolderFormat),
           allowDecisionSend: !!v.allowDecisionSend,
           uiButtons: normUiBtns(v.uiButtons),
           emailGroups: rawEmailGroups(v.emailGroups),
@@ -850,7 +865,7 @@
   // ---------- 聚光燈跟隨式導覽教學（參考課程計畫審查） ----------
   const TOUR_DONE_KEY = 'gwTourDone';
   const TOUR_STEPS = [
-    { sel: '#sec-me', block: 'center', title: '1. 填寫處室、職稱與貴校網址', desc: '先選自己的處室與職稱（校網公告會自動選你當發布者），也能勾選公文清單要顯示哪些按鈕。若貴校使用桃園市 XOOPS 校網，只要貼上學校首頁網址（如 https://www.ltes.tyc.edu.tw）就好！' },
+    { sel: '#sec-me', block: 'center', title: '1. 填寫處室、職稱與貴校網址', desc: '先選自己的處室與職稱（校網公告會自動選你當發布者），也能勾選公文清單要顯示哪些按鈕。桃園市 XOOPS 校網貼學校首頁網址（如 https://www.ltes.tyc.edu.tw）就好；NSS 校網（網址裡有 /nss/）請貼處室公告頁的整串網址！' },
     { sel: '#sec-cls', block: 'center', title: '2. 設定我的檔號與案次號（01 或 1）', desc: '填入自己處室常用的檔號（分類號）、名稱與案次號（桃園各校可能是 01 或單數字 1，遇 306 未立案會自動互試）。也可在公文系統「檔號設定」直接點選「存進我的設定」；排第一個就是預設檔號。' },
     { sel: '#sec-tpl', block: 'start', title: '3. 客製我的擬辦範本與會辦對象', desc: '已內建常用範本可直接修改，公文清單與編輯頁會用純本機關鍵字幫你高亮推薦！有用到「出差研習」會辦時，記得把範例會辦對象改成貴校實際姓名。' },
     { sel: '#sec-io', block: 'center', title: '4. 組長／六處室主任一鍵範例與備份', desc: '已提供 5 位組長＋6 位處室主任一鍵範例，還能設定常用轉寄 Email 群組、匯出分享用設定檔（預設不含私人信箱名單）給同事匯入。' },
@@ -1228,6 +1243,7 @@
   if ($('#create-url')) $('#create-url').addEventListener('input', (e) => { cfg.createUrl = e.target.value; e.target.classList.remove('bad'); refreshCreateUrlHint(); touch(); });
   if ($('#append-file-type')) $('#append-file-type').addEventListener('change', (e) => { cfg.appendFileType = e.target.checked; touch(); });
   if ($('#include-docno-main')) $('#include-docno-main').addEventListener('change', (e) => { cfg.includeDocNoInMain = e.target.checked; touch(); });
+  if ($('#save-folder-format')) $('#save-folder-format').addEventListener('change', (e) => { cfg.saveFolderFormat = normSaveFolderFormat(e.target.value); touch(); });
   if ($('#allow-decision-send')) $('#allow-decision-send').addEventListener('change', (e) => { cfg.allowDecisionSend = e.target.checked; touch(); });
   for (const k of Object.keys(DEF_UI_BTNS)) {
     const elChk = $('#btn-show-' + k);
@@ -1268,6 +1284,7 @@
           btn.disabled = false;
           btn.textContent = '🚀 前往貴校新增公告頁（確認右下角綠色按鈕）';
           if (chrome.runtime.lastError || !res || !res.ok) {
+            if (res && res.needPage) { $('#create-url').classList.add('bad'); $('#create-url').focus(); }
             setMsg('⚠ ' + ((res && res.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message) || '開啟失敗'), 'err');
             return;
           }
@@ -1470,6 +1487,7 @@
     cfg = saved ? {
       version: 1, office: saved.office || '', title: saved.title || '', createUrl: saved.createUrl || '',
       appendFileType: !!saved.appendFileType, includeDocNoInMain: !!saved.includeDocNoInMain,
+      saveFolderFormat: normSaveFolderFormat(saved.saveFolderFormat),
       allowDecisionSend: !!saved.allowDecisionSend,
       uiButtons: normUiBtns(saved.uiButtons),
       emailGroups: rawEmailGroups(saved.emailGroups),

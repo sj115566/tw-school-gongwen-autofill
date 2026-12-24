@@ -730,11 +730,34 @@
     // 「確定」按下後公文系統要開 localhost:61161 的簽章小視窗讀憑證卡；
     // 程式 .click() 代按（沒有真人點擊身分）會跳「初始化卡片及讀卡機等硬體發生錯誤(P11錯誤)」，
     // 所以改由背景用 chrome.debugger 送真的滑鼠點擊（2026-11-06 實測成功）；失敗才框紅請使用者按。
-    // 記下使用者按的是「確定」還是「離開」，視窗關掉後才知道是送出還是取消
+    // 記下使用者按的是「確定」還是「離開」，視窗關掉後才知道是送出還是取消；
+    // 按下「確定」當下立刻通知背景程式記錄送出，避免公文系統歸檔成功後直接關窗或轉跳空白首頁，導致來不及回報 GW_ARCHIVE_DONE
     let pressedOk = false;
-    d.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#RadButtonOK')) pressedOk = true; }, true);
+    let submittingNotified = false;
+    const markSubmitting = () => {
+      pressedOk = true;
+      if (!submittingNotified && menuText === '傳送歸檔') {
+        submittingNotified = true;
+        window.postMessage({ type: 'GW_ARCHIVE_SUBMITTING' }, '*');
+      }
+    };
+    const closestEl = (t, sel) => {
+      const el = t && (t.closest ? t : t.parentElement);
+      return el && el.closest ? el.closest(sel) : null;
+    };
+    d.addEventListener('click', (e) => {
+      if (closestEl(e.target, '#RadButtonOK')) markSubmitting();
+      else if (closestEl(e.target, '#RadButtonCancel, [id*="Cancel"], [id*="Exit"]') || /^(?:離開|取消)$/.test((e.target && e.target.textContent || '').trim())) {
+        pressedOk = false;
+        if (submittingNotified) {
+          submittingNotified = false;
+          window.postMessage({ type: 'GW_ARCHIVE_CANCELLED' }, '*');
+        }
+      }
+    }, true);
     await sleep(1500); // 讓簽核視窗初始化完
     const auto = await trustedClickOk(f);
+    if (auto.ok) markSubmitting();
     const what = `${evn} → ${user}`;
     if (!auto.ok) {
       const btn = d.getElementById('RadButtonOK');
@@ -749,7 +772,7 @@
     } else {
       window.postMessage({ type: 'GW_ARCHIVE_ASK', msg: `${note}已核對（${what}）並自動按下「確定」，憑證簽章送出中…` }, '*');
     }
-    const gone = await waitFor(() => !sendNextFrame(), 5 * 60 * 1000, 500);
+    const gone = await waitFor(() => !sendNextFrame(), 5 * 60 * 1000, 150);
     if (!gone) throw new Error('「線上簽核傳送」還開著，沒有送出。要送出請按「確定」；不要就按「離開」');
     if (!pressedOk) throw new Error('已離開「線上簽核傳送」，這份公文沒有送出');
     return what;

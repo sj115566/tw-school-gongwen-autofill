@@ -698,6 +698,7 @@
         createUrl: (prev && prev.createUrl) || '',
         appendFileType: !!(prev && prev.appendFileType),
         includeDocNoInMain: !!(prev && prev.includeDocNoInMain),
+        saveFolderFormat: (prev && prev.saveFolderFormat) || 'docno_title',
         uiButtons: prev && prev.uiButtons ? prev.uiButtons : undefined,
         emailGroups: prev && Array.isArray(prev.emailGroups) ? prev.emailGroups : undefined,
         allowDecisionSend: !!(prev && prev.allowDecisionSend),
@@ -879,6 +880,15 @@
     return false;
   }
   let closeEditorTimer = 0;
+  let archiveSubmitting = false;
+  let activeBatchDocNo = '';
+  let lastArchiveDoneTs = 0;
+  function syncBatchDocHint(st) {
+    activeBatchDocNo = (st && st.active && st.current) ? String(st.current) : '';
+  }
+  try {
+    chrome.storage.local.get('archiveBatch', (r) => syncBatchDocHint(r && r.archiveBatch));
+  } catch (e) { /* ignore */ }
   function cancelCloseEditor() {
     if (closeEditorTimer) { clearTimeout(closeEditorTimer); closeEditorTimer = 0; }
   }
@@ -890,12 +900,13 @@
       return;
     }
     archiving = true;
+    archiveSubmitting = false;
     archiveReadySince = 0;
     hideGuide(false);
     hideArchiveGuide(false);
     archiveBtn.disabled = true;
     archiveText.textContent = '歸檔中…';
-    const docNo = docNoOverride || pageDocNo();
+    const docNo = docNoOverride || pageDocNo() || activeBatchDocNo;
     jobDocNo = docNo;
     say(`歸檔中${docNo ? '：' + docNo : ''}（存查歸檔 → 檔管人員）…`, false, 0);
     clickAllowed = true;
@@ -919,7 +930,9 @@
   }
   try {
     chrome.storage.onChanged.addListener((ch, area) => {
-      if (area === 'local' && ch.pendingArchive && ch.pendingArchive.newValue) {
+      if (area !== 'local') return;
+      if (ch.archiveBatch) syncBatchDocHint(ch.archiveBatch.newValue);
+      if (ch.pendingArchive && ch.pendingArchive.newValue) {
         archiveReadySince = 0;
         cancelCloseEditor();
         tryArchive();
@@ -927,7 +940,25 @@
     });
   } catch (e) { /* ignore */ }
   window.addEventListener('message', (ev) => {
-    if (ev.source === window && ev.data && ev.data.type === 'GW_ARCHIVE_ASK') say(ev.data.msg, false, 0);
+    if (ev.source !== window || !ev.data) return;
+    if (ev.data.type === 'GW_ARCHIVE_ASK') say(ev.data.msg, false, 0);
+    else if (ev.data.type === 'GW_ARCHIVE_SUBMITTING') {
+      archiveSubmitting = true;
+      const docNo = jobDocNo || pageDocNo() || activeBatchDocNo;
+      if (docNo) {
+        try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_SUBMITTING', docNo }); } catch (e) { /* ignore */ }
+      }
+    } else if (ev.data.type === 'GW_ARCHIVE_CANCELLED') {
+      archiveSubmitting = false;
+      try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_CLEAR_SUBMITTED' }); } catch (e) { /* ignore */ }
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    if (!archiveSubmitting) return;
+    const docNo = jobDocNo || pageDocNo() || activeBatchDocNo;
+    if (docNo) {
+      try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_EDITOR_LEFT', docNo }); } catch (e) { /* ignore */ }
+    }
   });
   // 頁面要求「真人點擊」確定：只在擴充功能自己啟動的歸檔工作進行中、且每次工作只准一次
   window.addEventListener('message', async (ev) => {
@@ -944,27 +975,49 @@
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || ev.data.type !== 'GW_ARCHIVE_DONE') return;
     archiving = false;
+    archiveSubmitting = false;
+    lastArchiveDoneTs = Date.now();
     archiveBtn.disabled = false;
     archiveText.textContent = '一鍵歸檔';
     const msg = ev.data.ok
       ? '✓ 已送出存查歸檔（檔管人員）。公文系統清單重新整理後，這份會從決行公文消失。'
       : `✗ 歸檔沒有完成：${ev.data.msg}`;
     say(msg, !ev.data.ok, ev.data.ok ? 12000 : 0, ev.data.ok ? null : [...diagActions({ place: 'archive', msg: ev.data.msg }), WISH_ACTION]);
-    try { chrome.storage.local.set({ lastArchive: { docNo: jobDocNo || pageDocNo(), ok: !!ev.data.ok, msg, ts: Date.now() } }); } catch (e) { /* ignore */ }
+    try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_CLEAR_SUBMITTED' }); } catch (e) { /* ignore */ }
+    try { chrome.storage.local.set({ lastArchive: { docNo: jobDocNo || pageDocNo() || activeBatchDocNo, ok: !!ev.data.ok, msg, ts: lastArchiveDoneTs } }); } catch (e) { /* ignore */ }
     if (ev.data.ok) { bumpStat('archive'); closeEditorSoon(); }
   });
   setInterval(tryArchive, 1000);
 
   // 自動送出成功後關掉公文製作視窗（使用者 2026-11-06 要求）：只關公文系統開出來的彈出視窗（名稱 EDMS_Frame），
-  // 自己在分頁開的不關；等 2.5 秒讓結果訊息看得到、清單那一列先收到結果
+  // 自己在分頁開的不關；等 2.2 秒讓結果訊息看得到、清單那一列先收到結果；若已有下一筆批次歸檔啟動則不誤關
   function closeEditorSoon() {
     if (window.name !== 'EDMS_Frame' && !window.opener) return;
     cancelCloseEditor();
-    closeEditorTimer = setTimeout(() => {
+    const doneTs = lastArchiveDoneTs;
+    closeEditorTimer = setTimeout(async () => {
       closeEditorTimer = 0;
       if (archiving || running) return;
+      try {
+        const r = await chrome.storage.local.get('pendingArchive');
+        if (r && r.pendingArchive && Number(r.pendingArchive.ts) > doneTs) return;
+      } catch (e) { /* ignore */ }
       try { chrome.runtime.sendMessage({ type: 'GW_CLOSE_EDITOR' }); } catch (e) { try { window.close(); } catch (e2) { /* ignore */ } }
     }, 2200);
+  }
+
+  // 若剛按完歸檔確定後公文系統把本視窗導回空白首頁（無「傳送歸檔」按鈕），通知背景這份已離開編輯頁
+  function notifyIfBlankAfterSubmit() {
+    setTimeout(async () => {
+      if (archiving || running || hasArchiveMenu()) return;
+      try {
+        const r = await chrome.storage.local.get('archiveSubmitted');
+        const sub = r && r.archiveSubmitted;
+        if (sub && sub.docNo && !sub.closed && Date.now() - Number(sub.ts || 0) < MAX_AGE) {
+          chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_EDITOR_LEFT', docNo: sub.docNo });
+        }
+      } catch (e) { /* ignore */ }
+    }, 1500);
   }
 
   let modeObs = null;
@@ -983,6 +1036,7 @@
     }
     tryPending();
     tryArchive();
+    notifyIfBlankAfterSubmit();
   }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 })();

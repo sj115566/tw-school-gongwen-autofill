@@ -48,14 +48,15 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: chat-watch-state.json
-          key: chat-watch-${{ github.run_id }}
+          key: chat-watch-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: chat-watch-
       - name: 檢查並通知
         id: run
         run: python3 .github/scripts/chat_notify.py "$MODE"
       - name: 存下這次的比對結果
-        if: env.MODE == 'watch' && steps.run.outputs.changed == 'true'
+        # 通知送到一半失敗也要存，下次才不會重複送已經送過的
+        if: ${{ !cancelled() && env.MODE == 'watch' && steps.run.outputs.changed == 'true' }}
         uses: actions/cache/save@v6
         with:
           path: chat-watch-state.json
-          key: chat-watch-${{ github.run_id }}
+          key: chat-watch-${{ github.run_id }}-${{ github.run_attempt }}

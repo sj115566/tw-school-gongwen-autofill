@@ -2,11 +2,11 @@
 
 發布時把下面「---」之間的內容貼到 GitHub Release 的說明欄。
 
-- **Tag**：`v1.9.71-kcg.1`（目標分支 `feat/kaohsiung`）
-- **標題**：`高雄版 1.9.71-kcg.1`
+- **Tag**：`v1.9.74-kcg.1`（目標分支 `feat/kaohsiung`）
+- **標題**：`高雄版 1.9.74-kcg.1`
 - **附加檔案**：上傳 `dist/` 裡的兩個 zip
   - `kaohsiung-gongwen-autofill.zip`：固定檔名，`releases/latest/download/...` 永久連結指向它
-  - `kaohsiung-gongwen-autofill-v1.9.71-kcg.1.zip`：帶版號，留存用
+  - `kaohsiung-gongwen-autofill-v1.9.74-kcg.1.zip`：帶版號，留存用
 - 產生方式：`node scripts/build-county.js kcg --zip`（不要執行 `release/release.ps1`）
 - 下一版：只改 `scripts/kcg-release.json`（對齊新的原專案版本就改 `upstreamVersion` 並把 `kcgRevision` 歸 1；只有高雄版修改就把 `kcgRevision` +1）
 
@@ -32,8 +32,11 @@
 
 ### 這一版
 
-- 版本 `1.9.71-kcg.1`：對齊原專案（桃園版）v1.9.71，高雄版第 1 次修改。
-- 第一個高雄版正式發布：一鍵簽辦（多層次擬辦、自動排會辦）、主管核稿／會辦意見、待結案 👁 批核檢視、🗄 批次逐件存查、📤 送 SWeb 校網、📥 存檔。
+- 版本 `1.9.74-kcg.1`：對齊原專案（桃園版）v1.9.74。
+- 跟著原專案新增：
+  - 📥 存檔的資料夾名稱可以在「⚙ 我的設定」自選：文號在前、發文日期在前（精簡或完整主旨）、發文日期＋文號。
+  - 送校網時，公文裡的活動或報名日期已經過了，公告面板會先提醒確認還要不要公告。
+- 高雄版功能：一鍵簽辦（多層次擬辦、自動排會辦）、主管核稿／會辦意見、待結案 👁 批核檢視、🗄 批次逐件存查、📤 送 SWeb 校網、📥 存檔。
 - 高雄版**不包含** Word／Excel 自動轉檔元件：送校網遇到 Word／Excel 附件，要讓人填寫的請另存成 ODT／ODS，只給人看的另存成 PDF。
 - 擴充功能**永遠不會**幫你按「送出」「決行」「確定」，也不會讀取或填寫憑證 PIN。
 

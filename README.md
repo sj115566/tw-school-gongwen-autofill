@@ -69,10 +69,11 @@
 - **開會通知單與寬字距解析**：支援一般函文、寬字距「主　旨：」與開會通知單完整欄位分段，並自動擷取附件 PDF 裡的報名 QR Code 網址。
 - **附檔語意命名過 AA**：自動從公文「附件」欄與 PDF 附件第 1～2 頁辨識真實標題，避開會被無障礙檢測退件的 `附件1`／`附件2`，另附一鍵快選標籤與 `↑／↓` 排序。
 - **其他校網也能用**：提供 **`〈/〉複製無障礙 HTML`** 與 **`📋 複製內文`**，直接貼到任何校網編輯器皆符合無障礙格式（`<ol class="list-unstyled">`、不放裸網址、正確 `title`、Email 不加連結）。
+- **活動過期提醒**：公文裡的活動或報名日期已經過了，公告面板會先提醒確認還要不要公告。
 - **絕不自動按確定／發布**：自動填完表單後交由老師核對畫面，確認無誤再由本人按下。
 
 ### 4. 純本機轉寄 Email・Google 日曆・行政小工具
-- **📥 存檔**：依文號與主旨自動命名下載本文與附件。
+- **📥 存檔**：依文號與主旨自動命名下載本文與附件；資料夾名稱可在設定自選文號在前或發文日期在前（精簡或完整主旨）。
 - **純本機一鍵轉寄**：記憶體直抓附件不塞滿下載資料夾，自動過濾操作手冊等干擾檔、自動標註 `【最速件】`／`【速件】`，支援常用轉寄群組（全形逗號自動修正，匯出設定檔時預設去除信箱保護隱私）。
 - **零 API `📅 加入 Google 日曆`**：自動解析公文活動日期與地點，一鍵開啟預填好的 Google 日曆活動頁。
 - **清單效率工具**：`限辦日期` 紅橘黃到期提醒、`📋 複製清單`、`📋 複製文號＋主旨`、窄螢幕 `▤ 精簡` 模式、`🙈 隱藏` 按鈕、純本機 `本月省 X 分` 統計膠囊（可查看明細與歸零）。
@@ -112,7 +113,7 @@
 
 ## 🛠️ 開發者
 
-前置需求：Node.js 18+、Python 3.10+（選用 Playwright）。
+前置需求：Node.js 24（或 20.19+、22.13+）、Python 3.10+（選用 Playwright）。
 
 ```bash
 npm install
@@ -125,13 +126,13 @@ node scripts/build-county.js kcg --zip
 ```
 
 ### 版本號與發布
-- 版本號 = 原專案版本 + 高雄修改次數，例如 `1.9.71-kcg.1`（Chrome 內部版本 `1.9.71.1`），設定在 [scripts/kcg-release.json](scripts/kcg-release.json)。
+- 版本號 = 原專案版本 + 高雄修改次數，例如 `1.9.74-kcg.1`（Chrome 內部版本 `1.9.74.1`），設定在 [scripts/kcg-release.json](scripts/kcg-release.json)。
   - 同一個原專案版本再發新版：`kcgRevision` 加 1。
   - 合併原專案新版本後：`upstreamVersion` 改成新版本、`kcgRevision` 改回 1（沒改的話 `--zip` 會停下來提醒）。
 - `--zip` 會產生兩個內容相同的壓縮檔，都上傳到同一個 Release：
   - `kaohsiung-gongwen-autofill.zip`：檔名固定，`releases/latest/download/` 的下載連結永遠指向最新版。
-  - `kaohsiung-gongwen-autofill-v1.9.71-kcg.1.zip`：保存各版本。
-- Release 的 tag 用 `v1.9.71-kcg.1`。
+  - `kaohsiung-gongwen-autofill-v1.9.74-kcg.1.zip`：保存各版本。
+- Release 的 tag 用 `v1.9.74-kcg.1`。
 - `manifest.json` 的 `key` 讓擴充功能 ID 固定（`napapigfdncefejbajedndmhchcppdei`），老師換資料夾也不會遺失設定。對應的私鑰只放在維護者電腦的 `private/`，不要上傳。
 - 安裝說明的原稿是 [docs/kcg/install-guide.html](docs/kcg/install-guide.html)，打包時會把圖片內嵌，放進壓縮檔變成 `【先看我】安裝說明.html`。
 - `release/release.ps1` 是原專案上架 Chrome 商店用的，高雄版不要執行。

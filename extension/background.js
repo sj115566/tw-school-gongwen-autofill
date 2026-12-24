@@ -18,15 +18,6 @@ if (typeof importScripts === 'function') {
   try { importScripts('kcg-background.js'); } catch (e) { /* 桃園版無此檔案 */ }
 }
 
-function findHandoffTarget(msg, sender) {
-  for (const ad of (globalThis.GW_BG_ADAPTERS || [])) {
-    if (ad && typeof ad.resolveHandoff === 'function') {
-      const hit = ad.resolveHandoff(msg, sender);
-      if (hit && hit.url) return hit;
-    }
-  }
-  return null;
-}
 function detectSenderCounty(sender) {
   for (const ad of (globalThis.GW_BG_ADAPTERS || [])) {
     if (ad && typeof ad.detectCounty === 'function') {
@@ -187,18 +178,28 @@ function extractNewsCreateUrlFromHtml(html, baseUrl, officeName, preferredDeptId
     return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&department_id=${chosen.d}&page_id=${chosen.p}&type=news`;
   } catch (e) { return ''; }
 }
-async function fetchHtmlQuick(url, timeoutMs = 6000) {
+async function fetchPageQuick(url, timeoutMs = 6000) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const resp = await fetch(url, { credentials: 'include', signal: ac.signal });
-    return resp.ok ? await resp.text() : '';
+    return resp.ok ? { html: await resp.text(), url: resp.url || url } : { html: '', url };
   } catch (e) {
-    return '';
+    return { html: '', url };
   } finally {
     clearTimeout(timer);
   }
 }
+async function fetchHtmlQuick(url, timeoutMs) {
+  return (await fetchPageQuick(url, timeoutMs)).html;
+}
+// NSS（New SiteServer）學校的首頁會自動轉到 /nss/…，頁面也會載入 /nss/core；只看自己的程式檔，連到友校 NSS 的連結不算
+function isNssSite(page) {
+  try { if (/\/nss(?:\/|$)/i.test(new URL(page.url).pathname)) return true; } catch (e) { /* ignore */ }
+  return /<script\b[^>]*\bsrc=["']\/nss\/core\b/i.test(page.html);
+}
+const NSS_PAGE_NEEDED = '貴校是 NSS 校網，只貼首頁到不了公告頁。請打開貴校的處室公告頁（看得到「新增公告」的那一頁），把網址列整串複製（像 https://貴校網址/nss/s/main/p/staff1），貼到「貴校校網網址」並儲存';
+// 回傳空字串＝貴校是 NSS 校網但只給了首頁，查不到公告頁，要請老師改貼
 async function ensureFullNewsCreateUrl(targetUrl, officeName) {
   if (!targetUrl || hasFullNewsParams(targetUrl)) return targetUrl;
   try {
@@ -227,7 +228,13 @@ async function ensureFullNewsCreateUrl(targetUrl, officeName) {
     }
 
     // 2. 只有學校首頁：先查首頁 HTML
-    const homeHtml = await fetchHtmlQuick(`${baseRoot}/`);
+    const home = await fetchPageQuick(`${baseRoot}/`);
+    // NSS 校網沒有 XOOPS 的 /modules/school/，硬開會是 404：用同校記住的公告頁，沒有就請老師改貼
+    if (isNssSite(home)) {
+      const auto = normalizeCreateUrl((await chrome.storage.local.get('createUrl')).createUrl);
+      return /\/nss\//i.test(auto) && sameSchoolHost(auto, targetUrl) ? auto : '';
+    }
+    const homeHtml = home.html;
     // 若首頁選單有找到對應處室的 department_id，但首頁本身沒有該處室的 type=news&page_id，就再進該處室頁抓真正的 page_id
     const matchedDept = officeName ? findOfficeDeptIdFromHtml(homeHtml, officeName) : '';
     if (matchedDept) {
@@ -256,6 +263,17 @@ async function ensureFullNewsCreateUrl(targetUrl, officeName) {
   }
 }
 
+// 縣市版（例如高雄 SWeb）自己決定送校網要開哪個網址；桃園版沒有轉接模組，回傳 null 照原本流程
+function findHandoffTarget(msg, sender) {
+  for (const ad of (globalThis.GW_BG_ADAPTERS || [])) {
+    if (ad && typeof ad.resolveHandoff === 'function') {
+      const hit = ad.resolveHandoff(msg, sender);
+      if (hit && hit.url) return hit;
+    }
+  }
+  return null;
+}
+
 function openDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
@@ -274,8 +292,9 @@ async function dbDo(mode, fn) {
   });
 }
 
-// 民國年月資料夾：「115/11/05」→「115年11月」
+// 民國年月資料夾：「115/11/05」或「中華民國115年11月5日」→「115年11月」
 function rocMonth(dateText) {
+  if (self.GongwenParser && self.GongwenParser.rocMonthFolder) return self.GongwenParser.rocMonthFolder(dateText);
   const m = String(dateText || '').match(/(\d{2,3})\/(\d{1,2})/);
   if (m) return `${m[1]}年${m[2].padStart(2, '0')}月`;
   const d = new Date();
@@ -338,12 +357,17 @@ function uniqueNames(names) {
 }
 
 async function saveCopies(meta, files, nameOpts = {}) {
-  const parsed = await chineseNames(files, nameOpts);
+  const parsed = await chineseNames(files, { ...nameOpts, fallbackDate: meta && meta.date });
   const names = uniqueNames(parsed.names.map((n) => clean(n, 120)));
-  // 資料夾名稱優先用公文 PDF 讀到的主旨與發文機關（清單欄位各頁不同，不一定準）
-  let title = '';
-  try { if (parsed.g) title = self.GongwenParser.buildTitle(parsed.g); } catch (e) { /* ignore */ }
-  const folder = ['公文', rocMonth(meta.date), clean([meta.docNo, clean(title || shortTitle(meta), 40)].filter(Boolean).join('_'), 70) || '未命名公文'].join('/');
+  // 資料夾名稱優先用公文 PDF 讀到的發文日期、主旨與發文機關（清單欄位各頁不同，不一定準）
+  let folder = '';
+  if (self.GongwenParser && self.GongwenParser.buildSaveFolder) {
+    folder = self.GongwenParser.buildSaveFolder(parsed.g, meta, nameOpts).path;
+  } else {
+    let title = '';
+    try { if (parsed.g) title = self.GongwenParser.buildTitle(parsed.g); } catch (e) { /* ignore */ }
+    folder = ['公文', rocMonth(meta.date), clean([meta.docNo, clean(title || shortTitle(meta), 40)].filter(Boolean).join('_'), 70) || '未命名公文'].join('/');
+  }
   let n = 0;
   for (const [i, f] of files.entries()) {
     await chrome.downloads.download({
@@ -373,9 +397,14 @@ async function handleHandoff(msg, sender) {
       if (!targetUrl) {
         await chrome.storage.local.set({ needCreateUrlHint: Date.now() }).catch(() => {});
         chrome.runtime.openOptionsPage();
-        throw new Error('尚未設定貴校校網網址：已開啟「⚙ 我的設定」並定位到校網網址欄位，請貼上貴校首頁網址（如 https://www.smes.tyc.edu.tw）並存檔後再試');
+        throw new Error('尚未設定貴校校網網址：已開啟「⚙ 我的設定」並定位到校網網址欄位，請貼上貴校首頁網址（如 https://www.smes.tyc.edu.tw；NSS 校網請貼處室公告頁）並存檔後再試');
       }
       targetUrl = await ensureFullNewsCreateUrl(targetUrl, cfg.gwConfig && cfg.gwConfig.office);
+      if (!targetUrl) {
+        await chrome.storage.local.set({ needCreateUrlHint: Date.now() }).catch(() => {});
+        chrome.runtime.openOptionsPage();
+        throw new Error(NSS_PAGE_NEEDED + '，再回公文系統按一次「📤 送校網」');
+      }
     }
   }
   let saved = 0;
@@ -383,6 +412,7 @@ async function handleHandoff(msg, sender) {
   const nameOpts = {
     appendFileType: !!(cfg.gwConfig && cfg.gwConfig.appendFileType),
     includeDocNoInMain: !!(cfg.gwConfig && cfg.gwConfig.includeDocNoInMain),
+    saveFolderFormat: (cfg.gwConfig && cfg.gwConfig.saveFolderFormat) || 'docno_title',
   };
   if (action === 'save' || (action === 'post' && cfg.saveCopy !== false)) {
     ({ saved, folder } = await saveCopies(meta, files, nameOpts));
@@ -541,6 +571,7 @@ async function openSchoolCreate(msg) {
   let url = normalizeCreateUrl(raw) || resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
   if (!url) return { ok: false, error: '請先在上方輸入貴校首頁網址（例如 https://www.smes.tyc.edu.tw）' };
   url = await ensureFullNewsCreateUrl(url, office || (cfg.gwConfig && cfg.gwConfig.office));
+  if (!url) return { ok: false, needPage: true, error: NSS_PAGE_NEEDED };
   await chrome.tabs.create({ url });
   return { ok: true, url };
 }
@@ -568,6 +599,7 @@ async function prepareEmail(msg) {
   const nameOpts = {
     appendFileType: !!(cfg && cfg.gwConfig && cfg.gwConfig.appendFileType),
     includeDocNoInMain: !!(cfg && cfg.gwConfig && cfg.gwConfig.includeDocNoInMain),
+    fallbackDate: meta && meta.date,
   };
   const kept = [];
   const skipped = [];
@@ -685,6 +717,52 @@ function probeConvertHost() {
   });
 }
 
+// 歸檔送出追蹤：公文系統有時會在按「確定」歸檔成功後直接關閉視窗或轉跳空白首頁，來不及回報 GW_ARCHIVE_DONE。
+// 由背景常駐紀錄「哪個分頁已按下核對過的歸檔確定」，若該分頁隨後關閉或離開，標記 closed 供批次清單搭配實況核對續送。
+function isEdmsSender(sender) {
+  return !!(sender && sender.tab && /^https:\/\/edms\.tycg\.gov\.tw\/DocEditorHome/i.test(sender.url || sender.tab.url || ''));
+}
+async function markArchiveSubmitting(msg, sender) {
+  if (!isEdmsSender(sender)) return { ok: false };
+  const docNo = String((msg && msg.docNo) || '').trim();
+  if (!docNo) return { ok: false };
+  await chrome.storage.local.set({
+    archiveSubmitted: { docNo, tabId: sender.tab.id, ts: Date.now(), closed: false, closedTs: 0 },
+  });
+  return { ok: true };
+}
+async function markArchiveEditorLeft(msg, sender) {
+  const docNo = String((msg && msg.docNo) || '').trim();
+  const tabId = sender && sender.tab && sender.tab.id;
+  const r = await chrome.storage.local.get('archiveSubmitted').catch(() => ({}));
+  const cur = r && r.archiveSubmitted;
+  if (!cur || cur.closed) return { ok: true };
+  if ((docNo && cur.docNo === docNo) || (tabId && cur.tabId === tabId)) {
+    await chrome.storage.local.set({ archiveSubmitted: { ...cur, closed: true, closedTs: Date.now() } });
+  }
+  return { ok: true };
+}
+async function clearArchiveSubmitted() {
+  await chrome.storage.local.remove('archiveSubmitted').catch(() => {});
+  return { ok: true };
+}
+async function markSubmittedTabClosed(tabId) {
+  if (!tabId) return;
+  const r = await chrome.storage.local.get('archiveSubmitted').catch(() => ({}));
+  const cur = r && r.archiveSubmitted;
+  if (cur && cur.tabId === tabId && !cur.closed) {
+    await chrome.storage.local.set({ archiveSubmitted: { ...cur, closed: true, closedTs: Date.now() } }).catch(() => {});
+  }
+}
+if (chrome.tabs && chrome.tabs.onRemoved) {
+  chrome.tabs.onRemoved.addListener((tabId) => { markSubmittedTabClosed(tabId); });
+}
+if (chrome.tabs && chrome.tabs.onUpdated) {
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (changeInfo && changeInfo.url) markSubmittedTabClosed(tabId);
+  });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const job = msg && msg.type === 'GW_OPEN_OPTIONS' ? openOptions(msg.fix, sender)
     : msg && msg.type === 'GW_HANDOFF' ? handleHandoff(msg, sender)
@@ -696,6 +774,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       : msg && msg.type === 'GW_TRUSTED_CLICK' ? trustedClick(msg, sender)
         : msg && msg.type === 'GW_CONVERT' ? convertOffice(msg)
           : msg && msg.type === 'GW_CLOSE_EDITOR' ? closeEditor(sender)
+            : msg && msg.type === 'GW_ARCHIVE_SUBMITTING' ? markArchiveSubmitting(msg, sender)
+              : msg && msg.type === 'GW_ARCHIVE_EDITOR_LEFT' ? markArchiveEditorLeft(msg, sender)
+                : msg && msg.type === 'GW_ARCHIVE_CLEAR_SUBMITTED' ? clearArchiveSubmitted()
             : msg && msg.type === 'GW_CHECK_UPDATE' ? checkStoreUpdate()
               : msg && msg.type === 'GW_APPLY_UPDATE' ? applyStoreUpdate()
                 : msg && msg.type === 'GW_OPEN_SCHOOL_CREATE' ? openSchoolCreate(msg)

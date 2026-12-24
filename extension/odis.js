@@ -210,7 +210,7 @@
     save.type = 'button';
     save.className = 'gw-btn save';
     save.textContent = '📥 存檔';
-    save.title = '把本文與附件存到「下載／公文」資料夾，依年月與文號整理';
+    save.title = '把本文與附件存到「下載／公文」資料夾（可在「我的設定」自選發文日期或文號在前）';
     const emailBtn = doc.createElement('button');
     emailBtn.type = 'button';
     emailBtn.className = 'gw-btn email';
@@ -585,7 +585,7 @@
     bar.id = 'gw-odis-updated';
     bar.className = 'gw-odis-updated';
     bar.setAttribute('role', 'status');
-    bar.innerHTML = `<div>🎉 <b>「公文自動填入小幫手」已成功更新至最新版 v${ver}！</b><br><span style="font-size:12.5px">近期亮點：窄螢幕「▤ 精簡模式」、決行「🗄 批次歸檔核對」、純本機「✉ 轉寄 Email」（含常用群組＆複製無障礙 HTML）、本月省時小統計。</span></div>
+    bar.innerHTML = `<div>🎉 <b>「公文自動填入小幫手」已成功更新至最新版 v${ver}！</b><br><span style="font-size:12.5px">近期亮點：存檔資料夾可自選「發文日期在前／完整主旨」、窄螢幕「▤ 精簡模式」、決行「🗄 批次歸檔核對」、純本機「✉ 轉寄 Email」、本月省時小統計。</span></div>
       <button type="button" aria-label="關閉更新通知">知道了 ✕</button>`;
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
     bar.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); bar.remove(); });
@@ -988,6 +988,11 @@
     }
     return out;
   }
+  function isCommitTableLoaded(doc) {
+    if (!isCommitList()) return false;
+    if (/目前資料共\s*\d+\s*筆/.test((doc.body && doc.body.textContent) || '')) return true;
+    return [...doc.querySelectorAll('th, td')].some((c) => /^結案方式$/.test((c.textContent || '').trim()));
+  }
   async function startArchiveItem(item, doc) {
     const b = item.tr && item.tr.querySelector('.gw-btn.archive');
     if (b) { b.disabled = true; b.textContent = '🗄 歸檔中…'; }
@@ -997,7 +1002,7 @@
     item.send.click();
   }
   async function stopArchiveBatch(doc) {
-    await chrome.storage.local.remove(BATCH_KEY);
+    await chrome.storage.local.remove([BATCH_KEY, 'archiveSubmitted']);
     const bar = doc.getElementById('gw-batch-bar');
     if (bar) bar.remove();
   }
@@ -1018,7 +1023,7 @@
       ? `⏸ 批次歸檔已暫停（${progress}）${state.reason ? '：' + state.reason : ''}`
       : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}`;
     bar.innerHTML = `<div><b>${msg}</b></div><div style="display:flex;gap:6px;">
-      <button type="button" class="gw-mbtn pri" id="gw-bb-resume" title="${state.paused ? '這一件會列入「待確認」，不會重送' : '重新檢查進度'}">${state.paused ? '▶ 看過了，繼續下一件' : '▶ 檢查並續送'}</button>
+      <button type="button" class="gw-mbtn pri" id="gw-bb-resume" title="${state.paused ? '這一件會列入「待確認」，不會重送' : '重新檢查進度並續送下一件'}">${state.paused ? '▶ 看過了，繼續下一件' : '▶ 檢查並續送'}</button>
       <button type="button" class="gw-mbtn danger" id="gw-bb-stop">停止批次</button>
     </div>`;
     if (state.paused && globalThis.GW_DIAG) bar.lastElementChild.append(GW_DIAG.button(doc, { place: 'batch', code: state.diag }, 'gw-mbtn'));
@@ -1027,10 +1032,30 @@
     const resume = bar.querySelector('#gw-bb-resume');
     if (resume) {
       resume.addEventListener('click', async () => {
-        // 暫停中按繼續：目前這件改列「待確認」，由老師自己到公文系統核對，不重送也不算完成
-        const next = { ...state, paused: false, reason: '', letGo: state.paused ? state.current : '', ts: Date.now() };
-        await chrome.storage.local.set({ [BATCH_KEY]: next });
-        tickArchiveBatch(doc);
+        if (state.paused) {
+          // 暫停中按繼續：目前這件改列「待確認」，由老師自己到公文系統核對，不重送也不算完成
+          const next = { ...state, paused: false, reason: '', letGo: state.current, ts: Date.now() };
+          await chrome.storage.local.set({ [BATCH_KEY]: next });
+          tickArchiveBatch(doc);
+          return;
+        }
+        await tickArchiveBatch(doc);
+        const after = await chrome.storage.local.get(BATCH_KEY);
+        const cur = after && after[BATCH_KEY];
+        if (!cur || !cur.active || cur.paused || cur.current !== state.current) return;
+        const listedNow = getArchiveCandidates(doc).some((c) => c.docNo === cur.current);
+        if (!listedNow && isCommitTableLoaded(doc)) {
+          stopBatchPoll();
+          cur.paused = true;
+          cur.diag = globalThis.GW_DIAG ? GW_DIAG.classify('沒收到歸檔結果') : '';
+          cur.reason = `文號 ${cur.current} 已不在清單上，但還沒收到編輯視窗的歸檔回報（若已確認歸檔完成，請點「▶ 看過了，繼續下一件」）`;
+          cur.ts = Date.now();
+          await chrome.storage.local.set({ [BATCH_KEY]: cur });
+          renderBatchBar(doc, cur);
+        } else {
+          resume.textContent = '⏳ 仍在等這件歸檔…';
+          setTimeout(() => { if (resume.isConnected) resume.textContent = '▶ 檢查並續送'; }, 1800);
+        }
       });
     }
   }
@@ -1050,27 +1075,59 @@
     if (!isCommitList() || batchTicking) return;
     batchTicking = true;
     try {
-      const r = await chrome.storage.local.get([BATCH_KEY, 'lastArchive']);
+      const r = await chrome.storage.local.get([BATCH_KEY, 'lastArchive', 'archiveSubmitted']);
       const st = r && r[BATCH_KEY];
       if (!st || !st.active) { stopBatchPoll(); renderBatchBar(doc, null); return; }
       if (Date.now() - (st.ts || 0) > 30 * 60 * 1000) { stopBatchPoll(); await stopArchiveBatch(doc); return; }
       const cands = getArchiveCandidates(doc);
-      // 只有編輯視窗回報「這一件歸檔成功」才算完成。公文從清單消失不算數：可能只是清單載入中、換頁或換分頁，
-      // 當成完成會誤報，還會搶著開下一件、打斷正在簽章的這一件
+      // 確認方式有兩種（兩種都不會因清單載入中或換頁誤判）：
+      //   1. 編輯視窗直接回報 lastArchive { ok: true }
+      //   2. 編輯視窗已按下核對過的歸檔「確定」（archiveSubmitted）、隨後編輯視窗關閉／離開，且決行清單已重新載入並移除該文號
       const last = r && r.lastArchive;
       const result = st.current && last && last.docNo === st.current && Number(last.ts) >= Number(st.stepTs || 0) ? last : null;
+      const sub = r && r.archiveSubmitted;
+      const subMatched = !!(st.current && sub && sub.docNo === st.current && Number(sub.ts) >= Number(st.stepTs || 0));
+      const listed = cands.some((c) => c.docNo === st.current);
+      const tableLoaded = isCommitTableLoaded(doc);
+      const confirmedByExit = !!(subMatched && sub.closed && tableLoaded && !listed);
+      let nextDelay = 1200;
       const settle = async (key) => {
         st[key] = [...new Set([...(st[key] || []), st.current])];
         st.queue = (st.queue || []).filter((q) => q.docNo !== st.current);
-        Object.assign(st, { current: '', paused: false, reason: '', diag: '', letGo: '', ts: Date.now() });
+        Object.assign(st, { current: '', paused: false, reason: '', diag: '', letGo: '', reloadedFor: '', ts: Date.now() });
         await chrome.storage.local.set({ [BATCH_KEY]: st });
       };
-      if (result && result.ok) {
+      if ((result && result.ok) || confirmedByExit) {
+        if (confirmedByExit) {
+          bumpStat('archive');
+          await chrome.storage.local.remove('archiveSubmitted');
+        } else {
+          // 剛收到 lastArchive 時，上一個編輯視窗還有 2.2 秒的自動關窗計時，延後開下一件以免誤關新視窗
+          const age = Date.now() - Number(result.ts || 0);
+          if (age < 2800) nextDelay = Math.max(1200, 2800 - age);
+        }
         await settle('done');
       } else if (st.current && st.letGo === st.current) {
+        await chrome.storage.local.remove('archiveSubmitted');
         await settle('unsure');
+      } else if (st.current && !st.paused && subMatched && sub.closed && listed && Date.now() - Number(sub.closedTs || sub.ts || 0) >= 2500) {
+        // 已按歸檔確定且編輯視窗已關閉，但這頁清單還沒更新：重整一次確認伺服器真實狀態
+        if (st.reloadedFor !== st.current) {
+          st.reloadedFor = st.current;
+          st.ts = Date.now();
+          await chrome.storage.local.set({ [BATCH_KEY]: st });
+          try { location.reload(); } catch (e) { /* ignore */ }
+          return;
+        }
+        stopBatchPoll();
+        st.paused = true;
+        st.diag = globalThis.GW_DIAG ? GW_DIAG.classify('沒收到歸檔結果') : '';
+        st.reason = `文號 ${st.current} 的編輯視窗已關閉，但這份公文還在決行清單上（尚未歸檔）`;
+        st.ts = Date.now();
+        await chrome.storage.local.set({ [BATCH_KEY]: st });
+        renderBatchBar(doc, st);
+        return;
       } else if (st.current && !st.paused && (result || Date.now() - Number(st.stepTs || 0) >= BATCH_NO_RESULT_MS)) {
-        const listed = cands.some((c) => c.docNo === st.current);
         stopBatchPoll();
         st.paused = true;
         st.diag = globalThis.GW_DIAG ? GW_DIAG.classify(result ? result.msg : '沒收到歸檔結果') : ''; // 只存代碼
@@ -1110,10 +1167,11 @@
       st.current = next.docNo;
       st.stepTs = Date.now();
       st.ts = Date.now();
+      await chrome.storage.local.remove('archiveSubmitted');
       await chrome.storage.local.set({ [BATCH_KEY]: st });
       renderBatchBar(doc, st);
       ensureBatchPoll(doc);
-      setTimeout(() => startArchiveItem(hit, doc), 1200);
+      setTimeout(() => startArchiveItem(hit, doc), nextDelay);
     } catch (e) { /* ignore */ } finally { batchTicking = false; }
   }
   function openBatchArchiveModal(doc) {
@@ -1497,7 +1555,12 @@
     // 公文製作視窗填完後，把結果寫回清單那一列
     try {
       chrome.storage.onChanged.addListener((ch, area) => {
-        const r = area === 'local' && ((ch.lastSign && ch.lastSign.newValue) || (ch.lastArchive && ch.lastArchive.newValue));
+        if (area !== 'local') return;
+        // 編輯視窗按下核對過的歸檔確定後立刻關閉／跳轉空白頁：主動喚醒批次清單檢查續送
+        if (ch.archiveSubmitted && ch.archiveSubmitted.newValue && ch.archiveSubmitted.newValue.closed && isCommitList()) {
+          setTimeout(() => tickArchiveBatch(document), 1200);
+        }
+        const r = (ch.lastSign && ch.lastSign.newValue) || (ch.lastArchive && ch.lastArchive.newValue);
         if (!r) return;
         // 歸檔成功：若正在跑批次歸檔，立刻推進下一件（不苦等 location.reload）；單筆歸檔才自動重整清單
         if (ch.lastArchive && isCommitList()) {
