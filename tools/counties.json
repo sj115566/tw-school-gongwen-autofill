@@ -1,0 +1,17 @@
+{
+  "說明": "縣市登記表。本專案只維護桃園版，各縣市各自維護。這張表是保險：萬一混進其他縣市的檔案與網域，打包桃園版時會拿掉。各縣市在自己的 Fork 也可以用它登記測試。",
+  "home": "tycg",
+  "counties": {
+    "tycg": {
+      "name": "桃園市",
+      "hosts": ["tyc.edu.tw", "tycg.gov.tw"]
+    },
+    "kcg": {
+      "name": "高雄市",
+      "filePrefix": "kcg-",
+      "hosts": ["kcg.gov.tw", "kh.edu.tw"],
+      "docs": ["docs/KAOHSIUNG-INSTALL.md"],
+      "tests": ["test/kaohsiung-*.js"]
+    }
+  }
+}

@@ -302,8 +302,13 @@
       }
     });
   }
-  const setStatus = (msg, kind = 'info') => {
+  const setStatus = (msg, kind = 'info', diag = null) => {
     ui.status.textContent = msg;
+    // 出錯時附上「📋 複製問題資訊」（只帶版本、步驟、錯誤代碼，見 diag.js）
+    if (diag && globalThis.GW_DIAG) {
+      ui.status.append('\n', GW_DIAG.button(document, { place: 'post', ...diag }, '',
+        'margin-top:8px;border:1px solid currentColor;border-radius:999px;padding:4px 12px;background:#fff;color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer'));
+    }
     ui.status.className = 'status show ' + kind;
   };
   const clearStatus = () => { ui.status.className = 'status'; };
@@ -522,7 +527,7 @@
       setStatus(msg.join('\n'), isScannedFallback || missing.length || convBad.length ? 'info' : 'ok');
     } catch (err) {
       console.error('[公文自動填入]', err);
-      setStatus('讀取失敗：' + (err && err.message ? err.message : err), 'err');
+      setStatus('讀取失敗：' + (err && err.message ? err.message : err), 'err', { err });
     }
   }
 
@@ -858,7 +863,8 @@
         for (const f of rep.attachments.failed) missing.push('附件「' + (f.name || '未命名') + '」' + (f.error ? '（' + f.error + '）' : ''));
         if (missing.length) {
           const diag = (rep.details || []).length ? '\n\n🔍 診斷明細（可截圖回報至許願池或 GitHub Issues 協助排查）：\n' + rep.details.join('\n') : '';
-          setStatus('⚠ 以下項目沒填進去，請在表單手動補上：' + missing.join('、') + '。其餘已填好，補完檢查後自己按「發布」。' + diag, 'err');
+          setStatus('⚠ 以下項目沒填進去，請在表單手動補上：' + missing.join('、') + '。其餘已填好，補完檢查後自己按「發布」。' + diag, 'err',
+            { msg: '有欄位沒填進去', missing: missing.map((m) => m.split('「')[0]) });
           toast('⚠ 有項目沒填進去：' + missing.join('、') + '\n面板保持開啟，請對照表單手動補上後再發布。');
         } else {
           ui.drawer.classList.remove('open');
@@ -907,7 +913,7 @@
     } catch (err) {
       if (isCtxInvalid(err)) { showReloadStatus(); return; }
       console.error('[公文自動填入]', err);
-      setStatus('填入失敗：' + (err && err.message ? err.message : err), 'err');
+      setStatus('填入失敗：' + (err && err.message ? err.message : err), 'err', { err });
     }
   });
 
@@ -931,7 +937,7 @@
       chrome.runtime.sendMessage({ type: 'GW_TAKE' }, (res) => {
         if (chrome.runtime.lastError || !res || !res.ok) {
           if (isCtxInvalid(chrome.runtime.lastError)) { showReloadStatus(); return; }
-          return setStatus('接收失敗：' + ((res && res.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message) || '擴充功能沒有回應'), 'err');
+          return setStatus('接收失敗：' + ((res && res.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message) || '擴充功能沒有回應'), 'err', { msg: (res && res.error) || '擴充功能沒有回應' });
         }
         if (!res.files || !res.files.length) {
           return setStatus(res.expired ? '公文系統送來的檔案已超過 30 分鐘，請回公文系統再按一次「📤 送校網」。' : '沒有等待中的公文，請直接把 PDF 拖進來。', 'info');

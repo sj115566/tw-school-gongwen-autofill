@@ -1,0 +1,20 @@
+{
+  "permissions": [
+    "debugger",
+    "downloads",
+    "nativeMessaging",
+    "storage"
+  ],
+  "optional_permissions": [],
+  "host_permissions": [
+    "https://*.tyc.edu.tw/*",
+    "https://edms.tycg.gov.tw/*",
+    "https://odis.tycg.gov.tw/*"
+  ],
+  "optional_host_permissions": [],
+  "content_script_hosts": [
+    "*.tyc.edu.tw",
+    "edms.tycg.gov.tw",
+    "odis.tycg.gov.tw"
+  ]
+}

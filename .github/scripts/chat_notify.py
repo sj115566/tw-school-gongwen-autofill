@@ -2,14 +2,14 @@
 
 用法：
   python chat_notify.py event   有人留言、開議題、送 PR、複製專案時（由 GitHub 事件觸發）
-  python chat_notify.py watch   定時比對：Chrome 商店評論評分與上架版本、套件漏洞警報、各縣市 Fork 的新修改
+  python chat_notify.py watch   定時比對：套件漏洞警報、各縣市 Fork 的新修改
   python chat_notify.py test    發一則測試訊息
 
 聊天室網址只從環境變數 CHAT_WEBHOOK 讀取（GitHub Secrets），絕不寫進程式或印出來。
 CHAT_DRY_RUN=1 時只印出訊息內容、不真的送出。
+商店的上架、評論與退件由維護者信箱的小程式通知（商店會寄信，比這裡的定時檢查快）。
 留言與評論都是外來文字：一律當純文字處理，不執行、也不當成格式或標記。"""
 import concurrent.futures as cf
-import hashlib
 import html
 import json
 import os
@@ -22,9 +22,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 REPO = os.environ.get('GITHUB_REPOSITORY', 'cagoooo/tw-school-gongwen-autofill')
 OWNER = REPO.split('/')[0]
 REPO_URL = f'https://github.com/{REPO}'
-STORE = 'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe'
 STATE = pathlib.Path(os.environ.get('STATE_FILE', 'chat-watch-state.json'))
-FAIL_ALERT_AT = 9  # 商店頁連續讀不到這麼多次才提醒一次，避免偶發斷線就吵人
 
 
 def http(url, data=None, headers=None):
@@ -87,24 +85,6 @@ def on_event():
         push('🍴 有人複製了專案', [('誰', who), ('專案', f['full_name'])], f['html_url'])
 
 
-def lines(url):
-    s = re.sub(r'<(script|style)[^>]*>.*?</\1>', '', http(url), flags=re.S)
-    return [x.strip() for x in html.unescape(re.sub(r'<[^>]+>', '\n', s)).split('\n') if x.strip()]
-
-
-def read_store():
-    a, b = lines(STORE + '?hl=zh-TW'), lines(STORE + '/reviews?hl=zh-TW')
-    cnt = next(x for x in b if re.fullmatch(r'[\d,]+ 個評分', x))
-    out = {'version': a[a.index('版本') + 1], 'count': int(re.sub(r'\D', '', cnt)),
-           'average': float(next(x for x in b[:b.index(cnt)] if re.fullmatch(r'[0-5]\.\d', x))), 'reviews': {}}
-    for i, x in enumerate(b):
-        if x == '複製連結' and b[i - 1] == '檢舉違法內容':  # 只留雜湊與評論文字，不留姓名
-            out['reviews'][hashlib.sha256('|'.join((b[i - 3], b[i - 2], b[i + 1])).encode()).hexdigest()[:16]] = b[i + 1]
-    if not out['reviews']:
-        raise ValueError('讀不到評論')
-    return out
-
-
 def read_fork(full):
     owner, res = full.split('/')[0], {}
     for b in gh(f'repos/{full}/branches?per_page=50'):
@@ -134,14 +114,13 @@ def attempt(fn, *a):
 def watch():
     old = json.loads(STATE.read_text('utf-8')) if STATE.exists() else None
     with cf.ThreadPoolExecutor(6) as ex:
-        store_job, alert_job = ex.submit(attempt, read_store), ex.submit(attempt, read_alerts)
+        alert_job = ex.submit(attempt, read_alerts)
         forks = attempt(gh, f'repos/{REPO}/forks?per_page=100') or []
         fork_jobs = {f['full_name']: ex.submit(attempt, read_fork, f['full_name']) for f in forks}
         alerts = alert_job.result()
-        store, now = store_job.result(), {k: j.result() for k, j in fork_jobs.items()}
-    prev = old or {'forks': {}, 'store': None, 'store_fail': 0}
+        now = {k: j.result() for k, j in fork_jobs.items()}
+    prev = old or {'forks': {}}
     new = {'forks': {**prev['forks'], **{k: v for k, v in now.items() if v is not None}},
-           'store': store or prev['store'], 'store_fail': 0 if store else prev['store_fail'] + 1,
            'alerts': sorted(alerts) if alerts is not None else prev.get('alerts')}
 
     if old:
@@ -155,22 +134,6 @@ def watch():
                 pkg, level, text, url = alerts[n]
                 push('🛡️ 套件有漏洞警報', [('套件', pkg), ('嚴重程度', {'critical': '嚴重', 'high': '高', 'medium': '中', 'low': '低'}.get(level, level)),
                                      ('說明', text)], url, '看警報')
-        if store and prev['store']:
-            silent = store['count'] - prev['store'].get('count', store['count']) - len(set(store['reviews']) - set(prev['store']['reviews']))
-            if silent > 0:
-                push('⭐ 商店有新評分', [('說明', f"多了 {silent} 個只給星星、沒寫字的評分"), ('目前平均', f"{store['average']} 分，共 {store['count']} 個")],
-                     STORE + '/reviews', '看評分')
-            for k, text in store['reviews'].items():
-                if k not in prev['store']['reviews']:
-                    push('⭐ 商店有新評論', [('內容', text), ('目前平均', f"{store['average']} 分")], STORE + '/reviews', '看評論')
-            if store['average'] < prev['store']['average']:
-                push('📉 商店平均分數下降', [('變化', f"{prev['store']['average']} → {store['average']}")], STORE + '/reviews', '看評論')
-            if store['version'] != prev['store']['version']:
-                push('🚀 新版已經上架', [('版本', f"{prev['store']['version']} → {store['version']}")], STORE, '看商店頁')
-        if new['store_fail'] == FAIL_ALERT_AT:
-            push('⚠️ 商店評論讀不到', [('說明', '連續多次讀不到商店頁，可能是版面改了，需要檢查')], REPO_URL + '/actions')
-    if store and prev['store']:  # 頁面只列最近 10 則，累積保存才不會把舊評論當成新的
-        new['store']['reviews'] = {**prev['store']['reviews'], **store['reviews']}
 
     changed = new != old
     if changed:
@@ -178,7 +141,7 @@ def watch():
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
             f.write(f'changed={str(changed).lower()}\n')
-    print(f"第一次執行，只記錄起點" if not old else '比對完成', f"Fork {len(new['forks'])} 個，商店{'讀取成功' if store else '讀取失敗'}，警報{'讀取成功' if alerts is not None else '讀取失敗'}")
+    print(f"第一次執行，只記錄起點" if not old else '比對完成', f"Fork {len(new['forks'])} 個，警報{'讀取成功' if alerts is not None else '讀取失敗'}")
 
 
 if __name__ == '__main__':
@@ -188,5 +151,5 @@ if __name__ == '__main__':
     elif mode == 'watch':
         watch()
     elif mode == 'test':
-        push('✅ 公文小幫手通知已接上', [('會通知什麼', '新留言、新議題、送回來的修改、新的複製、商店新評論與上架、套件漏洞警報、縣市版本有新修改'),
+        push('✅ 公文小幫手通知已接上', [('會通知什麼', '新留言、新議題、送回來的修改、新的複製、套件漏洞警報、縣市版本有新修改'),
                                 ('提醒', '這是測試訊息，看到就代表成功了～')], REPO_URL, '打開公開專案')

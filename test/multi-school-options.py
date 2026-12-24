@@ -327,7 +327,10 @@ def test_public(pw):
 
 with sync_playwright() as pw:
     test_chief(pw)
-    test_public(pw)
+    if PUBLIC.exists():
+        test_public(pw)
+    else:
+        print('略過：沒有 dist/public（公開示範包由維護者另外產生），只測設定頁')
 
 print('\n'.join(results))
 sys.exit(0 if all(r.startswith('通過') for r in results) else 1)

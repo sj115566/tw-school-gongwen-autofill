@@ -184,11 +184,23 @@ print("ok")
     Invoke-Python -Code $code -ArgsList @((Join-Path $ExtensionDir 'CHANGELOG.json'), $ExpectedVersion) | Out-Null
 }
 
-function Get-FilesToPack {
+# extension\ 可能同時放其他縣市的轉接檔，商店版一律先產生「只含桃園」的來源再打包；權限比 store-baseline.json 多就中止
+function New-HomePackSource {
+    $py = Get-PyLauncher
+    $script = Join-Path $ProjectRoot 'tools\county_pack.py'
+    $outDir = Join-Path $DistDir 'store-tycg'
+    $output = & $py -3 $script build --out $outDir
+    $code = $LASTEXITCODE
+    foreach ($line in @($output)) { Write-Host $line }
+    if ($code -ne 0) { throw '產生桃園版套件來源失敗，已停止打包與上傳。' }
+    return $outDir
+}
+
+function Get-FilesToPack([string]$SourceDir) {
     $excludeDirNames = @('.git', 'node_modules', 'test', 'tests', 'release', '__pycache__')
     $excludeFileNames = @('thumbs.db', '.ds_store', '.gitignore', '.env', 'package.json', 'package-lock.json')
     $files = New-Object System.Collections.Generic.List[object]
-    $root = (Resolve-Path -LiteralPath $ExtensionDir).Path
+    $root = (Resolve-Path -LiteralPath $SourceDir).Path
     Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object {
         $rel = $_.FullName.Substring($root.Length).TrimStart('\', '/')
         $parts = $rel -split '[\\/]'
@@ -542,7 +554,8 @@ if ($DryRun) { $suffix = '-dryrun' }
 $zipName = "$PackageName-v$targetVersion$suffix.zip"
 $zipPath = Join-Path $DistDir $zipName
 
-$files = Get-FilesToPack
+$packSource = New-HomePackSource
+$files = Get-FilesToPack -SourceDir $packSource
 Write-Info ("準備打包 " + $files.Count + " 個檔案。")
 $packResult = New-StoreZip -ZipPath $zipPath -FileList $files
 $verify = Test-StoreZip -ZipPath $zipPath -ExpectedVersion $targetVersion

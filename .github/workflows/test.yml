@@ -1,0 +1,54 @@
+name: 自動測試
+
+# 有人送修改（PR）時自動跑測試。PR 的程式只在 GitHub 的拋棄式主機上執行：權限唯讀、不使用任何金鑰，
+# 所以一定要用 pull_request，不可以改成 pull_request_target（那個會帶著金鑰執行）
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # 私人倉推送時不跑（本機已經測過），PR 與手動執行才跑
+    if: github.event_name != 'push' || !github.event.repository.private
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 一般測試, args: '' }
+          - { name: 瀏覽器測試, args: '--browser' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        if: matrix.args == ''
+        with:
+          node-version: 24
+      - name: 安裝測試工具
+        if: matrix.args == ''
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 安裝測試用瀏覽器
+        if: matrix.args != ''
+        # GitHub 的主機本來就有 Chrome 需要的系統元件，不用 --with-deps（那一步偶爾會卡住好幾分鐘）；下載卡住就重試
+        timeout-minutes: 5
+        run: |
+          pip install --quiet playwright==1.64.1
+          for i in 1 2 3; do timeout 90 playwright install chromium && exit 0; echo "第 $i 次下載沒完成，重試"; done
+          exit 1
+      - name: 跑測試
+        run: python test/run-all.py ${{ matrix.args }}

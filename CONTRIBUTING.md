@@ -24,20 +24,24 @@ git clone https://github.com/cagoooo/tw-school-gongwen-autofill.git
 cd tw-school-gongwen-autofill
 npm install
 
-# 跑通基本測試套件
-node test/edition-defaults.js
-node test/unit.js
-node test/peer-features.js
-node test/odis-signmenu-close.js extension/odis.js
-node test/odis-sign-late.js extension/odis.js
-node test/odis-note-approval.js extension/odis.js
+# 一次跑完一般測試
+python test/run-all.py
 
-# 若有安裝 Python + Playwright，建議加跑真實 Chromium 驗證
-python test/load-in-chromium.py extension
-python test/ux-v48-chromium.py
+# 若有安裝 Python + Playwright，建議連真實 Chromium 一起驗證
+python test/run-all.py --all
 ```
 
-## 4. Commit 與 PR 建議
+- 送出 PR 後，GitHub 會自動跑同一份測試，結果會顯示在 PR 下方。第一次貢獻要等維護者按核准才會開始跑。
+- 測試清單集中在 `test/run-all.py`；縣市專用的測試登記在 `tools/counties.json` 的 `tests`，會自動一起跑。
+
+## 4. 其他縣市的版本請各自維護
+
+- 本專案只維護**桃園市**的版本。各縣市公文系統差異很大，我們也沒辦法實測，所以其他縣市的版本請在您自己的 Fork 維護和發布，不用送 PR 合併回來。
+- 做好後歡迎開 Issue 告訴我們，我們會把連結放到 README 的「各縣市版本」，讓貴縣市的老師找得到。
+- 您可以隨時把本專案的更新合併到自己的版本。建議把縣市專用的程式放在獨立檔案（例如 `kcg-*.js`），以後合併比較不會衝突。
+- 如果發現**桃園版也有的錯誤**，歡迎開 Issue 或送只含該修正的 PR。這個專案的內容由另一份原始碼同步過來，所以 PR 不會直接按合併，而是收進原始碼、保留您的作者名稱，再同步回來，PR 之後會關閉並附上對應的提交。
+
+## 5. Commit 與 PR 建議
 
 - Commit 訊息建議使用繁體中文，前綴可用 `feat:`、`fix:`、`docs:`、`refactor:`、`test:`。
 - 每個 PR 請說明「解決了哪個實務痛點」「改了哪些檔案」「怎麼驗證的」。

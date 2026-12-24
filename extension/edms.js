@@ -287,6 +287,7 @@
         b.type = 'button';
         b.className = 'toast-btn';
         b.textContent = act.label;
+        if (act.title) b.title = act.title;
         b.addEventListener('click', act.onClick);
         toastActions.appendChild(b);
       }
@@ -297,6 +298,12 @@
     toast.classList.add('show');
     clearTimeout(toastTimer);
     if (ms !== 0) toastTimer = setTimeout(() => toast.classList.remove('show'), ms || 8000);
+  }
+  const WISH_ACTION = { label: '💬 回報／許願', onClick: () => window.open('https://cagoooo.github.io/Akai/wish/', '_blank', 'noopener,noreferrer') };
+  // 出錯時的「📋 複製問題資訊」：只帶版本、步驟、錯誤代碼（見 diag.js）
+  function diagActions(info) {
+    const D = globalThis.GW_DIAG;
+    return D ? [{ label: D.LABEL, title: D.TITLE, onClick: (e) => D.copy(info, e.currentTarget) }] : [];
   }
   function hideGuide(persist) {
     guide.classList.remove('show');
@@ -613,14 +620,14 @@
       }, (res) => {
         if (chrome.runtime.lastError || !res || !res.ok) {
           if (isCtxInvalid(chrome.runtime.lastError)) sayReloadNeeded();
-          else say('⚠ 整理轉寄草稿失敗，請稍後再試', true, 5000);
+          else say('⚠ 整理轉寄草稿失敗，請稍後再試', true, 0, diagActions({ place: 'email', msg: '整理轉寄' }));
           return;
         }
         openEdmsEmailModal(res.draft);
       });
     } catch (e) {
       if (isCtxInvalid(e)) sayReloadNeeded();
-      else say('⚠ 整理轉寄草稿失敗，請稍後再試', true, 5000);
+      else say('⚠ 整理轉寄草稿失敗，請稍後再試', true, 0, diagActions({ place: 'email', msg: '整理轉寄' }));
     }
   });
 
@@ -767,13 +774,14 @@
     signSending = false;
     clickAllowed = false;
     try { chrome.storage.local.remove('pendingSendOnly'); } catch (e) { /* ignore */ }
+    const stoppedAt = ev.data.steps.includes('內容') ? '傳送' : ['便簽', '檔號', '決行層級', '內容', '會辦單位'][ev.data.steps.length] || '';
     const msg = ev.data.ok
       ? ev.data.steps.includes('傳送')
         ? `✓ 已填好便簽並送出（${ev.data.msg}）。`
         : (ev.data.steps.includes('會辦單位')
         ? '✓ 已填好便簽：檔號、決行層級、內容、會辦單位（設定會辦時公文系統已自動存成草稿，尚未傳送）。請檢查內容，有改再按「儲存」，最後自己按「傳送」。'
         : '✓ 已填好便簽：檔號、決行層級、內容。請檢查後自己按「儲存」與「傳送」。')
-      : `✗ 自動${ev.data.steps.includes('內容') ? '傳送' : '填入'}停在「${(ev.data.steps.includes('內容') ? '傳送' : ['便簽', '檔號', '決行層級', '內容', '會辦單位'][ev.data.steps.length]) || ''}」：${ev.data.msg}（已完成：${ev.data.steps.join('、') || '無'}）`;
+      : `✗ 自動${ev.data.steps.includes('內容') ? '傳送' : '填入'}停在「${stoppedAt}」：${ev.data.msg}（已完成：${ev.data.steps.join('、') || '無'}）`;
     // 是設定填錯造成的：直接打開「我的設定」停在那一格
     const fix = !ev.data.ok && ev.data.fix;
     if (fix) openFix({ ...fix, tpl: jobLabel });
@@ -781,7 +789,8 @@
     const actions = ev.data.ok ? null : [
       { label: '⚙ 修改我的檔號／範本', onClick: () => openFix(fix ? { ...fix, tpl: jobLabel } : { field: 'cls', msg: '請核對貴校已立案的分類號與案次號' }) },
       { label: '✍ 重開簽辦面板', onClick: () => { toast.classList.remove('show'); setPanelOpen(true); } },
-      { label: '💬 回報／許願', onClick: () => window.open('https://cagoooo.github.io/Akai/wish/', '_blank', 'noopener,noreferrer') },
+      ...diagActions({ place: 'sign', msg: ev.data.msg, step: stoppedAt, done: ev.data.steps }),
+      WISH_ACTION,
     ];
     say(fix ? `${msg}（已自動打開「⚙ 我的設定」）${help}` : `${msg}${help}`, !ev.data.ok, ev.data.ok ? 12000 : 0, actions); // 失敗訊息留著，按 ✕ 才關
     // 清單那一列也顯示結果（公文系統視窗切回來就看得到）
@@ -940,7 +949,7 @@
     const msg = ev.data.ok
       ? '✓ 已送出存查歸檔（檔管人員）。公文系統清單重新整理後，這份會從決行公文消失。'
       : `✗ 歸檔沒有完成：${ev.data.msg}`;
-    say(msg, !ev.data.ok, ev.data.ok ? 12000 : 0);
+    say(msg, !ev.data.ok, ev.data.ok ? 12000 : 0, ev.data.ok ? null : [...diagActions({ place: 'archive', msg: ev.data.msg }), WISH_ACTION]);
     try { chrome.storage.local.set({ lastArchive: { docNo: jobDocNo || pageDocNo(), ok: !!ev.data.ok, msg, ts: Date.now() } }); } catch (e) { /* ignore */ }
     if (ev.data.ok) { bumpStat('archive'); closeEditorSoon(); }
   });

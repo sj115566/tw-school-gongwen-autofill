@@ -264,6 +264,7 @@
         }
         console.error('[公文自動填入]', err);
         setMsg('✗ ' + (err && err.message ? err.message : err));
+        if (globalThis.GW_DIAG) msg.append(' ', GW_DIAG.button(doc, { place: 'list', err }, 'gw-btn'));
       } finally {
         post.disabled = save.disabled = emailBtn.disabled = false;
       }
@@ -603,7 +604,10 @@
 
   // ---------- 歸檔／自動傳送重整後保留 8 秒綠色確認提示，讓組長安心 ----------
   function showDoneBanner(info) {
-    if (!info || !info.ok || !info.ts || !document.body || document.getElementById('gw-odis-done')) return;
+    if (!info || !info.ok || !info.ts || !document.body) return;
+    const old = document.getElementById('gw-odis-done');
+    if (old && !info.warn) return;
+    if (old) old.remove();
     if (Date.now() - Number(info.ts) > 25000) return;
     try {
       const seen = sessionStorage.getItem('gwShownDoneTs');
@@ -615,7 +619,7 @@
     bar.className = 'gw-odis-done';
     bar.setAttribute('role', 'status');
     const txt = document.createElement('div');
-    txt.textContent = `✓ ${info.docNo ? '文號 ' + info.docNo + '：' : ''}${String(info.msg || '').replace(/^✓\s*/, '')}`;
+    txt.textContent = `${info.warn ? '⚠' : '✓'} ${info.docNo ? '文號 ' + info.docNo + '：' : ''}${String(info.msg || '').replace(/^✓\s*/, '')}`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = '知道了 ✕';
@@ -623,7 +627,7 @@
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
     bar.append(txt, btn);
     document.body.insertBefore(bar, document.body.firstChild);
-    setTimeout(() => { if (bar.isConnected) bar.remove(); }, 8000);
+    if (!info.warn) setTimeout(() => { if (bar.isConnected) bar.remove(); }, 8000); // 有要老師確認的內容就留著，按「知道了」才關
   }
 
   // ---------- 初次使用公文清單頁：頂部溫柔新手小導覽條 ----------
@@ -870,6 +874,7 @@
 
   // ---------- 決行公文：批次一鍵歸檔（含主管批示核對、預設全不勾選、可暫停續送） ----------
   const BATCH_KEY = 'archiveBatch';
+  const BATCH_NO_RESULT_MS = 90 * 1000; // 送出後這麼久都沒收到編輯視窗回報，就暫停請老師看（之後才收到成功會自動繼續）
   function readSupervisorNote(tr) {
     const table = tr.closest('table');
     const isNoteHead = (h) => /(?:批示|意見|核稿)/.test(h) && !/日期|時間|限辦|收創|收文|發文|單位|長官|人員|層級|方式|狀態/.test(h);
@@ -1006,20 +1011,24 @@
     }
     bar.className = 'gw-batch-bar' + (state.paused ? ' paused' : '');
     const doneN = (state.done || []).length;
-    const total = doneN + (state.queue || []).length;
+    const unsureN = (state.unsure || []).length;
+    const total = doneN + unsureN + (state.queue || []).length;
+    const progress = `已完成 ${doneN}/${total} 件${unsureN ? `，待確認 ${unsureN} 件` : ''}`;
     const msg = state.paused
-      ? `⏸ 批次歸檔已暫停（已完成 ${doneN}/${total} 件）${state.reason ? '：' + state.reason : ''}`
-      : `🗄 批次歸檔進行中：已完成 ${doneN}/${total} 件${state.current ? '，正在處理 ' + state.current : ''}`;
+      ? `⏸ 批次歸檔已暫停（${progress}）${state.reason ? '：' + state.reason : ''}`
+      : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}`;
     bar.innerHTML = `<div><b>${msg}</b></div><div style="display:flex;gap:6px;">
-      <button type="button" class="gw-mbtn pri" id="gw-bb-resume">${state.paused ? '已完成，檢查並續送' : '▶ 檢查並續送'}</button>
+      <button type="button" class="gw-mbtn pri" id="gw-bb-resume" title="${state.paused ? '這一件會列入「待確認」，不會重送' : '重新檢查進度'}">${state.paused ? '▶ 看過了，繼續下一件' : '▶ 檢查並續送'}</button>
       <button type="button" class="gw-mbtn danger" id="gw-bb-stop">停止批次</button>
     </div>`;
+    if (state.paused && globalThis.GW_DIAG) bar.lastElementChild.append(GW_DIAG.button(doc, { place: 'batch', code: state.diag }, 'gw-mbtn'));
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
     bar.querySelector('#gw-bb-stop').addEventListener('click', () => stopArchiveBatch(doc));
     const resume = bar.querySelector('#gw-bb-resume');
     if (resume) {
       resume.addEventListener('click', async () => {
-        const next = { ...state, paused: false, reason: '', ts: Date.now() };
+        // 暫停中按繼續：目前這件改列「待確認」，由老師自己到公文系統核對，不重送也不算完成
+        const next = { ...state, paused: false, reason: '', letGo: state.paused ? state.current : '', ts: Date.now() };
         await chrome.storage.local.set({ [BATCH_KEY]: next });
         tickArchiveBatch(doc);
       });
@@ -1046,39 +1055,42 @@
       if (!st || !st.active) { stopBatchPoll(); renderBatchBar(doc, null); return; }
       if (Date.now() - (st.ts || 0) > 30 * 60 * 1000) { stopBatchPoll(); await stopArchiveBatch(doc); return; }
       const cands = getArchiveCandidates(doc);
-      // 若剛剛完成 current 那件（收到 lastArchive，或該筆已從決行清單消失超過 3.5 秒），更新進度並續送下一件
+      // 只有編輯視窗回報「這一件歸檔成功」才算完成。公文從清單消失不算數：可能只是清單載入中、換頁或換分頁，
+      // 當成完成會誤報，還會搶著開下一件、打斷正在簽章的這一件
       const last = r && r.lastArchive;
-      const lastMatched = !!(st.current && last && last.docNo === st.current && Number(last.ts) >= Number(st.stepTs || 0));
-      const goneFromList = !!(st.current && !cands.some((c) => c.docNo === st.current) && (
-        (last && last.ok && Number(last.ts) >= Number(st.stepTs || 0)) ||
-        (Date.now() - Number(st.stepTs || 0) >= 3500)
-      ));
-      if (lastMatched || goneFromList) {
-        if ((lastMatched && last.ok) || (!lastMatched && goneFromList)) {
-          st.done = [...new Set([...(st.done || []), st.current])];
-          st.queue = (st.queue || []).filter((q) => q.docNo !== st.current);
-          st.current = '';
-          st.paused = false;
-          st.reason = '';
-          st.ts = Date.now();
-          await chrome.storage.local.set({ [BATCH_KEY]: st });
-        } else {
-          stopBatchPoll();
-          st.paused = true;
-          st.reason = `文號 ${st.current} 未完成（請手動確認憑證視窗或該件狀態）`;
-          st.ts = Date.now();
-          await chrome.storage.local.set({ [BATCH_KEY]: st });
-          renderBatchBar(doc, st);
-          return;
-        }
+      const result = st.current && last && last.docNo === st.current && Number(last.ts) >= Number(st.stepTs || 0) ? last : null;
+      const settle = async (key) => {
+        st[key] = [...new Set([...(st[key] || []), st.current])];
+        st.queue = (st.queue || []).filter((q) => q.docNo !== st.current);
+        Object.assign(st, { current: '', paused: false, reason: '', diag: '', letGo: '', ts: Date.now() });
+        await chrome.storage.local.set({ [BATCH_KEY]: st });
+      };
+      if (result && result.ok) {
+        await settle('done');
+      } else if (st.current && st.letGo === st.current) {
+        await settle('unsure');
+      } else if (st.current && !st.paused && (result || Date.now() - Number(st.stepTs || 0) >= BATCH_NO_RESULT_MS)) {
+        const listed = cands.some((c) => c.docNo === st.current);
+        stopBatchPoll();
+        st.paused = true;
+        st.diag = globalThis.GW_DIAG ? GW_DIAG.classify(result ? result.msg : '沒收到歸檔結果') : ''; // 只存代碼
+        st.reason = result ? `文號 ${st.current} 未完成（請手動確認憑證視窗或該件狀態）`
+          : listed ? `文號 ${st.current} 還沒收到歸檔結果（請看公文製作視窗有沒有開出來、是否在等憑證）`
+            : `文號 ${st.current} 已不在清單上，但沒收到歸檔成功的結果（請到公文系統確認是否已歸檔）`;
+        st.ts = Date.now();
+        await chrome.storage.local.set({ [BATCH_KEY]: st });
+        renderBatchBar(doc, st);
+        return;
       }
       if (!st.queue || !st.queue.length) {
         const n = (st.done || []).length;
         const skippedList = Array.isArray(st.skipped) ? st.skipped : [];
         stopBatchPoll();
         await stopArchiveBatch(doc);
-        const tail = skippedList.length ? `（另略過／未完成 ${skippedList.length} 件：${skippedList.join('、')}）` : '';
-        showDoneBanner({ ok: true, docNo: '', msg: `批次歸檔完成！共送出 ${n} 件存查公文${tail}`, ts: Date.now() });
+        const unsureList = st.unsure || [];
+        const tail = (unsureList.length ? `，另有 ${unsureList.length} 件請到公文系統確認是否已歸檔：${unsureList.join('、')}` : '')
+          + (skippedList.length ? `，略過 ${skippedList.length} 件（清單上找不到，沒有送出）：${skippedList.join('、')}` : '');
+        showDoneBanner({ ok: true, warn: !!tail, docNo: '', msg: `${tail ? '批次歸檔結束：' : '批次歸檔完成！'}共送出 ${n} 件存查公文${tail}`, ts: Date.now() });
         return;
       }
       renderBatchBar(doc, st);

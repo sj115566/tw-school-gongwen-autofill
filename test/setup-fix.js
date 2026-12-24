@@ -88,7 +88,7 @@ async function main() {
     await sleep(50);
     const f2 = fixOf(p.sent);
     check('填到一半出錯 → 帶著範本名稱跳到設定頁', !!f2 && f2.unit === '王小名' && f2.tpl === '出差研習', JSON.stringify(p.sent));
-    check('畫面訊息告訴老師已開啟我的設定', /已開啟「⚙ 我的設定」/.test(root.querySelector('.toast').textContent), root.querySelector('.toast').textContent);
+    check('畫面訊息告訴老師已開啟我的設定', /已自動打開「⚙ 我的設定」/.test(root.querySelector('.toast').textContent), root.querySelector('.toast').textContent);
   }
   // 頁面世界的程式：出錯時要說清楚是哪一格
   {

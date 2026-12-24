@@ -85,4 +85,5 @@
 
 如果您成功改出了其他縣市的版本，非常歡迎：
 1. 到本專案開一個 [新縣市適配討論 Issue](https://github.com/cagoooo/tw-school-gongwen-autofill/issues/new?template=new-county-adaptation.yml)，分享貴縣市系統的架構差異與心得（請務必去識別化，勿上傳真實公文或人名）。
-2. 提交 Pull Request，一起把各縣市的共用介面抽得更漂亮，造福更多第一線學校行政夥伴！
+2. 把版本留在您自己的 Fork 維護和發布，並在 Issue 附上連結，我們會加到 README 的「各縣市版本」，讓貴縣市的老師找得到。
+3. 如果發現桃園版也有的錯誤，歡迎開 Issue 或送只含該修正的 Pull Request。
