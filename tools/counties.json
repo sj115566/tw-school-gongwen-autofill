@@ -11,7 +11,8 @@
       "filePrefix": "kcg-",
       "hosts": ["kcg.gov.tw", "kh.edu.tw"],
       "docs": ["docs/KAOHSIUNG-INSTALL.md"],
-      "tests": ["test/kaohsiung-*.js"]
+      "tests": ["test/kaohsiung-*.js"],
+      "minTests": 6
     }
   }
 }

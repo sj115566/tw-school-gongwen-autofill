@@ -2,12 +2,16 @@
  * 縣市版本建置腳本：從 extension/ 共用核心＋各縣市轉接模組打包至 dist/
  *
  * 用法：
- *   node scripts/build-county.js [tycg|public|kcg|all]   （預設 all）
+ *   node scripts/build-county.js [tycg|public|kcg|all] [--zip]   （預設 all）
  *
  * 產出：
  *   dist/tycg    桃園市通用版（排除所有 kcg-*.js、移除高雄權限與選項腳本）
  *   dist/public  公開通用版（同 tycg，維持全桃園 *.tyc.edu.tw 相容）
- *   dist/kcg     高雄市各校通用版（排除桃園 edms / school-news-fab、只留高雄網域與版設定）
+ *   dist/kcg     高雄市各校通用版（排除桃園 edms / school-news-fab、Word 轉 PDF 元件，只留高雄網域與版設定）
+ *   --zip        另外產生要放到 GitHub Releases 的兩個壓縮檔（版本號見 scripts/kcg-release.json）：
+ *                  dist/kaohsiung-gongwen-autofill.zip               最新版（檔名固定，下載連結永遠不變）
+ *                  dist/kaohsiung-gongwen-autofill-v1.9.71-kcg.1.zip 有版本號的同一份內容（保存各版本）
+ *                壓縮檔最外層是跟檔名同名的資料夾，裡面只有「【先看我】安裝說明.html」和「擴充功能（安裝時選這個資料夾）」。
  */
 'use strict';
 
@@ -109,40 +113,135 @@ function buildKcgEdition(srcEditionText) {
   return out;
 }
 
-function packKcgZip(outDir) {
-  const mf = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
-  const zipPath = path.join(DIST, `公文自動填入-高雄版-v${mf.version}.zip`);
-  fs.rmSync(zipPath, { force: true });
-  const pyCode = [
-    'import os, sys, zipfile',
-    'src, dst = sys.argv[1], sys.argv[2]',
-    'with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:',
-    '    for root, _, files in os.walk(src):',
-    '        for fn in sorted(files):',
-    '            fp = os.path.join(root, fn)',
-    '            arc = os.path.relpath(fp, src).replace(os.sep, "/")',
-    '            zf.write(fp, arc)',
-    'with zipfile.ZipFile(dst, "r") as zf:',
-    '    names = zf.namelist()',
-    '    assert "manifest.json" in names, "missing manifest.json"',
-    '    assert all("\\\\" not in n for n in names), "backslash in zip path"',
-    '    assert not any(n == "edms.js" or n.endswith("/edms.js") for n in names), "edms.js leaked"',
-  ].join('\n');
-  execFileSync('python', ['-c', pyCode, outDir, zipPath], { stdio: 'pipe', encoding: 'utf8' });
-  return zipPath;
+const KCG_RELEASE = path.join(__dirname, 'kcg-release.json');
+const KCG_ZIP_BASE = 'kaohsiung-gongwen-autofill';
+const KCG_EXT_DIR = '擴充功能（安裝時選這個資料夾）';
+const KCG_GUIDE_NAME = '【先看我】安裝說明.html';
+const KCG_GUIDE_SRC = path.join(ROOT, 'docs', 'kcg', 'install-guide.html');
+
+// 高雄版版本號：原專案版本＋高雄修改次數。Chrome 的 version 只能是數字，所以另存 version_name 給人看。
+//   version      1.9.71.1       （Chrome 比對新舊用）
+//   version_name 1.9.71-kcg.1   （擴充功能頁、設定頁顯示）
+function kcgVersion(upstreamVersion, strict) {
+  const rel = JSON.parse(fs.readFileSync(KCG_RELEASE, 'utf8'));
+  if (rel.upstreamVersion !== upstreamVersion) {
+    const msg = `scripts/kcg-release.json 的 upstreamVersion（${rel.upstreamVersion}）跟 extension/manifest.json 的版本（${upstreamVersion}）不同：合併原專案新版本後，請把 upstreamVersion 改成 ${upstreamVersion}、kcgRevision 改回 1`;
+    if (strict) throw new Error(msg);
+    console.warn(`⚠ ${msg}（這次先標成開發版）`);
+    return { version: `${upstreamVersion}.0`, name: `${upstreamVersion}-kcg.dev`, key: rel.publicKey };
+  }
+  const rev = Number(rel.kcgRevision);
+  if (!Number.isInteger(rev) || rev < 1 || rev > 65535) throw new Error('scripts/kcg-release.json 的 kcgRevision 要是 1 以上的整數');
+  return { version: `${upstreamVersion}.${rev}`, name: `${upstreamVersion}-kcg.${rev}`, key: rel.publicKey };
 }
 
-function buildKcg() {
+// 安裝說明：把 docs/kcg/install-guide.html 引用的本機圖片換成內嵌，壓縮檔裡只要一個 html 檔
+function buildKcgGuide(versionName) {
+  if (!fs.existsSync(KCG_GUIDE_SRC)) throw new Error('找不到 docs/kcg/install-guide.html');
+  const dir = path.dirname(KCG_GUIDE_SRC);
+  let html = fs.readFileSync(KCG_GUIDE_SRC, 'utf8');
+  html = html.replace(/(<img\b[^>]*\bsrc=")([^"]+\.png)(")/gi, (m, a, src, b) => {
+    if (/^[a-z]+:/i.test(src)) return m;
+    const file = path.join(dir, src);
+    if (!fs.existsSync(file)) throw new Error(`安裝說明的圖片不存在：${src}`);
+    return a + 'data:image/png;base64,' + fs.readFileSync(file).toString('base64') + b;
+  });
+  return html.replace(/\{\{VERSION\}\}/g, versionName);
+}
+
+function packKcgZips(outDir) {
+  const mf = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
+  if (!/-kcg\.\d+$/.test(mf.version_name || '')) throw new Error(`版本號不是正式版（${mf.version_name}），不能打包發布`);
+  const stage = path.join(DIST, 'kcg-guide');
+  fs.rmSync(stage, { recursive: true, force: true });
+  fs.mkdirSync(stage, { recursive: true });
+  const guidePath = path.join(stage, KCG_GUIDE_NAME);
+  fs.writeFileSync(guidePath, buildKcgGuide(mf.version_name), 'utf8');
+  const out = [];
+  for (const top of [KCG_ZIP_BASE, `${KCG_ZIP_BASE}-v${mf.version_name}`]) {
+    const zipPath = path.join(DIST, `${top}.zip`);
+    fs.rmSync(zipPath, { force: true });
+    const pyCode = [
+      'import os, sys, zipfile',
+      'src, guide, dst, top, extdir, guidename = sys.argv[1:7]',
+      'with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:',
+      '    zf.write(guide, top + "/" + guidename)',
+      '    for root, _, files in os.walk(src):',
+      '        for fn in sorted(files):',
+      '            fp = os.path.join(root, fn)',
+      '            arc = os.path.relpath(fp, src).replace(os.sep, "/")',
+      '            zf.write(fp, top + "/" + extdir + "/" + arc)',
+      'with zipfile.ZipFile(dst, "r") as zf:',
+      '    names = zf.namelist()',
+      '    assert all(n.startswith(top + "/") for n in names), "everything must be inside the top folder"',
+      '    assert top + "/" + extdir + "/manifest.json" in names, "missing manifest.json"',
+      '    assert all("\\\\" not in n for n in names), "backslash in zip path"',
+      '    assert not any(n.endswith(("/edms.js", ".ps1", ".bat", ".cmd", ".exe")) for n in names), "unexpected file"',
+      '    assert not any("/native/" in n for n in names), "converter leaked"',
+    ].join('\n');
+    execFileSync('python', ['-c', pyCode, outDir, guidePath, zipPath, top, KCG_EXT_DIR, KCG_GUIDE_NAME], { stdio: 'pipe', encoding: 'utf8' });
+    out.push(zipPath);
+  }
+  fs.rmSync(stage, { recursive: true, force: true });
+  return out;
+}
+
+// 從 manifest 出發找出真的會載入的檔案：內容腳本、背景程式、設定頁，加上頁面的 <script src>／<link href>
+// 與程式裡寫死的 'xxx.js' 字串（importScripts、getURL）。回傳 { used, missing }
+function kcgReferencedFiles(outDir, mf) {
+  const used = new Set();
+  const missing = [];
+  const queue = [];
+  const add = (rel, from) => {
+    const r = String(rel || '').replace(/^\.?\//, '').split(/[?#]/)[0];
+    if (!r || /^[a-z]+:/i.test(r) || used.has(r)) return;
+    if (!fs.existsSync(path.join(outDir, r))) { missing.push(`${from} → ${r}`); return; }
+    used.add(r);
+    queue.push(r);
+  };
+  for (const cs of mf.content_scripts || []) for (const f of [...(cs.js || []), ...(cs.css || [])]) add(f, 'manifest.json');
+  if (mf.background && mf.background.service_worker) add(mf.background.service_worker, 'manifest.json');
+  if (mf.options_ui && mf.options_ui.page) add(mf.options_ui.page, 'manifest.json');
+  if (mf.options_page) add(mf.options_page, 'manifest.json');
+  if (mf.action && mf.action.default_popup) add(mf.action.default_popup, 'manifest.json');
+  for (const w of mf.web_accessible_resources || []) for (const f of w.resources || []) if (!/[*]/.test(f)) add(f, 'manifest.json');
+  for (const f of Object.values(mf.icons || {})) add(f, 'manifest.json');
+  while (queue.length) {
+    const rel = queue.shift();
+    const dir = path.posix.dirname(rel);
+    const text = /\.(js|html|css)$/i.test(rel) ? fs.readFileSync(path.join(outDir, rel), 'utf8') : '';
+    if (/\.html$/i.test(rel)) {
+      for (const m of text.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) add(path.posix.join(dir, m[1]), rel);
+    }
+    if (/\.js$/i.test(rel)) {
+      for (const m of text.matchAll(/['"`]([A-Za-z0-9_./-]+\.(?:js|html|css))['"`]/g)) {
+        if (fs.existsSync(path.join(outDir, m[1]))) add(m[1], rel);
+      }
+    }
+  }
+  return { used, missing };
+}
+
+function buildKcg(strictVersion) {
   const outDir = path.join(DIST, 'kcg');
   const skipSet = new Set(['edms.js', 'edms-main.js', 'school-news-fab.js']);
   fs.rmSync(outDir, { recursive: true, force: true });
-  copyTree(SRC, outDir, (name) => skipSet.has(name));
+  // Word 轉 PDF 元件（native/）不放進高雄版：要另外安裝 LibreOffice、執行 .bat，一般老師容易混淆
+  copyTree(SRC, outDir, (name, srcPath) => skipSet.has(name) || path.relative(SRC, srcPath).split(path.sep)[0] === 'native');
+  fs.rmSync(path.join(outDir, 'native'), { recursive: true, force: true });
 
   // manifest.json：換成高雄版名稱、說明，並只保留 kcg.gov.tw 與 kh.edu.tw
   const mfPath = path.join(outDir, 'manifest.json');
   const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
   mf.name = '公文自動填入小幫手（高雄市學校公文系統）';
-  mf.description = '高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查、待歸檔批次核對、純本機轉寄 Email＋加入 Google 日曆、限辦提醒、SWeb 校網送公告與 Word 自動轉 PDF；零新增權限、不接外部 AI。';
+  mf.description = '高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查、待歸檔批次核對、純本機轉寄 Email＋加入 Google 日曆、限辦提醒、SWeb 校網送公告；純本機處理、不接外部 AI。';
+  // 版本號與固定 ID（key）：老師解壓縮到哪個資料夾、資料夾怎麼改名，設定都不會不見
+  const ver = kcgVersion(mf.version, strictVersion);
+  mf.version = ver.version;
+  mf.version_name = ver.name;
+  mf.key = ver.key;
+  // 沒有附 Word 轉 PDF 元件，就不要求「與本機程式通訊」權限（最小權限）
+  mf.permissions = (mf.permissions || []).filter((p) => p !== 'nativeMessaging');
   mf.host_permissions = (mf.host_permissions || []).filter((h) => KCG_DOMAIN_RE.test(h));
   mf.content_scripts = (mf.content_scripts || [])
     .map((cs) => ({
@@ -157,17 +256,21 @@ function buildKcg() {
   const kcgEd = buildKcgEdition(fs.readFileSync(edPath, 'utf8'));
   fs.writeFileSync(edPath, kcgEd, 'utf8');
 
-  // native/install-converter.ps1：轉檔元件改註冊高雄版名稱（要跟 edition.js 的 convertHost 一致），只放行本機載入的高雄版
-  const convPath = path.join(outDir, 'native', 'install-converter.ps1');
-  let conv = fs.readFileSync(convPath, 'utf8');
-  conv = replaceRequired(conv, /\$name = 'tw\.edu\.smes\.gw_convert'/, "$name = 'tw.edu.smes.gw_convert_kcg'", 'install-converter $name');
-  conv = replaceRequired(
-    conv,
-    /allowed_origins = @\("chrome-extension:\/\/\$extId\/", "chrome-extension:\/\/mgngigfchifffeiajgekeeadcoglcfbe\/"\)/,
-    'allowed_origins = @("chrome-extension://$extId/")',
-    'install-converter allowed_origins'
-  );
-  fs.writeFileSync(convPath, conv, 'utf8');
+  // 拿掉高雄版用不到的程式（例如只有桃園校網用的 nss.js），並確認每個被引用的檔案都在
+  const { used, missing } = kcgReferencedFiles(outDir, mf);
+  if (missing.length) throw new Error('高雄版有檔案被引用但不存在：\n  ' + missing.join('\n  '));
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
+    const p = path.join(dir, d.name);
+    return d.isDirectory() ? walk(p) : [path.relative(outDir, p).split(path.sep).join('/')];
+  });
+  for (const rel of walk(outDir)) {
+    if (/\.js$/i.test(rel) && !rel.startsWith('vendor/') && !used.has(rel)) fs.rmSync(path.join(outDir, rel));
+  }
+  for (const rel of walk(outDir)) {
+    if (/\.(ps1|bat|cmd|exe|sh)$/i.test(rel) || /(^|\/)native\//.test(rel) || /^(edms|edms-main|school-news-fab|nss)\.js$/.test(rel)) {
+      throw new Error(`高雄版不應包含：${rel}`);
+    }
+  }
 
   return outDir;
 }
@@ -187,17 +290,16 @@ function main() {
   if (arg === 'tycg' || arg === 'all') built.push(buildTaoyuan('tycg'));
   if (arg === 'public' || arg === 'all') built.push(buildTaoyuan('public'));
   if (arg === 'kcg' || arg === 'all') {
-    kcgDir = buildKcg();
+    kcgDir = buildKcg(wantZip);
     built.push(kcgDir);
   }
   for (const dir of built) {
     console.log(`已建置：${path.relative(ROOT, dir)}`);
   }
   if (wantZip && kcgDir) {
-    const zipPath = packKcgZip(kcgDir);
-    console.log(`已封裝：${path.relative(ROOT, zipPath)}`);
+    for (const zipPath of packKcgZips(kcgDir)) console.log(`已封裝：${path.relative(ROOT, zipPath)}`);
   }
 }
 
 if (require.main === module) main();
-module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZip };
+module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, kcgVersion, kcgReferencedFiles };

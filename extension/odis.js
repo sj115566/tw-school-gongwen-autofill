@@ -423,7 +423,7 @@
     try { chrome.storage.local.set({ [COMPACT_KEY]: v }); } catch (e) { /* ignore */ }
   }
   const EXT_VER = (() => {
-    try { return (chrome.runtime && chrome.runtime.getManifest && chrome.runtime.getManifest().version) || ''; } catch (e) { return ''; }
+    try { return (chrome.runtime && chrome.runtime.getManifest && (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version)) || ''; } catch (e) { return ''; }
   })();
   function findToolbarHost(doc) {
     // 1. 優先找清單上方的「查 詢」按鈕

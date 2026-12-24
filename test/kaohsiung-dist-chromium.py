@@ -1,0 +1,112 @@
+"""高雄版打包產物（dist/kcg）在真的 Chromium 裡的檢查。
+
+會先執行 node scripts/build-county.js kcg，再載入 dist/kcg：
+- 固定擴充功能 ID（manifest key）、版本名稱 x.y.z-kcg.N
+- 沒有 nativeMessaging、沒有 native/ 與用不到的 nss.js / diag.js
+- 設定頁是高雄版（高雄分類表、不列 Word 轉 PDF、隱藏校網網址）
+- 舊設定或匯入帶進來的桃園校網網址，儲存時會被清掉，不會卡住儲存
+- 組長／處室主任一鍵範例是高雄版：檔號都在高雄分類表、決行層級是高雄的層級
+
+用法：python test/kaohsiung-dist-chromium.py
+"""
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / 'dist' / 'kcg'
+results = []
+
+
+def check(name, ok, extra=''):
+    results.append((bool(ok), f"{'通過' if ok else '失敗'}：{name}{('（' + extra + '）') if extra else ''}"))
+
+
+subprocess.run(['node', str(ROOT / 'scripts' / 'build-county.js'), 'kcg'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+release = json.loads((ROOT / 'scripts' / 'kcg-release.json').read_text(encoding='utf-8'))
+mf = json.loads((DIST / 'manifest.json').read_text(encoding='utf-8'))
+check('manifest 沒有 nativeMessaging', 'nativeMessaging' not in mf.get('permissions', []), ','.join(mf.get('permissions', [])))
+check('不含 native/、nss.js、diag.js', not (DIST / 'native').exists() and not (DIST / 'nss.js').exists() and not (DIST / 'diag.js').exists())
+
+with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    ctx = pw.chromium.launch_persistent_context(
+        tmp, channel='chromium', headless=True,
+        args=[f'--disable-extensions-except={DIST}', f'--load-extension={DIST}', '--lang=zh-TW'],
+    )
+    sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker', timeout=15000)
+    ext_id = sw.url.split('/')[2]
+    check('固定擴充功能 ID', ext_id == release['extensionId'], ext_id)
+    m = sw.evaluate("() => chrome.runtime.getManifest()")
+    check('版本名稱是 x.y.z-kcg.N 或 -kcg.dev', m.get('version_name', '').startswith(release['upstreamVersion'] + '-kcg.') or m.get('version_name', '').endswith('-kcg.dev'), m.get('version_name', ''))
+    ed = sw.evaluate("() => (globalThis.GW_EDITION || {}).county")
+    check('背景程式讀到高雄版 edition.js', ed == 'kcg', str(ed))
+
+    # 模擬舊設定：帶著桃園校網網址（高雄版欄位已隱藏，使用者改不到）
+    sw.evaluate("""() => chrome.storage.local.set({ gwConfig: {
+      version: 1, office: '教務處', title: '資訊組長', createUrl: 'https://www.example.tyc.edu.tw/',
+      classes: [{ cls: '1499', name: '其他', caseNo: '1' }],
+      templates: [{ label: '陳閱後存查', text: '陳閱後存查。', level: '第二層決行' }] } })""")
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(f'chrome-extension://{ext_id}/options.html')
+    page.wait_for_timeout(1500)
+    # 第一次打開會跑導覽：一路按到結束
+    for _ in range(20):
+        if not page.locator('#tut-overlay.show').count():
+            break
+        page.click('#tut-next')
+        page.wait_for_timeout(250)
+    body = page.locator('body').inner_text()
+    check('設定頁顯示高雄版版本名稱', m.get('version_name', '') in body)
+    check('設定頁不列 Word 轉 PDF', 'Word 轉 PDF' not in body and '轉檔元件' not in body)
+    url_box = page.locator('#create-url')
+    check('校網網址欄位已隱藏', url_box.count() == 0 or not url_box.is_visible())
+    page.locator('#save').click()
+    page.wait_for_timeout(1200)
+    saved = sw.evaluate("() => chrome.storage.local.get('gwConfig').then((r) => r.gwConfig)")
+    msg = page.locator('#msg').inner_text() if page.locator('#msg').count() else ''
+    check('舊的桃園校網網址不會卡住儲存，而且被清掉', saved and saved.get('createUrl') == '' and '桃園' not in msg, msg)
+    # 一鍵範例：每一組都要帶高雄分類表的檔號（不是桃園的 3 碼檔號）
+    kcg_codes = set(json.loads(subprocess.run(['node', '-e', "process.stdout.write(JSON.stringify(require('./extension/kcg-file-classes.js').list.map((x) => x.cls)))"],
+                                              cwd=ROOT, check=True, capture_output=True, text=True).stdout))
+    levels = {'第一層決行', '第二層決行', '第三層決行', '第四層決行'}
+    bad = []
+    for sel in ['[data-role-preset]', '[data-director-preset]']:
+        for i in range(page.locator(sel).count()):
+            btn = page.locator(sel).nth(i)
+            name = btn.inner_text().strip()
+            btn.click()
+            page.wait_for_timeout(150)
+            msg = page.locator('#msg').inner_text()
+            import re
+            m2 = re.search(r'範例檔號（([0-9／]+)）', msg)
+            codes = m2.group(1).split('／') if m2 else []
+            tpl_levels = page.evaluate("() => [...document.querySelectorAll('#tpl-list select:not(.co-method)')].map((s) => s.value).filter(Boolean)")
+            if not codes or any(c not in kcg_codes for c in codes) or not tpl_levels or any(lv not in levels for lv in tpl_levels):
+                bad.append(f'{name}: {codes} {tpl_levels}')
+    check('組長／處室主任一鍵範例都帶高雄分類表檔號與高雄決行層級（10 組）',
+          not bad and page.locator('[data-role-preset]').count() + page.locator('[data-director-preset]').count() == 10, '；'.join(bad))
+    # 會辦方式：有會辦的範本可選分會／順會，存檔後寫進 coMethod（預設分會 '2'）
+    page.locator('[data-role-preset]').first.click()
+    page.wait_for_timeout(200)
+    co_sel = page.locator('#tpl-list .co:not(.off) select.co-method')
+    has_sel = co_sel.count() > 0
+    if has_sel:
+        co_sel.first.select_option('1')
+        page.locator('#save').click()
+        page.wait_for_timeout(1200)
+    saved2 = sw.evaluate("() => chrome.storage.local.get('gwConfig').then((r) => r.gwConfig)") or {}
+    methods = [t.get('coMethod') for t in saved2.get('templates', []) if t.get('coUnits')]
+    plain = [t.get('coMethod') for t in saved2.get('templates', []) if not t.get('coUnits')]
+    check('有會辦的範本可選「會辦方式」，選順會後存成 coMethod=1，其餘預設分會',
+          has_sel and '1' in methods and all(x in ('1', '2') for x in methods + plain), json.dumps({'methods': methods, 'plain': plain}, ensure_ascii=False))
+    check('設定頁沒有程式錯誤', not errors, '；'.join(errors))
+    ctx.close()
+
+for ok, line in results:
+    print(line)
+sys.exit(0 if all(ok for ok, _ in results) else 1)

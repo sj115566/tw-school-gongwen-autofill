@@ -14,6 +14,8 @@ const check = (name, ok, detail) => {
 };
 
 const EXPECTED_PERMS = ['storage', 'downloads', 'debugger', 'nativeMessaging'];
+// 高雄版不包 Word 轉 PDF 元件，所以拿掉 nativeMessaging
+const KCG_PERMS = ['storage', 'downloads', 'debugger'];
 const KCG_LEAK_RE = /dmedu\.kcg\.gov\.tw|schoolmgn\.kh\.edu\.tw|portal\.kh\.edu\.tw|kcgTrustedInput|高雄市/;
 const SENSITIVE_RE = /JSESSIONID|PUBLIC_APP_USER_SSO_TOKEN|BIGipServer/;
 
@@ -84,16 +86,18 @@ for (const target of ['tycg', 'public']) {
   const csOk = Array.isArray(mf.content_scripts) &&
     mf.content_scripts.length > 0 &&
     mf.content_scripts.every((cs) => cs.matches.length > 0 && cs.matches.every((m) => /(kcg\.gov\.tw|kh\.edu\.tw)/i.test(m)));
-  const permsOk = JSON.stringify(mf.permissions) === JSON.stringify(EXPECTED_PERMS);
+  const permsOk = JSON.stringify(mf.permissions) === JSON.stringify(KCG_PERMS) &&
+    !fs.existsSync(path.join(dir, 'native')) &&
+    /^\d+\.\d+\.\d+\.\d+$/.test(mf.version) && /-kcg\.(\d+|dev)$/.test(mf.version_name || '') && !!mf.key;
   const edSrc = fs.readFileSync(path.join(dir, 'edition.js'), 'utf8');
   const edCtx = { console };
   edCtx.globalThis = edCtx;
   vm.createContext(edCtx);
   vm.runInContext(edSrc, edCtx);
   const ed = edCtx.GW_EDITION || {};
-  check('dist/kcg 不含 edms* / school-news-fab.js、manifest 只留高雄網域與 4 項權限',
+  check('dist/kcg 不含 edms* / school-news-fab.js / native/、manifest 只留高雄網域與 3 項權限、含 version_name 與 key',
     forbidden.length === 0 && hostsOk && csOk && permsOk,
-    JSON.stringify({ forbidden, hosts: mf.host_permissions, perms: mf.permissions })
+    JSON.stringify({ forbidden, hosts: mf.host_permissions, perms: mf.permissions, version: mf.version, version_name: mf.version_name, key: !!mf.key })
   );
   check("dist/kcg/edition.js 含 county: 'kcg'、獨立 convertHost、空 defaultCreateUrl 與去識別化高雄範例檔號（無桃園殘留）",
     ed.id === 'kcg' &&
@@ -119,23 +123,33 @@ for (const target of ['tycg', 'public']) {
       stdio: 'pipe',
       encoding: 'utf8',
     });
-    const zipPath = path.join(ROOT, 'dist', `公文自動填入-高雄版-v${mf.version}.zip`);
+    // 建置後 dist/kcg 的 manifest 已是正式版號；兩個 zip：固定檔名（最新版）＋帶版號
+    const built = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    const zips = ['kaohsiung-gongwen-autofill', `kaohsiung-gongwen-autofill-v${built.version_name}`];
     const pyCheck = [
-      'import sys, zipfile',
-      'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+      'import sys, zipfile, os',
+      'p = sys.argv[1]; top = os.path.basename(p)[:-4] + "/"',
+      'ext = top + "擴充功能（安裝時選這個資料夾）/"',
+      'with zipfile.ZipFile(p, "r") as zf:',
       '    names = zf.namelist()',
-      '    assert "manifest.json" in names, "missing manifest.json"',
-      '    assert "kcg-odis.js" in names, "missing kcg-odis.js"',
-      '    assert all("\\\\" not in n for n in names), "backslash found"',
-      '    assert not any(n == "edms.js" or n.endswith("/edms.js") for n in names), "edms.js found"',
+      '    assert all(n.startswith(top) for n in names), "entry outside top folder"',
+      '    assert top + "【先看我】安裝說明.html" in names, "missing guide"',
+      '    assert ext + "manifest.json" in names, "missing manifest.json"',
+      '    assert ext + "kcg-odis.js" in names, "missing kcg-odis.js"',
+      '    assert all(chr(92) not in n for n in names), "backslash found"',
+      '    assert not any(n.endswith("/edms.js") or "/native/" in n or n.endswith((".ps1", ".bat", ".cmd", ".exe")) for n in names), "forbidden file found"',
       'print(len(names))',
     ].join('\n');
-    const out = execFileSync('python', ['-c', pyCheck, zipPath], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
-    zipCheckOk = fs.existsSync(zipPath) && Number(out.trim()) > 0;
+    zipCheckOk = zips.every((z) => {
+      const zipPath = path.join(ROOT, 'dist', `${z}.zip`);
+      if (!fs.existsSync(zipPath)) { zipDetail += `missing ${z}.zip; `; return false; }
+      const out = execFileSync('python', ['-c', pyCheck, zipPath], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+      return Number(out.trim()) > 0;
+    });
   } catch (e) {
     zipDetail = String((e && e.stderr) || (e && e.message) || e);
   }
-  check('node scripts/build-county.js kcg --zip 產出合法 zip（根目錄含 manifest.json、POSIX 路徑、無 edms.js）', zipCheckOk, zipDetail);
+  check('node scripts/build-county.js kcg --zip 產出兩個合法 zip（最外層同名資料夾、含安裝說明與擴充功能資料夾、POSIX 路徑、無 edms.js / native / 可執行檔）', zipCheckOk, zipDetail);
 }
 
 // 5. 全專案（排除 vendor/、node_modules/、.git/）掃描敏感字串（含本測試檔案自身須避開直接寫出完整字面值外，已先定義 RegExp，故掃描時排除自身此行或改用動態組合）

@@ -220,7 +220,7 @@
 
   const $ = (id) => root.getElementById(id);
   try {
-    const ver = chrome.runtime && chrome.runtime.getManifest && chrome.runtime.getManifest().version;
+    const ver = chrome.runtime && chrome.runtime.getManifest && (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version);
     if (ver) { const vp = $('verPill'); if (vp) { vp.textContent = 'v' + ver; vp.hidden = false; } }
   } catch (e) { /* ignore */ }
   const ui = {

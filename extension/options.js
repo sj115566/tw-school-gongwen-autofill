@@ -800,7 +800,7 @@
   // ---------- 複製校內同事安裝步驟 ----------
   async function copyShareGuide() {
     const v = clean();
-    const ver = (() => { try { return hasChrome ? 'v' + chrome.runtime.getManifest().version : ''; } catch (e) { return ''; } })();
+    const ver = (() => { try { return hasChrome ? 'v' + (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version) : ''; } catch (e) { return ''; } })();
     const text = (activeCountyCatalog && activeCountyCatalog.shareGuideText)
       ? String(activeCountyCatalog.shareGuideText).replace(/\{ver\}/g, ver || '最新版')
       : [
@@ -1296,14 +1296,14 @@
       box.hidden = false;
       box.textContent = '檢查中…';
       const lines = [];
-      const ver = (() => { try { return hasChrome ? chrome.runtime.getManifest().version : ''; } catch (e) { return ''; } })();
+      const ver = (() => { try { return hasChrome ? (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version) : ''; } catch (e) { return ''; } })();
       lines.push(`• 外掛版本：${ver ? 'v' + ver : '本機預覽'}`);
       const hasTitle = !!String((cfg && cfg.title) || '').trim();
       const hasCls = !!(cfg && cfg.classes && cfg.classes.some((c) => /^\d{1,6}$/.test((c.cls || '').trim())));
       lines.push(`${hasTitle && hasCls ? '✓' : '⚠'} 基本設定：職稱${hasTitle ? '已填' : '未填'}、檔號${hasCls ? '已填' : '未填'}`);
       const curUrl = String((cfg && cfg.createUrl) || '').trim() || autoCreateUrl || ED.defaultCreateUrl || '';
       lines.push(`${curUrl && normalizeCreateUrl(curUrl) ? '✓' : '○'} 校網網址：${curUrl ? shortSchoolUrl(curUrl) : '未設定（選填，不影響簽辦／歸檔／轉寄）'}`);
-      if (hasChrome && chrome.runtime && chrome.runtime.sendMessage) {
+      if (hasChrome && chrome.runtime && chrome.runtime.sendMessage && !(activeCountyCatalog && activeCountyCatalog.noConverter)) {
         const conv = await new Promise((resolve) => {
           chrome.runtime.sendMessage({ type: 'GW_PROBE_CONVERT' }, (r) => resolve(chrome.runtime.lastError ? null : r));
         });
@@ -1331,7 +1331,7 @@
   const helpModal = $('#help-modal');
   let helpLastFocus = null;
   try {
-    if (hasChrome && $('#help-ver')) $('#help-ver').textContent = `（v${chrome.runtime.getManifest().version}）`;
+    if (hasChrome && $('#help-ver')) $('#help-ver').textContent = `（v${chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version}）`;
   } catch (e) { /* ignore */ }
   function closeHelp() {
     if (!helpModal || helpModal.hidden) return;
@@ -1391,7 +1391,7 @@
   }
   if ($('#copy-feedback-tpl')) {
     $('#copy-feedback-tpl').addEventListener('click', async () => {
-      const ver = (() => { try { return hasChrome ? 'v' + chrome.runtime.getManifest().version : ''; } catch (e) { return ''; } })();
+      const ver = (() => { try { return hasChrome ? 'v' + (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version) : ''; } catch (e) { return ''; } })();
       const role = [cfg && cfg.office, cfg && cfg.title].filter(Boolean).join(' ') || '（請填處室／職稱）';
       const tpl = [
         `【公文自動填入 使用回饋／問題回報】`,
@@ -1469,7 +1469,7 @@
     else if (!tourDone && !needUrl) setTimeout(() => showTour(0), 400);
   }
   if (ED.label) $('#ed-label').textContent = `（${ED.label}）`;
-  try { if (hasChrome) $('#ver').textContent = (ED.label || '公文自動填入') + ' v' + chrome.runtime.getManifest().version; } catch (e) { /* ignore */ }
+  try { if (hasChrome) $('#ver').textContent = (ED.label || '公文自動填入') + ' v' + (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version); } catch (e) { /* ignore */ }
   // 預設一律淺色模式（default-light-theme-first），使用者手動切換才進深色
   const DEFAULT_THEME = 'light';
   function applyTheme(t) {

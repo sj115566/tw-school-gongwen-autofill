@@ -82,7 +82,7 @@
   const known = (list) => STEPS.filter((s) => [].concat(list || []).includes(s));
   function env() {
     let ver = '';
-    try { ver = 'v' + chrome.runtime.getManifest().version; } catch (e) { /* 外掛剛更新時讀不到 */ }
+    try { ver = 'v' + (chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version); } catch (e) { /* 外掛剛更新時讀不到 */ }
     const ua = String((root.navigator && root.navigator.userAgent) || '');
     const br = (ua.match(/(Edg|Chrome)\/(\d+)/g) || []).pop() || '';
     const os = /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Mac/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '其他系統';

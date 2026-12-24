@@ -5,7 +5,7 @@ name: 自動測試
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/kaohsiung]
   workflow_dispatch:
 
 permissions:

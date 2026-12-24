@@ -48,12 +48,20 @@ BROWSER = [
     [PY, 'test/edms-fab-guide.py'],
     [PY, 'test/diag-copy-chromium.py'],
     [PY, 'test/ux-v48-chromium.py'],
+    [PY, 'test/kaohsiung-dist-chromium.py'],  # 高雄版打包產物（dist/kcg）
 ]
 
 
 def county_tests():
     counties = json.loads((ROOT / 'tools' / 'counties.json').read_text(encoding='utf-8'))['counties']
-    files = {p for c in counties.values() for pat in c.get('tests', []) for p in ROOT.glob(pat)}
+    files = set()
+    for cid, c in counties.items():
+        found = {p for pat in c.get('tests', []) for p in ROOT.glob(pat)}
+        # 檔名打錯或改名時不能靜默變成 0 個測試、CI 還顯示通過
+        need = int(c.get('minTests', 1 if c.get('tests') else 0))
+        if len(found) < need:
+            sys.exit(f'✗ {cid} 只找到 {len(found)} 個測試，至少要 {need} 個（請檢查 tools/counties.json 的 tests）')
+        files |= found
     return [[PY if p.suffix == '.py' else 'node', p.relative_to(ROOT).as_posix()] for p in sorted(files)]
 
 

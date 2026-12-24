@@ -76,7 +76,6 @@
 - **純本機一鍵轉寄**：記憶體直抓附件不塞滿下載資料夾，自動過濾操作手冊等干擾檔、自動標註 `【最速件】`／`【速件】`，支援常用轉寄群組（全形逗號自動修正，匯出設定檔時預設去除信箱保護隱私）。
 - **零 API `📅 加入 Google 日曆`**：自動解析公文活動日期與地點，一鍵開啟預填好的 Google 日曆活動頁。
 - **清單效率工具**：`限辦日期` 紅橘黃到期提醒、`📋 複製清單`、`📋 複製文號＋主旨`、窄螢幕 `▤ 精簡` 模式、`🙈 隱藏` 按鈕、純本機 `本月省 X 分` 統計膠囊（可查看明細與歸零）。
-- **本機 Word／Excel 自動轉 PDF（選用）**：附純 PowerShell + LibreOffice 的 Native Messaging 本機轉檔元件（`extension/native/`），把校網拒收的 `.docx`／`.xlsx` 自動轉成 `.pdf`。
 
 ---
 
@@ -118,22 +117,24 @@
 ```bash
 npm install
 
-# 打包高雄版（產出 dist/kcg，加 --zip 另封裝成 Releases 用的 zip）
+# 跑全部測試（含 test/kaohsiung-*.js；加 --all 連瀏覽器測試一起跑）
+python test/run-all.py
+
+# 打包高雄版：產出 dist/kcg；加 --zip 另產生 Releases 要上傳的兩個壓縮檔
 node scripts/build-county.js kcg --zip
-
-# 高雄版測試
-node test/kaohsiung-arch.js
-node test/kaohsiung-mvp.js
-node test/kaohsiung-sign.js
-node test/kaohsiung-close.js
-node test/kaohsiung-archive.js
-node test/kaohsiung-sweb.js
-
-# 共用核心測試（與原專案相同）
-node test/unit.js
-node test/peer-features.js
-node test/edition-defaults.js
 ```
+
+### 版本號與發布
+- 版本號 = 原專案版本 + 高雄修改次數，例如 `1.9.71-kcg.1`（Chrome 內部版本 `1.9.71.1`），設定在 [scripts/kcg-release.json](scripts/kcg-release.json)。
+  - 同一個原專案版本再發新版：`kcgRevision` 加 1。
+  - 合併原專案新版本後：`upstreamVersion` 改成新版本、`kcgRevision` 改回 1（沒改的話 `--zip` 會停下來提醒）。
+- `--zip` 會產生兩個內容相同的壓縮檔，都上傳到同一個 Release：
+  - `kaohsiung-gongwen-autofill.zip`：檔名固定，`releases/latest/download/` 的下載連結永遠指向最新版。
+  - `kaohsiung-gongwen-autofill-v1.9.71-kcg.1.zip`：保存各版本。
+- Release 的 tag 用 `v1.9.71-kcg.1`。
+- `manifest.json` 的 `key` 讓擴充功能 ID 固定（`napapigfdncefejbajedndmhchcppdei`），老師換資料夾也不會遺失設定。對應的私鑰只放在維護者電腦的 `private/`，不要上傳。
+- 安裝說明的原稿是 [docs/kcg/install-guide.html](docs/kcg/install-guide.html)，打包時會把圖片內嵌，放進壓縮檔變成 `【先看我】安裝說明.html`。
+- `release/release.ps1` 是原專案上架 Chrome 商店用的，高雄版不要執行。
 
 ### 程式架構
 - 高雄專屬邏輯都放在 `extension/kcg-*.js`（清單頁 `kcg-odis.js`、編輯器 `kcg-editor.js`／`kcg-editor-main.js`、流程頁 `kcg-flow-main.js`、SWeb `kcg-sweb.js` 等）。

@@ -294,7 +294,7 @@
     uiText: [
       // 頁首：高雄版不在商店上架，「檢查更新」改開 Releases；教學影片是桃園系統畫面，先隱藏
       { sel: 'h1 + p', html: '公文自動填入<span id="ed-label">（高雄市各校通用版）</span>：填好自己的職稱、檔號和常用擬辦內容，公文系統的「✍ 簽辦」就會照你的設定自動填好擬辦。' },
-      { sel: '#check-update', attr: 'title', value: '到高雄版 GitHub Releases 下載最新版（下載後解壓縮覆蓋原資料夾，再到擴充功能頁按「↻ 重新載入」）' },
+      { sel: '#check-update', attr: 'title', value: '到高雄版 GitHub Releases 下載最新版（解壓縮到原本的位置並取代檔案，再到擴充功能頁按「↻ 重新載入」）' },
       { sel: '#check-update', openUrl: KCG_REPO + '/releases/latest' },
       { sel: '#hdr-video', hide: true },
       { sel: '#welcome-video-link', hide: true },
