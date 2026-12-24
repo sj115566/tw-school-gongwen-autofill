@@ -244,6 +244,113 @@
 
   const KCG_REPO = 'https://github.com/sj115566/tw-school-gongwen-autofill'; // 高雄版專案（Releases／Issues）
 
+  // ---------- 設定頁「一鍵套用組長／處室主任範例」的高雄版內容（options.js 有這兩組就用這裡的，桃園版照舊） ----------
+  // 檔號全部取自上面的高雄市學校檔號分類表，案次號 1；擬辦可分行，行首「一、」會排成多層項次。
+  // 範例裡的會辦對象「人事主任（請改姓名）」是示範字，設定頁會提醒改成貴校實際姓名。
+  const cls = (code, caseNo) => {
+    const it = LIST.find((x) => x.cls === code);
+    if (!it) throw new Error('範例檔號不在高雄分類表：' + code);
+    return { cls: it.cls, name: it.name, caseNo: caseNo || '1' };
+  };
+  const T_PARTICIPATE = {
+    label: '薦派教師參加研習（會人事）',
+    text: '擬：\n一、依來文薦派本校教師參加「{活動}」，研習時間為{時間}。\n二、參加人員核予公(差)假登記，課務自理。\n三、敬會人事主任。',
+    level: '第一層決行',
+    coUnit: '人事主任（請改姓名）',
+    coUnitParent: '人事室',
+  };
+  const T_PRINCIPAL = { label: '陳 鈞長 參酌', text: '陳 鈞長 參酌。', level: '第一層決行' };
+  const T_FILE = { label: '擬存參', text: '擬存參。', level: '第二層決行' };
+  const ROLE_PRESETS = {
+    teaching: {
+      office: '教務處', title: '教學組長',
+      classes: [cls('1105'), cls('1109'), cls('1106')],
+      templates: [
+        { label: '公告周知，鼓勵師生報名', text: '擬：\n一、網路公告周知並轉知各班導師。\n二、鼓勵有興趣之師生踴躍報名參加。', level: '第二層決行' },
+        { label: '轉知學年／領域教師參閱', text: '擬轉知相關學年及領域教師參閱辦理。', level: '第二層決行' },
+        T_PARTICIPATE, T_PRINCIPAL, T_FILE,
+      ],
+    },
+    student: {
+      office: '學務處', title: '生教組長',
+      classes: [cls('2201'), cls('2202'), cls('2203')],
+      templates: [
+        { label: '網站公告並於集會宣導', text: '擬：\n一、公告於學校網站周知。\n二、利用集會時間向學生加強宣導。\n三、陳閱後存查。', level: '第二層決行' },
+        { label: '轉知各班導師協助宣導', text: '擬轉知各班導師協助於班級宣導周知。', level: '第二層決行' },
+        T_PRINCIPAL, T_FILE,
+      ],
+    },
+    general: {
+      office: '總務處', title: '事務組長',
+      classes: [cls('3206'), cls('3209'), cls('3201')],
+      templates: [
+        { label: '依說明辦理並存查', text: '擬依來文說明事項辦理，陳閱後存查。', level: '第二層決行' },
+        { label: '公告周知並轉知相關同仁', text: '擬網路公告周知並轉知相關業務同仁配合辦理。', level: '第二層決行' },
+        T_PRINCIPAL, T_FILE,
+      ],
+    },
+    counseling: {
+      office: '輔導室', title: '輔導組長',
+      classes: [cls('4102'), cls('4104'), cls('4101')],
+      templates: [
+        { label: '公告周知並轉知親師生', text: '擬公告於學校網站並轉知全校親師生踴躍參與。', level: '第二層決行' },
+        { label: '轉知輔導及特教團隊參閱', text: '擬轉知輔導及特教團隊同仁參閱辦理。', level: '第二層決行' },
+        T_PARTICIPATE, T_PRINCIPAL, T_FILE,
+      ],
+    },
+  };
+  // 主任的範例同時用在自己承辦（✍ 簽辦）和核稿／會辦（紫色選單會列出沒有會辦對象、沒有變數的範本）
+  const T_OK = { label: '如擬', text: '如擬。', level: '第二層決行' };
+  const T_OK_UP = { label: '擬如擬，陳 鈞長 核示', text: '擬如擬，陳 鈞長 核示。', level: '第一層決行' };
+  const T_READ = { label: '閱畢，擬存查', text: '閱畢，擬存查。', level: '第二層決行' };
+  const DIRECTOR_PRESETS = {
+    acad_dir: {
+      office: '教務處', title: '教務主任',
+      classes: [cls('1101'), cls('1102'), cls('1199')],
+      templates: [T_OK, T_OK_UP,
+        { label: '依計畫辦理，請留意期程', text: '依計畫辦理，請相關組別留意辦理期程。', level: '第二層決行' },
+        { label: '本處無意見，敬悉', text: '本處無意見，敬悉。', level: '第二層決行' }, T_READ],
+    },
+    stud_dir: {
+      office: '學務處', title: '學務主任',
+      classes: [cls('2101'), cls('2103'), cls('2199')],
+      templates: [T_OK, T_OK_UP,
+        { label: '配合宣導辦理', text: '擬如擬，配合宣導辦理。', level: '第二層決行' },
+        { label: '本處無意見，敬悉', text: '本處無意見，敬悉。', level: '第二層決行' }, T_READ],
+    },
+    gen_dir: {
+      office: '總務處', title: '總務主任',
+      classes: [cls('3101'), cls('3201'), cls('3299')],
+      templates: [T_OK, T_OK_UP,
+        { label: '同意動支，請依規定核銷', text: '同意於相關經費項下動支，請依會計規定辦理核銷事宜。', level: '第一層決行' },
+        { label: '本處無意見，配合辦理', text: '本處無意見，配合辦理。', level: '第二層決行' }, T_READ],
+    },
+    coun_dir: {
+      office: '輔導室', title: '輔導主任',
+      classes: [cls('4101'), cls('4201'), cls('4199')],
+      templates: [T_OK, T_OK_UP,
+        { label: '配合輔導團隊辦理', text: '擬如擬，配合輔導室團隊辦理。', level: '第二層決行' },
+        { label: '本室無意見，敬悉', text: '本室無意見，敬悉。', level: '第二層決行' }, T_READ],
+    },
+    hr_dir: {
+      office: '人事室', title: '人事主任',
+      classes: [cls('5501'), cls('5503'), cls('5101')],
+      templates: [T_OK,
+        { label: '擬同意公（差）假登記', text: '擬同意以公（差）假登記，課務請依規定辦理。', level: '第一層決行' },
+        T_OK_UP,
+        { label: '本室無意見，敬悉', text: '本室無意見，敬悉。', level: '第二層決行' }, T_READ],
+    },
+    acct_dir: {
+      office: '會計室', title: '會計主任',
+      classes: [cls('6101'), cls('6102'), cls('6199')],
+      templates: [
+        { label: '同意動支，請依規定核銷', text: '同意依規定動支，並請於期限內檢據辦理核銷。', level: '第一層決行' },
+        { label: '敬悉，依預算科目辦理', text: '敬悉，請依相關預算科目及經費支用規定辦理。', level: '第二層決行' },
+        { label: '本室無意見', text: '本室無意見。', level: '第二層決行' },
+        T_OK_UP, T_READ],
+    },
+  };
+
   const CATALOG = {
     id: 'kcg',
     label: '高雄市',
@@ -263,14 +370,19 @@
     cmsTestLabel: '🚀 前往高雄市 SWeb 校網管理系統',
     hideAllowDecisionSend: true,
     hideStoreCopyBtn: true,
+    // 範本可選「會辦方式」：2 位以上會辦時用分會（同時會）或順會（照順序一位接一位）；只有 1 位一定是順會
+    coMethodChoice: true,
+    rolePresets: ROLE_PRESETS,
+    directorPresets: DIRECTOR_PRESETS,
     chiefPresetMsg: '已載入資訊組長範例（範例檔號 1499／1402 需依貴校今年檔號分類調整，確認後記得按「💾 儲存並套用」）。',
     shareGuideText: [
-      '公文自動填入小幫手（高雄市各校通用版 {ver}）試用包安裝步驟：',
+      '公文自動填入小幫手（高雄市各校通用版 {ver}）安裝步驟：',
       '⚡ 支援高雄市第三代公文系統一鍵簽辦、核稿／會辦、待結案批核檢視與批次存查、待歸檔批次核對與 SWeb 校網送公告！',
       '',
-      '1️⃣ 將「公文自動填入-高雄版-{ver}.zip」解壓縮成資料夾（確認資料夾內直接有 manifest.json）',
-      '2️⃣ 在 Chrome 網址列開啟 chrome://extensions，打開右上角「開發人員模式」',
-      '3️⃣ 點左上角「載入未封裝項目」，選擇剛剛解壓縮的資料夾',
+      '1️⃣ 下載最新版：' + KCG_REPO + '/releases/latest/download/kaohsiung-gongwen-autofill.zip',
+      '2️⃣ 在壓縮檔上按右鍵 →「解壓縮全部」，目的地改成「文件」資料夾 →「解壓縮」',
+      '3️⃣ 打開資料夾裡的「【先看我】安裝說明.html」，照著圖文步驟做（約 3 分鐘）',
+      '　 簡單說：Chrome 網址列輸入 chrome://extensions → 打開右上角「開發人員模式」→「載入未封裝項目」→ 選「擴充功能（安裝時選這個資料夾）」',
       '4️⃣ 點 Chrome 右上角「🧩 拼圖」圖示釘選本外掛，進入「⚙ 我的設定」設定職稱、檔號（或匯入同事分享的 .json 設定檔）並按「💾 儲存並套用」即可！',
     ].join('\n'),
     tourSteps: [
@@ -318,7 +430,7 @@
       // 我的擬辦範本
       { sel: '#sec-tpl .tips li:nth-child(1)', text: '「按鈕名稱」是選單上看到的字；「填入內容」是真正寫進「擬辦」的字。' },
       { sel: '#sec-tpl .tips li:nth-child(2)', html: '內容可以分好幾行，每行會變成一個項次（一、二、…）；行首打「<code>（一）</code>」「<code>1.</code>」等編號，會用編輯器的「增加／減少階層」排成下一層（最多八層）。' },
-      { sel: '#sec-tpl .tips li:nth-child(4)', text: '需要會辦時勾「要會辦」：會辦單位直接填單位名稱（例如：人事室）；會辦個人要填姓名和他所屬的單位。自動送陳/會時會依設定排進會辦流程（2 位以上用分會、1 位用順會），找不到或不確定的對象不會加入，請在流程頁核對。' },
+      { sel: '#sec-tpl .tips li:nth-child(4)', text: '需要會辦時勾「要會辦」：會辦單位直接填單位名稱（例如：人事室）；會辦個人要填姓名和他所屬的單位。自動送陳/會時會排進會辦流程：2 位以上依範本的「會辦方式」用分會（同時會）或順會（照順序一位接一位），只有 1 位一定是順會；找不到或不確定的對象不會加入，請在流程頁核對。' },
       // 使用回饋
       { sel: '#h-fb', html: '<span class="no">5</span>使用回饋與問題回報' },
       { sel: '#sec-feedback > p.hint:first-of-type', html: '使用上有卡關、發現公文格式對不上，或是有想要的新功能？歡迎到 <b>高雄版 GitHub 專案的 Issues</b> 留言回報。' },
@@ -329,13 +441,12 @@
       // 頁尾：保留原作者署名，加上高雄版專案
       { sel: '.site-credit', html: 'Made with <span aria-label="愛心">❤️</span> by <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>（原始專案）・高雄版改編維護：<a href="' + KCG_REPO + '" target="_blank" rel="noopener noreferrer" class="site-credit__author">sj115566</a>' },
       // 幫助：更新亮點與常見問題
-      { sel: '.help-whatsnew ul', html: '<li><b>多層次擬辦</b>：範本打「一、」「（一）」等編號，會用編輯器的「增加／減少階層」自動排好層級</li><li><b>送陳/會自動排會辦</b>：依範本加入會辦對象，2 位以上分會、1 位順會；不確定的人不加，用紅框提醒核對，永遠不按「送出」</li><li><b>待結案「👁 批核」</b>：不用開公文就能看主管意見、決行紀錄與整條簽核流程</li><li><b>批次存查</b>：預設全不勾，「只勾如擬」只勾整句同意的；欄位空白、文號不符或查不到存查紀錄都會自動暫停</li><li><b>SWeb 送校網</b>：經資訊服務入口轉導進 SWeb，到「新增公告」自動帶入標題、有效期限、內文與附件，不自動按確定</li>' },
+      { sel: '.help-whatsnew ul', html: '<li><b>多層次擬辦</b>：範本打「一、」「（一）」等編號，會用編輯器的「增加／減少階層」自動排好層級</li><li><b>送陳/會自動排會辦</b>：依範本加入會辦對象，2 位以上可選分會或順會（預設分會），1 位用順會；不確定的人不加，用紅框提醒核對，永遠不按「送出」</li><li><b>待結案「👁 批核」</b>：不用開公文就能看主管意見、決行紀錄與整條簽核流程</li><li><b>批次存查</b>：預設全不勾，「只勾如擬」只勾整句同意的；欄位空白、文號不符或查不到存查紀錄都會自動暫停</li><li><b>SWeb 送校網</b>：經資訊服務入口轉導進 SWeb，到「新增公告」自動帶入標題、有效期限、內文與附件，不自動按確定</li>' },
       { sel: '.help-body > details.qa:nth-of-type(1)', html: '<summary>檔號要怎麼填才不會出錯？</summary><p>高雄版的檔號是從分類表選的，不會打錯號碼。不確定該選哪一個時，打開以前成功簽辦過的公文，看編輯器上「<code>檔號：115/分類號/案次號</code>」，再到「我的檔號」選同一個分類號（或展開「高雄市學校公文檔號速查」搜尋加入）。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(2)', html: '<summary>案次號要填 <code>1</code> 還是 <code>01</code>？</summary><p>請依貴校實際立案的案次號填寫。用檔號速查加入時案次號預設為 <code>1</code>；如果貴校立案成其他號碼，直接在「我的檔號」修改即可。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(3)', html: '<summary>自然人憑證 PIN 碼會不會有安全疑慮？</summary><p>完全不會！外掛<b>絕不讀取、不儲存、也不填入 PIN 碼或任何密碼</b>，需要憑證或密碼的步驟一律由你親自操作。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(4)', html: '<summary>批次存查／批次歸檔怎麼用最安全？</summary><p>在「待結案」清單點上方「<b>🗄 批次存查</b>」，或在「待歸檔」清單點「<b>🗄 批次歸檔</b>」。核對視窗會先讀每件的主管批示（整句是<code>如擬</code>、<code>同意</code>才綠標，其他一律黃標），而且<b>預設全部不勾選</b>，確認後才逐件處理；存查時任何欄位空白、文號不符或查不到存查紀錄都會自動暫停。也可以先按每列的「👁 批核」看主管意見。</p>' },
-      { sel: '.help-body > details.qa:nth-of-type(5) > p', html: '這不是故障喔！只是校網無障礙規範建議上傳 PDF／ODT，有兩種做法：<br><b>① 免安裝最快做法</b>：把 Word 檔另存成 PDF，回公告面板點「<b>🔄 改選已轉好的 PDF／ODT</b>」換上去即可。<br><b>② 安裝自動轉 PDF 選用元件（限 Windows）</b>：確認電腦有裝 LibreOffice 或 Microsoft Office，打開當初解壓縮的擴充功能資料夾，雙擊 <code>native</code> 資料夾裡的 <code>install-converter.bat</code>（用老師平常登入的 Windows 帳號即可，不用系統管理員身分）。之後更新高雄版請覆蓋同一個資料夾，元件就不用重裝。' },
-      { sel: '#copy-conv-cmd', closest: 'div', hide: true },
+      { sel: '.help-body > details.qa:nth-of-type(5)', html: '<summary>送校網時 Word／Excel 附件跳出「高雄版不會自動轉檔」的提示？</summary><p>這不是故障喔！校網無障礙規範建議上傳 PDF 或 ODT／ODS 這類開放格式，高雄版沒有附自動轉檔元件，請用免安裝的做法：在 Word／Excel 按「檔案 → 另存新檔」，要讓人下載回去填寫的（報名表、調查表）存成 <b>ODT／ODS</b>（轉成 PDF 就不能填了），只給人看的存成 <b>PDF</b>，再回公告面板點「<b>🔄 改選已轉好的 PDF／ODT</b>」換上去即可。本來就是 PDF 的附件不受影響。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(6)', html: '<summary>我們學校的校網不是 SWeb，也能用嗎？</summary><p>可以！簽辦、核稿／會辦、存查、歸檔、存檔、轉寄 Email 都不受影響；要發公告時，可以用轉寄視窗的「<b>&lt;/&gt; 複製無障礙 HTML</b>」貼到其他校網。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(7)', html: '<summary>按鈕突然點了沒反應怎麼辦？</summary><p>如果剛在擴充功能頁按過「<b>↻ 重新載入</b>」或更新了版本，原本開著的公文分頁要按 <code>F5</code> 重新整理，才會用到新版。</p>' },
       { sel: '.help-fb', html: '<span>💬 <b>找不到解答，或想許願新功能？</b></span><span style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center"><a class="btn sm pri" href="' + KCG_REPO + '/issues" target="_blank" rel="noopener noreferrer">前往高雄版問題回報 →</a></span>' },

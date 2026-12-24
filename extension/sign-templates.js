@@ -30,6 +30,8 @@
       coUnit: first.unit,
       coUnitParent: first.parent,
       coUnits,
+      // 高雄版範本的「會辦方式」（'2' 分會、'1' 順會）；桃園版設定沒有這個欄位，就不加
+      ...(t && (t.coMethod === '1' || t.coMethod === '2') ? { coMethod: t.coMethod } : {}),
     };
   }
   const copy = (a) => (a || []).map((x) => ({ ...x }));

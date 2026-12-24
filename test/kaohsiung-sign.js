@@ -67,6 +67,9 @@ async function testOptionsKcgPicker() {
     ? [...td.querySelectorAll('#tpl-list .tpl select')[0].options].map((o) => o.value)
     : [];
   const tyCaseInputs = [...td.querySelectorAll('#cls-list .cls-row input')];
+  check('設定頁桃園預設（無 gwCounty）：範本沒有「會辦方式」選項（桃園版畫面不變）',
+    td.querySelectorAll('#tpl-list select.co-method').length === 0
+  );
   check('設定頁桃園預設（無 gwCounty）：隱藏縣市檔號速查、3 個決行層級、預設案次號 01',
     !!tyPicker && tyPicker.hidden === true &&
     tyFirstTplLevels.length === 3 &&
@@ -82,6 +85,10 @@ async function testOptionsKcgPicker() {
   const kcgFirstTplLevels = d.querySelectorAll('#tpl-list .tpl select')[0]
     ? [...d.querySelectorAll('#tpl-list .tpl select')[0].options].map((o) => o.value)
     : [];
+  check('設定頁高雄環境（gwCounty=kcg）：每個範本都有「會辦方式」選項（分會／順會）',
+    d.querySelectorAll('#tpl-list select.co-method').length === d.querySelectorAll('#tpl-list .tpl').length &&
+      [...d.querySelectorAll('#tpl-list select.co-method')[0].options].map((o) => o.value).join(',') === '2,1'
+  );
   check('設定頁高雄環境（gwCounty=kcg）：顯示縣市檔號速查且具備 4 個決行層級',
     !!kcgPicker && kcgPicker.hidden === false &&
     kcgFirstTplLevels.length === 4 &&
@@ -977,7 +984,7 @@ async function testTemplateVarsAndReviewFilter() {
       title: '資訊組長',
       classes: [{ cls: '1499', name: '其他', caseNo: '1' }],
       templates: [
-        { label: '研習報名', text: '擬報名「{活動}」，時間為{時間}，敬會人事。', level: '第一層決行', coUnits: [{ unit: '人事室', parent: '' }] },
+        { label: '研習報名', text: '擬報名「{活動}」，時間為{時間}，敬會人事。', level: '第一層決行', coUnits: [{ unit: '人事室', parent: '' }], coMethod: '1' },
         { label: '含未知變數', text: '擬請於{自訂截止}前辦理。', level: '第二層決行' },
         { label: '一般存參', text: '擬存參。', level: '第二層決行' },
       ],
@@ -1000,10 +1007,11 @@ async function testTemplateVarsAndReviewFilter() {
   );
   tpls[0].click();
   await sleep(50);
-  check('P1-2：替換 {活動} 並移除無日期之 {時間} 子句，且保留 coUnits',
+  check('P1-2：替換 {活動} 並移除無日期之 {時間} 子句，且保留 coUnits 與會辦方式（順會）',
     stored.pendingSign &&
     stored.pendingSign.text === '擬報名「資訊素養研習」，敬會人事。' &&
-    Array.isArray(stored.pendingSign.coUnits) && stored.pendingSign.coUnits.length === 1,
+    Array.isArray(stored.pendingSign.coUnits) && stored.pendingSign.coUnits.length === 1 &&
+    stored.pendingSign.coMethod === '1',
     JSON.stringify(stored.pendingSign)
   );
 
@@ -1557,7 +1565,7 @@ async function testIncomingSwitchAndDelayedCanvas() {
 // 陳會流程清單頁：依範本會辦對象自動在「流程變更」裡排會辦（一位順會、多位分會、第一層決行最後陳校長）並按「儲存」；
 // 找不到對象時關閉視窗不動流程；絕不按「送出」（模擬公文系統的流程設計視窗函式，姓名皆虛構）
 async function testRoutingAutoCoFlow() {
-  async function run({ level, coUnits, withPrincipal = false, mode = 'sign', noPersonnel = false, vagueGuidance = false, extraBase = [] }) {
+  async function run({ level, coUnits, withPrincipal = false, mode = 'sign', noPersonnel = false, vagueGuidance = false, extraBase = [], coMethod, stayCurrent = false }) {
     const dom = new JSDOM(`<!doctype html><html><body>
       <main><div>公文文號：1159900001</div><form name="form1">
         <select name="oddf09Id"><option value="-1">一層決行</option><option value="-2" selected>二層決行</option></select>
@@ -1584,9 +1592,11 @@ async function testRoutingAutoCoFlow() {
         if (c.nodeType === '2' && c.nodeMethod === '2') {
           while (idx + 1 < _flowArrays.length && _flowArrays[idx + 1].nodeType === '2' && _flowArrays[idx + 1].nodeMethod === '2') idx++;
         }
+        var keep = _flowArrays[_flowObjs.indexOf(_flowCurrent)];
         _flowArrays.splice(idx + 1, 0, o);
         _rebuild();
-        _flowCurrent = _flowObjs[idx + 1];
+        // stayCurrent：模擬設計視窗加入後不移動「目前位置」（正式系統行為未確認，兩種都要排對）
+        _flowCurrent = ${stayCurrent ? 'true' : 'false'} ? _flowObjs[_flowArrays.indexOf(keep)] : _flowObjs[idx + 1];
       }
       function getXmlData() {
         return '<陳核流程>' + _flowArrays.map(function (f) { return '<收件者 JobType="' + f.jobType + '"  JobNo="' + f.jobNo + '" JobName="' + f.jobName + '" NodeType="' + f.nodeType + '" NodeMethod="' + f.nodeMethod + '" />'; }).join('') + '</陳核流程>';
@@ -1635,7 +1645,7 @@ async function testRoutingAutoCoFlow() {
         win.querySelector('.btn-close').addEventListener('click', () => { log.push('關閉'); win.remove(); });
       }, 100);
     });
-    const store = { kcgRoutingHint: { docNo: '1159900001', label: '研習', level, fileClass: '1499', coUnits, mode, ts: Date.now() } };
+    const store = { kcgRoutingHint: { docNo: '1159900001', label: '研習', level, fileClass: '1499', coUnits, mode, ts: Date.now(), ...(coMethod ? { coMethod } : {}) } };
     w.chrome = {
       storage: {
         local: {
@@ -1726,6 +1736,37 @@ async function testRoutingAutoCoFlow() {
   check('自動排流程：流程最後已有一組分會時，剩下的一位併進那組分會',
     grp.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:22>總務主任:22>輔導主任:22' && grp.banner.includes('（分會）'),
     JSON.stringify(grp)
+  );
+  const allIn = await run({ level: '第二層決行', coUnits: [{ unit: '學務處', parent: '' }, { unit: '不存在處', parent: '' }],
+    extraBase: [{ jobType: '人員', jobNo: 'S01', jobName: '學務主任', empName: '林甲', nodeType: '2', nodeMethod: '1' }] });
+  check('自動排流程：找得到的對象都已在流程裡、另一位找不到時，不按儲存，但仍用紅框列出沒加入的那位',
+    allIn.banner.includes('流程裡已經有這些會辦對象') && allIn.warns.some((w) => w.includes('不存在處')) && !allIn.log.includes('儲存'),
+    JSON.stringify(allIn)
+  );
+  const three = [{ unit: '學務處', parent: '' }, { unit: '總務處', parent: '' }, { unit: '輔導處', parent: '' }];
+  const sq = await run({ level: '第一層決行', coUnits: three, coMethod: '1' });
+  check('自動排流程：範本選「順會」時 3 位照範本順序一位接一位排（順會），最後陳校長',
+    sq.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:21>總務主任:21>輔導主任:21>校長:11' && sq.banner.includes('（順會）') && sq.log.join(',') === '流程變更,儲存',
+    JSON.stringify(sq)
+  );
+  const sq2 = await run({ level: '第二層決行', coUnits: three, coMethod: '1', stayCurrent: true });
+  check('自動排流程：設計視窗加入後不移動目前位置時，順會的順序仍照範本',
+    sq2.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:21>總務主任:21>輔導主任:21',
+    JSON.stringify(sq2)
+  );
+  const sq3 = await run({ level: '第二層決行', coUnits: three, coMethod: '2' });
+  check('自動排流程：範本選「分會」（預設）時 3 位用分會',
+    sq3.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:22>總務主任:22>輔導主任:22' && sq3.banner.includes('（分會）'),
+    JSON.stringify(sq3)
+  );
+  const sqg = await run({ level: '第二層決行', coUnits: [{ unit: '輔導處', parent: '' }, { unit: '人事室', parent: '' }], coMethod: '1',
+    extraBase: [
+      { jobType: '人員', jobNo: 'S01', jobName: '學務主任', empName: '林甲', nodeType: '2', nodeMethod: '2' },
+      { jobType: '人員', jobNo: 'G01', jobName: '總務主任', empName: '張丙', nodeType: '2', nodeMethod: '2' },
+    ] });
+  check('自動排流程：範本選「順會」、流程最後已有一組分會時，不併進分會，接在後面依序順會',
+    sqg.nodes.join('>') === '資訊組長:11>教務主任:11>學務主任:22>總務主任:22>輔導主任:21>人事主任:21' && sqg.banner.includes('（順會）'),
+    JSON.stringify(sqg)
   );
   const f = await run({ level: '第二層決行', coUnits: [{ unit: '人事主任', parent: '人事室' }], mode: 'review' });
   check('自動排流程：主管核稿／會辦意見模式不動流程',

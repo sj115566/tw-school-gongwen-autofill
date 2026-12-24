@@ -47,6 +47,8 @@
     : BASE_LEVELS;
   const getDefaultCaseNo = () => (activeCountyCatalog && activeCountyCatalog.defaultCaseNo) || ED.defaultCaseNo || '01';
   const getOdisHomeUrl = () => (activeCountyCatalog && activeCountyCatalog.odisHomeUrl) || ED.odisHomeUrl || 'https://odis.tycg.gov.tw/';
+  // 縣市目錄設了 coMethodChoice（高雄）時，範本可選 2 位以上會辦用分會或順會；桃園版不顯示、也不存這個欄位
+  const coMethodChoice = () => !!(activeCountyCatalog && activeCountyCatalog.coMethodChoice);
   function normCoUnits(t) {
     if (t && Array.isArray(t.coUnits)) {
       return t.coUnits.map((x) => ({ unit: String(x && x.unit || '').trim(), parent: String(x && x.parent || '').trim() }));
@@ -66,6 +68,7 @@
       coUnits,
       coUnit: first.unit,
       coUnitParent: first.parent,
+      ...(coMethodChoice() ? { coMethod: t && t.coMethod === '1' ? '1' : '2' } : {}),
     };
   }
   function coSummary(t) {
@@ -347,12 +350,22 @@
         },
       });
       renderCoRows();
+      const coMethodRow = coMethodChoice()
+        ? field('會辦方式（2 位以上時）', el('select', {
+          class: 'co-method',
+          'aria-label': `範本 ${i + 1} 的會辦方式`,
+          onchange: (e) => { t.coMethod = e.target.value === '1' ? '1' : '2'; touch(); },
+        }, [
+          el('option', { value: '2', text: '分會：同時送給每一位會辦', selected: t.coMethod !== '1' }),
+          el('option', { value: '1', text: '順會：照上面的順序一位接一位', selected: t.coMethod === '1' }),
+        ]), '只有 1 位會辦時一定是順會')
+        : null;
       co.append(
         el('div', { class: 'co-head' }, [
           el('label', { class: 'chk' }, [chk, '要會辦', el('small', { text: '（勾選會自動切為「第一層決行」，可加多個會辦單位）' })]),
         ]),
         coRows,
-        el('div', { class: 'row-act co-act' }, [addCo]),
+        el('div', { class: 'row-act co-act' }, coMethodRow ? [addCo, coMethodRow] : [addCo]),
       );
       const insertVar = (token) => {
         const start = typeof text.selectionStart === 'number' ? text.selectionStart : text.value.length;
@@ -679,6 +692,7 @@
         return {
           label: t.label.trim(), text: String(t.text || '').replace(/\s+$/, ''), level: t.level || '第二層決行',
           coUnit: first.unit, coUnitParent: first.parent, coUnits,
+          ...(coMethodChoice() ? { coMethod: t.coMethod === '1' ? '1' : '2' } : {}),
         };
       }).filter((t) => t.label || t.text),
       updatedAt: new Date().toISOString(),
@@ -1135,28 +1149,42 @@
       ],
     },
   };
+  // 縣市分類表可以帶自己的範例（例如高雄版用高雄檔號）；沒有就用上面的範例
+  const countyPresets = (key, fallback) => (activeCountyCatalog && activeCountyCatalog[key]) || fallback;
+  // 縣市範例有帶檔號時一併套用（換成該縣市分類表的檔號）；沒有帶就保留既有檔號
+  const applyPresetClasses = (p) => {
+    if (!Array.isArray(p.classes) || !p.classes.length) return false;
+    cfg.classes = p.classes.map((c) => ({ ...c }));
+    return true;
+  };
   document.querySelectorAll('[data-director-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const p = DIRECTOR_PRESETS[btn.dataset.directorPreset];
+      const p = countyPresets('directorPresets', DIRECTOR_PRESETS)[btn.dataset.directorPreset];
       if (!p) return;
       cfg.office = p.office;
       cfg.title = p.title;
       cfg.templates = p.templates.map((t) => normTpl(t));
+      const withCls = applyPresetClasses(p);
       renderAll();
       touch();
-      setMsg(`已套用「${p.title}」常用簽核範本（保留貴校校網網址與既有檔號）。確認檔號後按「💾 儲存並套用」即可！`, 'ok');
+      setMsg(withCls
+        ? `已套用「${p.title}」常用簽核範本與範例檔號（${p.classes.map((c) => c.cls).join('／')}）。請依貴校實際檔號調整後按「💾 儲存並套用」！`
+        : `已套用「${p.title}」常用簽核範本（保留貴校校網網址與既有檔號）。確認檔號後按「💾 儲存並套用」即可！`, 'ok');
     });
   });
   document.querySelectorAll('[data-role-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const p = ROLE_PRESETS[btn.dataset.rolePreset];
+      const p = countyPresets('rolePresets', ROLE_PRESETS)[btn.dataset.rolePreset];
       if (!p) return;
       cfg.office = p.office;
       cfg.title = p.title;
       cfg.templates = p.templates.map((t) => normTpl(t));
+      const withCls = applyPresetClasses(p);
       renderAll();
       touch();
-      setMsg(`已套用「${p.title}」常用範本（保留貴校校網網址與既有檔號）。確認檔號填好後按「💾 儲存並套用」即可！`, 'ok');
+      setMsg(withCls
+        ? `已套用「${p.title}」常用範本與範例檔號（${p.classes.map((c) => c.cls).join('／')}）。${p.templates.some((t) => /請改姓名/.test(t.coUnit || '')) ? '範本裡的「人事主任（請改姓名）」請改成貴校實際姓名，' : '請依貴校實際檔號調整，'}確認後按「💾 儲存並套用」！`
+        : `已套用「${p.title}」常用範本（保留貴校校網網址與既有檔號）。確認檔號填好後按「💾 儲存並套用」即可！`, 'ok');
     });
   });
   if ($('#co-warn-jump')) {

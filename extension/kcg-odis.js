@@ -1389,7 +1389,7 @@
     const inp = doc.querySelector('input[name="workFlowXml"]');
     return inp ? String(inp.value || '') : '';
   }
-  function kcgAskFlowBuild(coUnits, addPrincipal, timeoutMs = 20000) {
+  function kcgAskFlowBuild(coUnits, addPrincipal, coMethod, timeoutMs = 20000) {
     const jobId = 'flow_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     return new Promise((resolve) => {
       const off = () => { clearTimeout(timer); window.removeEventListener('message', on); };
@@ -1400,10 +1400,10 @@
         resolve(e.data);
       }
       window.addEventListener('message', on);
-      window.postMessage({ type: 'GW_KCG_FLOW_BUILD', jobId, coUnits, addPrincipal: !!addPrincipal }, location.origin);
+      window.postMessage({ type: 'GW_KCG_FLOW_BUILD', jobId, coUnits, addPrincipal: !!addPrincipal, coMethod: coMethod === '1' ? '1' : '2' }, location.origin);
     });
   }
-  async function applyKcgAutoRoute(doc, coList, addPrincipal) {
+  async function applyKcgAutoRoute(doc, coList, addPrincipal, coMethod) {
     const openBtn = doc.getElementById('doOpenWorkFlow');
     if (!openBtn) return { ok: false, msg: '找不到「流程變更」按鈕' };
     openBtn.click();
@@ -1416,15 +1416,21 @@
       if (x) x.click();
     };
     if (!body) return { ok: false, msg: '「流程變更」視窗沒有開啟' };
-    const res = await kcgAskFlowBuild(coList.map((c) => ({ unit: String(c.unit || '').trim(), parent: String(c.parent || '').trim() })), addPrincipal);
+    const res = await kcgAskFlowBuild(coList.map((c) => ({ unit: String(c.unit || '').trim(), parent: String(c.parent || '').trim() })), addPrincipal, coMethod);
     if (!res || !res.ok) {
       closeWin();
       return { ok: false, msg: `沒辦法自動排會辦流程（${(res && res.msg) || '未知原因'}），流程維持原樣` };
     }
     const jobNos = Array.isArray(res.jobNos) ? res.jobNos : [];
+    // 自動改變（沒有人事室改會總務處）與沒加入的對象，都要使用者自行核對
+    const warns = [
+      ...(Array.isArray(res.notes) ? res.notes : []),
+      ...(Array.isArray(res.skipped) ? res.skipped.map((x) => `${x}，沒有加入，請自行到「流程變更」加入`) : []),
+    ];
     if (!jobNos.length) {
       closeWin();
-      return { ok: true, msg: '流程裡已經有這些會辦對象' };
+      // 找得到的對象都已經在流程裡，但仍可能有找不到、沒加入的：一樣列出來請使用者核對
+      return { ok: true, warns, msg: '流程裡已經有這些會辦對象' };
     }
     const commit = body.querySelector('button[name="doCommit"]');
     if (!commit || !commit.isConnected) {
@@ -1444,11 +1450,6 @@
     // 跟 kcg-flow-main.js 同一個基準：實際加入的方式（併進既有分會時只加一位也是分會）
     const how = res.method === '2' ? '分會' : ((res.added || []).length >= 2 ? '順會' : '');
     const tail = res.principal ? `，最後陳${res.principal}` : '';
-    // 自動改變（沒有人事室改會總務處）與沒加入的對象，都要使用者自行核對
-    const warns = [
-      ...(Array.isArray(res.notes) ? res.notes : []),
-      ...(Array.isArray(res.skipped) ? res.skipped.map((x) => `${x}，沒有加入，請自行到「流程變更」加入`) : []),
-    ];
     return { ok: true, warns, msg: `已自動排好會辦流程：${names}${how ? `（${how}）` : ''}${tail}` };
   }
 
@@ -1485,7 +1486,7 @@
             await kcgWaitFor(() => kcgFlowXml(doc) !== xmlBefore, 2500);
             await kcgSleep(300);
           }
-          flow = await applyKcgAutoRoute(doc, coList, hint.level === '第一層決行');
+          flow = await applyKcgAutoRoute(doc, coList, hint.level === '第一層決行', hint.coMethod);
         }
         const bar = doc.createElement('div');
         bar.id = 'gw-kcg-routing-banner';
@@ -1648,10 +1649,10 @@
           if (!opener) { btn.textContent = '找不到這列的開啟公文連結'; return; }
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
           const resolved = kcgReviewMode ? { text: t.text, hasUnresolved: false } : resolveKcgTemplateText(t.text, (meta && meta.subject) || '');
-          const finalAutoSend = resolved.hasUnresolved ? false : autoSend;
+          const finalAutoSend = kcgReviewMode || resolved.hasUnresolved ? false : autoSend;
           const pending = kcgReviewMode
             ? { docNo, ts: Date.now(), label: t.label, text: t.text, autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
-            : { docNo, ts: Date.now(), label: t.label, text: resolved.text, rawText: t.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, autoSend: finalAutoSend, wantAutoSend: !!autoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
+            : { docNo, ts: Date.now(), label: t.label, text: resolved.text, rawText: t.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend: finalAutoSend, wantAutoSend: !!autoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
           try {
             await chrome.storage.local.set(kcgReviewMode ? { pendingSign: pending } : { signAutoSend: autoSend, pendingSign: pending });
           } catch (err) {

@@ -465,6 +465,7 @@
       level: activeJob.mode === 'review' ? (pageLevel || activeJob.level || '') : (activeJob.level || ''),
       fileClass: activeJob.mode === 'review' ? '' : (activeJob.fileClass || ''),
       coUnits: Array.isArray(activeJob.coUnits) ? activeJob.coUnits : [],
+      coMethod: activeJob.coMethod === '1' ? '1' : '2',
       mode: activeJob.mode === 'review' ? 'review' : 'sign',
       ts: Date.now(),
     };
@@ -676,7 +677,7 @@
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
           runKcgSign(isReview
             ? { docNo: doSno, label: t.label, text: t.text, autoSend, mode: 'review' }
-            : { docNo: doSno, label: t.label, text: tplText, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', coUnits, autoSend, hasUnresolvedPlaceholder, mode: 'sign' });
+            : { docNo: doSno, label: t.label, text: tplText, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend, hasUnresolvedPlaceholder, mode: 'sign' });
         });
         tplBox.append(btn);
       });

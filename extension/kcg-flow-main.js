@@ -8,7 +8,8 @@
  *      主管看系統角色「主管」；找不到或不確定是誰的那一筆就不加（也不改找處室主管），
  *      沒有人事室時依分層負責明細表改會總務處；沒加的與自動改變的都由 kcg-odis.js 用紅框橫幅請使用者核對
  *   2. 選定插入點（已有「校長」陳核關卡就插在它前面，否則接在最後）後逐一 addJsonToFlow
- *      －只有一位會辦時用「順會」，兩位以上用「分會」（系統規定：分會只有一位時要改順會）
+ *      －兩位以上依範本的「會辦方式」用「分會」（預設）或「順會」（照範本順序一位接一位）；
+ *        只有一位一定用「順會」（系統規定：分會只有一位時要改順會）
  *   3. 第一層決行且會辦後沒有校長關卡時，再接一個「陳核：校長」
  * 「儲存」與「送出」都不在這裡按：儲存由 kcg-odis.js 按（只寫回本頁、不送出），送出永遠留給使用者。
  * 全部都找不到才整個不動（不儲存），回報原因讓使用者手動排。
@@ -251,8 +252,10 @@
       // 分會要看「實際新增幾位」：流程裡已有部分會辦時只剩一位要加，設成分會會被系統擋（分會只有一位要改順會）。
       // 接在既有的分會群組後面時（addJsonToFlow 會插在群組尾），就一起併進那組分會。
       const a = flows0[anchor];
-      const joinGroup = !!a && String(a.nodeType) === '2' && String(a.nodeMethod) === '2';
-      method = todo.length >= 2 || joinGroup ? '2' : '1';
+      // 範本選「順會」時一律順會（接在既有分會群組後面也是另起順會，不併進去）
+      const wantSeq = job.coMethod === '1';
+      const joinGroup = !wantSeq && !!a && String(a.nodeType) === '2' && String(a.nodeMethod) === '2';
+      method = !wantSeq && (todo.length >= 2 || joinGroup) ? '2' : '1';
       todo.forEach((n) => { n.nodeMethod = method; });
       if (anchor < 0 || !setCurrentAt(anchor)) return { ok: false, msg: '找不到可接上會辦的關卡' };
       for (const n of todo) {
@@ -260,6 +263,12 @@
         addJsonToFlow(n);
         if (_flowArrays.length !== before + 1) return { ok: false, msg: `公文系統不接受加入「${n.jobName}」` };
         added.push(n);
+        // 順會要照範本順序：下一位接在剛加的這位後面（不靠設計視窗自己移動目前位置）
+        if (method === '1') {
+          const at = _flowArrays.indexOf(n);
+          const idx = at >= 0 ? at : _flowArrays.findIndex((f, fi) => fi > 0 && String(f.nodeType) === '2' && f.jobNo === n.jobNo);
+          if (idx < 0 || !setCurrentAt(idx)) return { ok: false, msg: `加入「${n.jobName}」後找不到它在流程裡的位置，請自行核對` };
+        }
       }
     }
 
