@@ -347,6 +347,8 @@
     BAD_INPUT: '不支援的檔案格式',
     FAILED: '本機自動轉 PDF 失敗',
   };
+  // 縣市版沒有附轉檔元件時（例如高雄版）：Word／Excel 附件不嘗試轉檔，改用縣市版的提示請老師自己另存
+  const OFFICE_HINT = (CMS && CMS.officeHint) || null;
   const toB64 = (buf) => {
     const u = new Uint8Array(buf);
     let s = '';
@@ -435,7 +437,7 @@
           inferredLabel: meta.inferredLabel || '',
           topic: meta.topic || defaultTopic,
         };
-        if (OFFICE.test(orig.name)) {
+        if (OFFICE.test(orig.name) && !OFFICE_HINT) {
           setStatus(`轉成 PDF 中：${orig.name}…`);
           try {
             f = await convertToPdf(orig);
@@ -524,7 +526,9 @@
       const convBad = attachments.filter((a) => a.convertError);
       if (conv.length) msg.push('📄 已轉成 PDF：' + conv.map((a) => a.convertedFrom).join('、'));
       if (convBad.length) msg.push('⚠ 沒轉成 PDF：' + convBad.map((a) => a.file.name).join('、') + '。' + convBad[0].convertError);
-      setStatus(msg.join('\n'), isScannedFallback || missing.length || convBad.length ? 'info' : 'ok');
+      const officeKeep = OFFICE_HINT ? attachments.filter((a) => !a.isMain && OFFICE.test(a.file.name)) : [];
+      if (officeKeep.length) msg.push('⚠ ' + officeKeep.map((a) => a.file.name).join('、') + ' ' + OFFICE_HINT.summary);
+      setStatus(msg.join('\n'), isScannedFallback || missing.length || convBad.length || officeKeep.length ? 'info' : 'ok');
     } catch (err) {
       console.error('[公文自動填入]', err);
       setStatus('讀取失敗：' + (err && err.message ? err.message : err), 'err', { err });
@@ -628,7 +632,9 @@
       } else if (!a.isMain && /\.(docx?|xlsx?|pptx?|rtf)$/i.test(a.name)) {
         const w = document.createElement('div');
         w.className = 'warn';
-        w.textContent = '　↑ 校網無障礙提醒：非開放格式（doc/docx/xls…）直接上傳會被校網跳窗提醒，建議轉成 PDF 或 ODT／ODS' + (a.convertError ? `。${a.convertError}` : '');
+        w.textContent = OFFICE_HINT
+          ? OFFICE_HINT.row
+          : '　↑ 校網無障礙提醒：非開放格式（doc/docx/xls…）直接上傳會被校網跳窗提醒，建議轉成 PDF 或 ODT／ODS' + (a.convertError ? `。${a.convertError}` : '');
         const act = document.createElement('div');
         act.className = 'replace-row';
         const btn = document.createElement('button');

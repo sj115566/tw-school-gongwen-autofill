@@ -53,6 +53,12 @@
 
   root.GW_CMS_ADAPTER = {
     id: 'kcg-sweb',
+    // 高雄版沒有附 Word 轉 PDF 元件：Word／Excel 附件不嘗試轉檔，改提示老師自己另存。
+    // 要讓人填寫的（報名表、調查表）轉成 PDF 就不能填了，所以建議另存成開放格式 ODT／ODS；只給人看的才另存 PDF。
+    officeHint: {
+      row: '　↑ 校網無障礙提醒：Word／Excel 檔直接上傳會被校網跳窗提醒。要讓人填寫的（報名表、調查表）請另存成 ODT／ODS，只給人看的請另存成 PDF，再按下方按鈕換上去',
+      summary: '是 Word／Excel 檔，高雄版不會自動轉檔：要讓人填寫的請另存成 ODT／ODS，只給人看的另存成 PDF，再按附件下方「🔄 改選已轉好的 PDF／ODT」換上去',
+    },
 
     detectForm(doc) {
       const swebForm = doc.getElementById('doit');

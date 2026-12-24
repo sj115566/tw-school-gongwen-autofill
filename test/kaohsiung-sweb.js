@@ -180,10 +180,11 @@ async function testSwebAddFormAutofill() {
   const dummyB64 = Buffer.from('%PDF-1.4 dummy').toString('base64');
   let took = false;
   let createUrlSaved = false;
+  let convertAsked = false;
   const handoffFiles = [
     { name: '880001_1159900001.pdf', type: 'application/pdf', size: 14, b64: dummyB64, isMain: true },
     { name: '880001_1159900001_ATT1.pdf', type: 'application/pdf', size: 14, b64: dummyB64, isMain: false },
-    { name: '880001_1159900001_ATT2.pdf', type: 'application/pdf', size: 14, b64: dummyB64, isMain: false },
+    { name: '880001_1159900001_ATT2.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 14, b64: dummyB64, isMain: false },
     { name: '880001_1159900001_ATT3.pdf', type: 'application/pdf', size: 14, b64: dummyB64, isMain: false },
     { name: '880001_1159900001_ATT4.pdf', type: 'application/pdf', size: 14, b64: dummyB64, isMain: false },
     { name: '880001_1159900001_ATT5.pdf', type: 'application/pdf', size: 14, b64: dummyB64, isMain: false },
@@ -219,6 +220,7 @@ async function testSwebAddFormAutofill() {
       id: 'test-ext-id',
       getManifest: () => ({ version: '1.9.60' }),
       sendMessage(msg, cb) {
+        if (msg && msg.type === 'GW_CONVERT') convertAsked = true;
         if (msg && msg.type === 'GW_TAKE') {
           took = true;
           cb({ ok: true, files: handoffFiles, meta: { docNo: '1159900001', subject: longSubject, source: 'kcg' } });
@@ -234,6 +236,12 @@ async function testSwebAddFormAutofill() {
 
   const shadow = w.document.getElementById('gongwen-autofill-host').shadowRoot;
   check('SWeb 新增頁自動取走 GW_TAKE 且不覆蓋 createUrl', took && !createUrlSaved, JSON.stringify({ took, createUrlSaved }));
+  const panelText = shadow.textContent || '';
+  check('Word 附件：高雄版不呼叫轉檔元件，提示要填寫的另存 ODT／ODS、只給人看的另存 PDF，並有替換按鈕',
+    !convertAsked && panelText.includes('要讓人填寫的（報名表、調查表）請另存成 ODT／ODS') &&
+      panelText.includes('是 Word／Excel 檔，高雄版不會自動轉檔') && panelText.includes('🔄 改選已轉好的 PDF／ODT') &&
+      !panelText.includes('尚未安裝「Word 自動轉 PDF」') && !panelText.includes('沒轉成 PDF'),
+    JSON.stringify({ convertAsked, panelText: panelText.slice(0, 600) }));
 
   // 確保填表前預設標題 > 40 字且有效期限有值
   shadow.getElementById('title').value = longSubject;
