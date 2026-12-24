@@ -1,6 +1,6 @@
-<title>公文自動填入練習場</title>
+<title>公文自動填入練習場・高雄市學校版</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="石門國小行政人員專用：在完全模擬的公文系統、校網與公文製作畫面中，一步一步練習公文自動填入擴充功能的完整流程。">
+<meta name="description" content="高雄市學校行政人員專用：在完全模擬的高雄市公文系統、SWeb 校網與公文編輯器畫面中，一步一步練習公文自動填入小幫手（高雄版）的完整流程。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -316,7 +316,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .okwrap.redframe { outline: 4px solid var(--s-cue); animation: redflash 0.7s infinite; }
 @keyframes redflash { 50% { outline-color: var(--s-cue-2); } }
 
-/* ---------- 模擬：石門國小校網 ---------- */
+/* ---------- 模擬：校網（舊版樣式，高雄版公告面板沿用） ---------- */
 .sc { background: #efece5; min-height: 680px; position: relative; font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #212529; font-size: 13px; overflow: hidden; }
 .sc-nav { background: #2f7d14; color: #fff; display: flex; gap: 18px; padding: 8px 14px; white-space: nowrap; overflow: hidden; }
 .sc-nav .r { margin-left: auto; }
@@ -464,7 +464,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dock .btn { flex: none; }
 body.has-dock { padding-bottom: 92px; }
 
-/* ---------- 模擬畫面：各處室版「⚙ 我的設定」（照 extension-office/options.html） ---------- */
+/* ---------- 模擬畫面：「⚙ 我的設定」 ---------- */
 .op { background: #f6f3ec; color: #1f2a24; min-height: 680px; position: relative; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-size: 13px; line-height: 1.55; }
 .op-top { background: linear-gradient(120deg, #2f6f3e, #24563a); color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .op-top b { font-size: 18px; }
@@ -594,6 +594,97 @@ body.has-dock { padding-bottom: 92px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* ---------- 高雄版模擬畫面 ---------- */
+.mut { color: #66717c; }
+.red { color: #c62828; }
+.kl, .kf, .swb { position: relative; min-height: 680px; font-size: 13px; color: #1f2933; background: #f3f5f8; padding: 0 0 20px; }
+.kl-guide { background: #ecf8ef; border-bottom: 1px solid #9fd1ab; padding: 7px 12px; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kl-guide span { border: 1px solid #b9c4cc; background: #fff; border-radius: 999px; padding: 0 8px; }
+.kl-banner { margin: 10px 14px 0; border-radius: 8px; padding: 8px 12px; font-weight: 700; }
+.kl-banner.ok { background: #e6f6ea; border: 1px solid #5aa77d; color: #1b5e3b; }
+.kl-banner.warn { background: #fff6db; border: 1px solid #d9a400; color: #6b4b00; }
+.kl-h { margin: 12px 14px 6px; font-size: 18px; }
+.kl-tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 2px solid #c9d3dd; }
+.kl-tab { border: 1px solid #c9d3dd; border-bottom: 0; background: #e9eef3; padding: 6px 14px; border-radius: 6px 6px 0 0; font-size: 13px; color: #333; }
+.kl-tab.on { background: #fff; color: #1d4ed8; font-weight: 700; }
+.kl-tools { display: flex; gap: 8px; align-items: center; padding: 10px 14px; background: #fff; border-bottom: 1px solid #dde3ea; }
+.kl-tools .simtag { margin-left: auto; }
+.kl-btn { border: 1px solid #b7c2cd; background: #fff; color: #1f2933; border-radius: 6px; padding: 4px 12px; font-size: 13px; }
+.kl-btn.pri { background: #1d5fd1; border-color: #1d5fd1; color: #fff; }
+.gw-btn.big { font-size: 13px; padding: 3px 10px; }
+.gw-btn.chief { background: #6a3ea1; }
+.gw-btn.look { background: #fff; color: #1e3a8a; border-color: #93a7d8; }
+.kl-tbl { width: calc(100% - 28px); margin: 0 14px; border-collapse: collapse; background: #fff; font-size: 13px; }
+.kl-tbl th { background: #e7edf4; color: #333; font-weight: 700; padding: 7px 5px; border: 1px solid #d3dbe4; }
+.kl-tbl td { border: 1px solid #dde3ea; padding: 7px 5px; text-align: center; vertical-align: middle; }
+.kl-tbl tr.r2 td { background: #f7f9fb; }
+.kl-tbl tr.sel td { background: #fdf0d5; }
+.kl-tbl td.subj { text-align: left; min-width: 230px; }
+.kl-tbl td.ag { text-align: left; }
+.kl-tbl .empty { color: #777; padding: 28px; }
+.signmenu.chief { border-color: #6a3ea1; }
+.kmodal { background: #fff; border-radius: 10px; width: 520px; max-width: 94%; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); overflow: hidden; position: relative; animation: popIn 0.25s ease; }
+.kmodal.wide { width: 700px; }
+.km-h { background: #1e3a8a; color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 15px; }
+.km-x { border: 0; background: rgba(255, 255, 255, 0.18); color: #fff; border-radius: 6px; padding: 0 8px; font-size: 15px; }
+.km-b { padding: 12px 14px; display: grid; gap: 10px; max-height: 470px; overflow: auto; }
+.km-sub { margin: 0; color: #334155; }
+.km-box { border: 1px solid #dbe3ee; border-radius: 8px; padding: 8px 10px; }
+.km-lab { font-weight: 700; color: #1e3a8a; font-size: 12.5px; margin-bottom: 3px; }
+.km-op b { color: #1d4ed8; font-size: 15px; }
+.km-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: #64748b; }
+.km-flow span { background: #f1f5f9; border-radius: 6px; padding: 1px 8px; color: #1f2933; }
+.km-note { margin: 0; font-size: 12px; color: #64748b; }
+.km-f { border-top: 1px solid #e2e8f0; padding: 10px 14px; display: flex; gap: 8px; align-items: center; }
+.km-f span { margin-right: auto; color: #475569; }
+.km-cur { color: #b45309; font-style: normal; font-weight: 700; margin-left: 6px; }
+.bm-bar { display: flex; gap: 6px; align-items: center; }
+.bm-search { flex: 1; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; color: #94a3b8; }
+.bm-list { display: grid; gap: 6px; }
+.bm-item { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+.bm-item.cur { border-color: #f59e0b; background: #fffbeb; }
+.bm-item small { color: #64748b; }
+.bm-op { border-radius: 999px; padding: 0 8px; font-size: 12px; margin-left: 4px; }
+.bm-op.ok { background: #dcfce7; color: #166534; }
+.bm-op.y { background: #fef3c7; color: #92400e; }
+.s18 { position: absolute; right: 16px; bottom: 60px; width: 230px; background: #fff; border: 2px solid #1e3a8a; border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); overflow: hidden; animation: popIn 0.25s ease; }
+.s18-b { padding: 8px 12px; display: grid; gap: 4px; }
+.ke-win { top: 40px; }
+.ke-top { background: #1e3a8a; color: #fff; padding: 8px 12px; display: flex; justify-content: space-between; font-weight: 700; }
+.ke-close { background: #fff; color: #1f2933; border-radius: 6px; padding: 0 8px; font-weight: 400; }
+.ke-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #dde3ea; background: #f8fafc; position: relative; }
+.ke-b { border: 1px solid #b7c2cd; background: #fff; border-radius: 6px; padding: 2px 10px; }
+.ke-b.on { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+.ke-sp { flex: 1; }
+.ke-send { background: #1d5fd1; color: #fff; border-radius: 6px; padding: 3px 14px; }
+.ke-body { background: #e5e7eb; padding: 14px; display: flex; gap: 12px; justify-content: center; min-height: 380px; }
+.ke-paper { background: #fff; width: 520px; padding: 18px 30px 24px; font-size: 14px; line-height: 1.9; }
+.ke-paper h4 { text-align: center; margin: 0 0 8px; font-size: 20px; letter-spacing: 0.4em; }
+.ke-f span { display: inline-block; width: 6em; }
+.ke-f u { color: #1d4ed8; text-decoration: none; border-bottom: 1px dashed #777; padding: 0 6px; min-width: 9em; display: inline-block; }
+.ke-sec { margin: 8px 0 0; font-weight: 700; }
+.ke-li { white-space: pre-wrap; }
+.ke-mine { width: 180px; background: #fff; border: 2px solid #6a3ea1; border-radius: 8px; padding: 8px; align-self: flex-start; display: grid; gap: 6px; }
+.ke-op { min-height: 60px; border: 1px solid #d6cbe6; border-radius: 6px; padding: 6px; font-size: 15px; }
+.kf { padding: 0 14px 20px; }
+.kf p { margin: 6px 0; }
+.kf-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
+.kf-flow i { color: #94a3b8; font-style: normal; }
+.kf-n { border: 1px solid #b7c2cd; background: #f8fafc; border-radius: 6px; padding: 4px 10px; display: grid; }
+.kf-n small { color: #64748b; font-size: 11.5px; }
+.kf-n.co { border-color: #d97706; background: #fffbeb; animation: popIn 0.3s ease; }
+.kf-send { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.sw-nav { background: #1f4e79; color: #fff; padding: 9px 14px; font-weight: 700; }
+.sw-main { padding: 14px; margin-right: 390px; }
+.sw-card { background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08); padding: 14px 16px; display: grid; gap: 10px; }
+.sw-row { display: flex; gap: 8px; align-items: center; }
+.sw-row.tall { align-items: flex-start; }
+.sw-row label { width: 5.5em; font-weight: 700; flex: none; }
+.sw-in { border: 1px solid #ced4da; border-radius: 4px; padding: 4px 8px; min-height: 30px; flex: 1; background: #fff; }
+.sw-in.sel { flex: 0 1 150px; color: #333; }
+.sw-in.area { min-height: 150px; }
+.sw-in.area p, .sw-in.area ol { margin: 0 0 4px; }
+.sw-act { display: flex; gap: 8px; }
 </style>
 
 <header class="top">
@@ -601,8 +692,8 @@ body.has-dock { padding-bottom: 92px; }
     <div class="brand">
       <div class="brand-seal" aria-hidden="true">練習<br>專用</div>
       <div>
-        <h1>公文自動填入練習場</h1>
-        <p>石門國小行政人員上手前的模擬演練｜對應擴充功能 v1.8.2</p>
+        <h1>公文自動填入練習場・高雄市學校版</h1>
+        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.71-kcg.1</p>
       </div>
     </div>
     <span class="sim-note">全部是模擬畫面：文號、人名都是虛構的，按了也不會真的送出公文</span>
@@ -617,7 +708,7 @@ body.has-dock { padding-bottom: 92px; }
     <div class="home-hero">
       <div>
         <h2 id="home-h">先在這裡練一次，上線時就不慌</h2>
-        <p>這個練習場照真實的公文系統、校網和公文製作視窗做成模擬畫面。跟著左邊的說明一步一步點，就能把「送校網公告」「簽辦擬便簽」「決行一鍵歸檔」整套流程走過一遍。</p>
+        <p>這個練習場照高雄市第三代公文系統、SWeb 校網和公文編輯器做成模擬畫面。跟著左邊的說明一步一步點，就能把「安裝」「簽辦擬辦與自動排會辦」「主管核稿」「待結案批次存查」「送校網公告」整套流程走過一遍。</p>
         <p>擴充功能幫你自動按的部分，會放慢一格一格播給你看，讓你知道它在做什麼、什麼時候要自己出手。</p>
         <div class="home-bar">
           <a class="btn pri" href="#install" id="start-btn">從第一關開始 →</a>
@@ -633,7 +724,7 @@ body.has-dock { padding-bottom: 92px; }
           <li><b>右邊點畫面</b>：要按的地方會<span class="cue-demo">閃紅框</span>，還有「點這裡」小標籤。點錯會提醒你。</li>
           <li><b>綠色圓圈是擴充功能</b>：自動處理時，綠色游標會移過去代按，左邊同步寫出每個動作。</li>
           <li><b>小測驗</b>：遇到狀況該怎麼辦，選對才往下走。</li>
-          <li class="role-li"><b>📌 範例是資訊組長的業務</b>：簽辦的檔號、範本、決行層級，以及公告的發布者、標籤，都是照資訊組長的工作設定的。<b>其他組長的業務可能不一樣</b>，說明裡標「📌」的地方請特別留意。</li>
+          <li class="role-li"><b>📌 範例是資訊組長的業務</b>：簽辦的檔號、範本、決行層級，以及公告的發布者，都是照資訊組長的工作設定的。<b>其他組長的業務可能不一樣</b>，說明裡標「📌」的地方請特別留意。</li>
         </ol>
         <div class="legend" aria-label="步驟種類">
           <span class="t-click">動手做</span><span class="t-look">看一看</span><span class="t-auto">擴充功能自動做</span><span class="t-quiz">小測驗</span>
@@ -667,20 +758,18 @@ body.has-dock { padding-bottom: 92px; }
     </div>
     <ul class="f-points">
       <li><span class="ic" aria-hidden="true">🛡️</span><div><strong>不連真的系統</strong><small>畫面都是模擬的，按什麼都不會送出公文、不會發布公告。</small></div></li>
-      <li><span class="ic" aria-hidden="true">🧭</span><div><strong>照真實順序</strong><small>步驟、按鈕顏色與訊息文字對照 v1.8.2 擴充功能。</small></div></li>
-      <li><span class="ic" aria-hidden="true">🔑</span><div><strong>PIN 自己輸入</strong><small>真實使用時，憑證 PIN 一律由本人輸入，擴充功能絕不代填。</small></div></li>
+      <li><span class="ic" aria-hidden="true">🧭</span><div><strong>照真實順序</strong><small>步驟、按鈕與訊息文字對照高雄版擴充功能；畫面是簡化示意。</small></div></li>
+      <li><span class="ic" aria-hidden="true">🔑</span><div><strong>最後一步自己按</strong><small>真實使用時，「送出」「決行」「確定」一律由本人按；憑證 PIN 擴充功能絕不代填。</small></div></li>
     </ul>
     <nav class="f-links" aria-label="快速連結">
       <a href="#">練習場首頁</a>
       <a href="#trouble">狀況排除</a>
-      <a href="https://claude.ai/artifact/Ldwf2oVH4wNXSY7oKc4f4Q" target="_blank" rel="noopener noreferrer" title="另開新視窗">完整圖文教學</a>
+      <a href="https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/docs/KAOHSIUNG-INSTALL.md" target="_blank" rel="noopener noreferrer" title="另開新視窗">安裝與使用說明</a>
     </nav>
   </div>
   <div class="wrap foot-bottom">
-    <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
-      <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
-      <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
-    <p class="ver-tag">練習場 v1.5.5｜擴充功能 v1.8.3・各處室版 v1.0.1</p>
+    <p class="site-credit">練習場原作：<a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">阿凱老師</a>（桃園版）<span class="footer-dot" aria-hidden="true">・</span>高雄版改編：<a href="https://github.com/sj115566/tw-school-gongwen-autofill" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">sj115566</a></p>
+    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.71-kcg.1｜畫面中的學校、人名、文號都是虛構的</p>
   </div>
 </footer>
 
@@ -688,215 +777,199 @@ body.has-dock { padding-bottom: 92px; }
 (() => {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
-  const STORE = 'gw-sim-progress-v1';
+  const STORE = 'gw-sim-kcg-progress-v1';
   const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } };
   const save = (o) => { try { localStorage.setItem(STORE, JSON.stringify(o)); } catch (e) { /* 無法儲存就算了 */ } };
   let progress = load();
   let speed = Number(progress.speed) || 1;
 
-  // ---------- 虛構公文 ----------
+  // ---------- 虛構公文（高雄市第三代公文系統） ----------
   const DOCS = {
-    '1159900101': { box: '主辦', agency: '桃園市示範自造教育中心', subject: '檢送本中心辦理115年12月教師資訊研習實施計畫1份，請查照。', date: '115/11/20', due: '115/11/27' },
-    '1159900102': { box: '主辦', agency: '桃園市政府教育局', subject: '有關本市115學年度國小學生資訊素養競賽報名事宜，請鼓勵學生踴躍參加，請查照。', date: '115/11/21', due: '115/11/28' },
-    '1159900103': { box: '主辦', agency: '桃園市示範國中', subject: '函轉「校園個人資料保護」宣導資料1份，請查照。', date: '115/11/21', due: '115/12/01' },
-    '1159900088': { box: '決行', subject: '檢送本市115年度學校資訊設備盤點作業說明，請查照。', at: '115/11/12 10:30', close: '存查', unit: '教務處', boss: '教務主任（範例）' },
-    '1159900090': { box: '決行', subject: '有關115年度校園網路設備汰換需求調查，請查照。', at: '115/11/13 09:05', close: '存查', unit: '教務處', boss: '教務主任（範例）' },
-    '1159900091': { box: '決行', subject: '函復本校115學年度資訊教育推動成果。', at: '115/11/14 15:20', close: '發文', unit: '教務處', boss: '校長（範例）' },
+    '1159900031': { box: '承辦中', agency: '高雄市虛構教育局', subject: '有關本市各校辦理115學年度校慶活動相關事宜，請查照。', date: '115/12/15', due: '115/12/22', state: '承辦中' },
+    '1159900032': { box: '承辦中', agency: '高雄市虛構教育局', subject: '檢送115年12月教師資訊研習實施計畫1份，請鼓勵教師踴躍報名，請查照。', date: '115/12/16', due: '115/12/23', state: '承辦中' },
+    '1159900033': { box: '承辦中', agency: '虛構市立示範國民中學', subject: '函轉「校園個人資料保護」宣導資料1份，請查照。', date: '115/12/16', due: '115/12/26', state: '承辦中' },
+    '1159900041': { box: '陳核案件', agency: '本校教務處', subject: '有關本校115學年度四年級校外教學活動計畫，簽請核示。', date: '115/12/17', due: '115/12/20', state: '陳核中', from: '王小明（教學組長）' },
+    '1159900021': { box: '待結案', agency: '高雄市虛構教育局', subject: '檢送115年度虛構領域教師增能研習成果報告1份，請查照。', date: '115/12/10', due: '', state: '陳核決行(待結案)', op: '同意。', ok: true, boss: '陳大華（教務主任）', at: '115/12/16 10:02', level: '第二層決行' },
+    '1159900022': { box: '待結案', agency: '高雄市虛構教育局', subject: '轉知校園資訊安全宣導影片，請鼓勵教職員觀看。', date: '115/12/11', due: '', state: '陳核決行(待結案)', op: '知悉', ok: false, boss: '林美玲（校長）', at: '115/12/17 08:45', level: '第一層決行' },
+    '1159900023': { box: '待結案', agency: '高雄市虛構教育局', subject: '有關本市115學年度資訊設備盤點作業，請查照。', date: '115/12/12', due: '', state: '陳核決行(待結案)', op: '如擬。', ok: true, warn: '主任未補簽', boss: '林美玲（校長）', at: '115/12/18 16:10', level: '第一層決行（代決，主任未補簽）' },
+    '1159900024': { box: '待結案', agency: '高雄市虛構教育局', subject: '檢送115年度數位學習推動計畫期末訪視紀錄，請查照。', date: '115/12/13', due: '', state: '陳核決行(待結案)', op: '如擬。', ok: true, boss: '陳大華（教務主任）', at: '115/12/19 11:20', level: '第二層決行' },
   };
   const ALL_ROWS = Object.keys(DOCS);
-  const TPLS = [
-    ['網路公告周知', '第二層決行'], ['陳 鈞長 參酌', '第一層決行'], ['擬存參', '第二層決行'], ['依說明辦理', '第二層決行'],
-    ['網路公告周知，鼓勵學生報名比賽', '第二層決行'], ['已完成線上表單填報', '第二層決行'], ['出差研習（公差假出席）', '第一層決行＋會辦人事主任'],
-  ];
+  const BOXES = [['承辦中', 'main'], ['陳核案件', 'chief'], ['受會案件', 'co'], ['待結案', 'close']];
+  const TPLS = [['網路公告周知', '第二層決行'], ['陳閱後存查', '第二層決行'], ['文會各處室', '第二層決行＋會辦 3 處室'], ['擬辦理並依說明事項辦理', '第二層決行'], ['出差研習（公差假）', '第一層決行＋會辦人事室']];
+  const CHIEF_TPLS = ['如擬', '如擬，請依限辦理', '請再補充說明後再陳', '知悉'];
+  const DRAFT = [[0, '一、本案擬文會學務處、總務處、輔導室協助辦理。'], [1, '（一）學務處：校慶運動會場地與秩序。'], [1, '（二）總務處：場地布置與器材借用。'], [0, '二、陳閱後存查。']];
   const POST = {
-    title: '桃園市示範自造教育中心辦理115年12月教師資訊研習',
-    html: '<p>研習內容如下：</p><ol class="list-unstyled"><li>一、依據桃園市政府教育局115年11月10日函辦理（範例）。</li><li>二、研習時間：115年12月9日(星期三)下午1時30分至4時30分。</li><li>三、研習方式：線上辦理（Google Meet）。</li><li>四、請於115年12月2日前至教師研習系統報名。</li></ol><p><a href="#" title="另開新視窗">12/09「生成式 AI 融入教學」研習報名</a></p>',
+    title: '115年12月教師資訊研習實施計畫',
+    html: '<p>研習內容如下：</p><ol class="list-unstyled"><li>一、依據高雄市虛構教育局115年12月10日函辦理（範例）。</li><li>二、研習時間：115年12月30日(星期三)下午1時30分至4時30分。</li><li>三、研習方式：線上辦理。</li><li>四、請於115年12月23日前至教師研習系統報名。</li></ol>',
     files: [
-      { name: '教師資訊研習（公文）.pdf', on: false, size: '296 KB', note: '公文本文預設不上傳，要附再勾' },
-      { name: '115年12月教師資訊研習實施計畫.pdf', on: true, size: '1.2 MB' },
-      { name: '如主旨.pdf', on: true, size: '88 KB', from: '如主旨.doc' },
+      { name: '115年12月教師資訊研習實施計畫.pdf', on: true, size: '1.1 MB' },
+      { name: '報名表.docx', on: false, size: '32 KB', word: true },
     ],
   };
 
   const freshView = () => ({
-    tabs: [{ id: 'odis', title: '公文整合資訊系統' }], active: 'odis', newTab: null,
-    odis: { page: 'inbox', tab: '主辦', rows: ALL_ROWS.slice(), msg: {}, signMenu: null, gdms: null, searched: false, hidden: false },
-    school: { panel: false, filled: false, published: false },
+    tabs: [{ id: 'kl', title: '高雄市公文系統' }], active: 'kl', newTab: null,
+    kl: { tab: '承辦中', rows: ALL_ROWS.slice(), msg: {}, menu: null, hidden: false, ap: null, bm: null, banner: null },
+    ke: null, debug: false,
+    kf: { nodes: [['資訊組長', '王小明・陳核'], ['教務主任', '陳大華・陳核']], banner: null, sent: false },
+    sw: { panel: false, filled: false, saved: false },
     ext: { dev: false, picker: false, sel: null, loaded: false },
     opt: { office: '', title: '', cls: false, mine: null, saved: false },
-    explorer: false, console: false, edms: null, debug: false,
   });
   let V = freshView();
 
-  // ---------- 模擬畫面：公文系統（照「承辦處理清單」實際畫面） ----------
-  const TABS = [['主辦', 'main'], ['受會', 'co'], ['決行', 'commit'], ['會核', 'review']];
-  function rOdis(o) {
-    const links = `<div class="od-links"><button data-t="nav-inbox" class="${o.page === 'inbox' ? 'on' : ''}">承辦處理清單</button><button data-t="nav-search" class="${o.page === 'search' ? 'on' : ''}">承辦公文查詢</button><span class="simtag">模擬畫面</span></div>`;
-    return `<div class="od">${links}${o.page === 'inbox' ? rInbox(o) : rSearch(o)}${o.gdms ? rGdms(o.gdms) : ''}</div>`;
-  }
-  function rInbox(o) {
+  // ---------- 模擬畫面：高雄市公文系統清單 ----------
+  function rKl(o) {
     const count = (t) => o.rows.filter((n) => DOCS[n].box === t).length;
     const list = o.rows.filter((n) => DOCS[n].box === o.tab);
-    const commit = o.tab === '決行';
-    const tabs = TABS.map(([t, id]) => `<button class="od-tab ${o.tab === t ? 'on' : ''}" data-t="tab-${id}">${t}公文(${count(t)})</button>`).join('');
-    const head = commit
-      ? '<tr><th class="ic"><span class="dot"></span></th><th class="ic">📎</th><th class="ic">🗂️</th><th class="ic">📥</th><th class="ic">📝</th><th class="ic">👥</th><th class="ic">📋</th><th class="ic">📤</th><th>公文文號</th><th>主旨</th><th>決行日期</th><th>結案方式</th><th>決行單位</th><th>決行長官</th></tr>'
-      : '<tr><th class="ic">🚩</th><th class="ic"><span class="dot"></span></th><th class="ic">📎</th><th>速別</th><th>性質</th><th class="ic">🗂️</th><th class="ic">📥</th><th class="ic">📝</th><th>公文文號</th><th>來文機關</th><th>主旨</th><th>收文日期</th><th>限辦日期</th><th>處理狀態</th><th class="ic">🗑️</th></tr>';
-    const cols = commit ? 14 : 15;
-    const body = list.length ? list.map((n, i) => rRow(n, o, commit, i)).join('') : `<tr><td colspan="${cols}" class="empty">目前沒有資料</td></tr>`;
-    return `<div class="od-title"><span class="sq">■■■</span>承辦處理清單<span class="sq2">■■■■■■■■</span></div>
-      <div class="od-tabs">${tabs}</div>
-      <div class="od-q">公文文號：<input type="text" aria-label="公文文號"><button class="od-qbtn" data-t="odis-query">查 詢</button><button class="gw-toggle${o.hidden ? ' off' : ''}" data-t="toggle-hide">${o.hidden ? '📤 顯示送校網' : '🙈 隱藏'}</button></div>
-      <div class="od-info">目前資料共${list.length} 筆 | 目前資料位置 1/1 頁<br>每頁顯示 <select aria-label="每頁顯示"><option>10</option></select> 筆 🖨️ <span class="lk">友善列印</span></div>
-      <table class="od-tbl"${o.hidden ? ' data-t="od-list"' : ''}><thead><tr class="page"><td colspan="${cols}">Page 1</td></tr>${head}</thead><tbody>${body}<tr class="page"><td colspan="${cols}">Page 1</td></tr></tbody></table>`;
+    const close = o.tab === '待結案';
+    const tabs = BOXES.map(([t, id]) => `<button class="kl-tab ${o.tab === t ? 'on' : ''}" data-t="tab-${id}">${t}${count(t) ? `（${count(t)}）` : ''}</button>`).join('');
+    const tools = `<div class="kl-tools"><button class="kl-btn pri">${close ? '存查' : '陳核'}</button><button class="kl-btn pri">查詢</button><button class="gw-toggle${o.hidden ? ' off' : ''}" data-t="toggle-hide">${o.hidden ? '📤 顯示按鈕' : '🙈 隱藏'}</button>${close && !o.hidden ? `<button class="gw-btn archive big" data-t="bm-open">🗄 批次存查（${list.length}）</button>` : ''}<span class="simtag">模擬畫面</span></div>`;
+    const head = '<tr><th>勾選</th><th>序號</th><th>狀態</th><th>公文文號</th><th>主旨</th><th>來文機關</th><th>' + (close ? '決行時間' : '限辦日期') + '</th></tr>';
+    const body = list.length ? list.map((n, i) => rKlRow(n, o, close, i)).join('') : '<tr><td colspan="7" class="empty">目前沒有資料</td></tr>';
+    const banner = o.banner ? `<div class="kl-banner ${o.banner.kind}" data-t="kl-banner">${o.banner.text}</div>` : '';
+    return `<div class="kl"><div class="kl-guide">👋 公文自動填入已就緒！每列文號下方有按鈕：<span>📤 送校網</span><span>📥 存檔</span><span>✍ 簽辦（一鍵填擬辦）</span><span>🗄 存查／歸檔（逐件核對）</span></div>${banner}<h3 class="kl-h">${o.tab}公文</h3><div class="kl-tabs">${tabs}</div>${tools}<table class="kl-tbl"${o.hidden ? ' data-t="od-list"' : ''}><thead>${head}</thead><tbody>${body}</tbody></table>${o.ap ? rAp(o.ap) : ''}${o.bm ? rBm(o.bm) : ''}</div>`;
   }
-  function rRow(n, o, commit, i) {
+  function rKlRow(n, o, close, i) {
     const d = DOCS[n];
     const k = n.slice(-3);
     let extra = '';
     if (!o.hidden) {
-      let b = `<button class="gw-btn send" data-t="send-${k}">🟦 送校網</button><button class="gw-btn save" data-t="save-${k}">📥 存檔</button>`;
-      if (o.tab === '主辦') b += `<button class="gw-btn sign" data-t="sign-${k}">✍ 簽辦</button>`;
-      if (commit && d.close === '存查') b += `<button class="gw-btn archive" data-t="archive-${k}">🗄 歸檔</button>`;
+      let b = `<button class="gw-btn send" data-t="send-${k}">📤 送校網</button><button class="gw-btn save" data-t="save-${k}">📥 存檔</button>`;
+      if (o.tab === '承辦中') b += `<button class="gw-btn sign" data-t="sign-${k}">✍ 簽辦</button>`;
+      if (o.tab === '陳核案件' || o.tab === '受會案件') b += `<button class="gw-btn chief" data-t="sign-${k}">✍ 核稿／會辦</button>`;
+      if (close) b += `<button class="gw-btn look" data-t="ap-${k}">👁 批核</button>`;
       extra = `<div class="gw-btns">${b}</div>${o.msg[k] ? `<div class="gw-msg">${o.msg[k]}</div>` : ''}`;
     }
-    const cls = `${i % 2 ? 'r2' : ''} ${o.signMenu === k ? 'sel' : ''}`;
-    const no = `<td class="docno">${commit ? `<div>${n}</div>` : `<a class="no-link">${n}</a>`}${extra}${o.signMenu === k ? rSignMenu(n) : ''}</td>`;
-    if (commit) {
-      return `<tr class="${cls}" data-t="row-${k}"><td><span class="dot"></span></td><td>📎</td><td></td><td>📨</td><td>📝</td><td>👥</td><td>📋</td><td><button class="ico" data-t="next-${k}" title="傳送至下一關">📤</button></td>${no}<td class="subj">${d.subject}</td><td>${d.at}</td><td class="ag">${d.close}</td><td class="ag">${d.unit}</td><td class="ag">${d.boss}</td></tr>`;
-    }
-    return `<tr class="${cls}" data-t="row-${k}"><td>▿</td><td><span class="dot"></span></td><td><button class="ico" data-t="clip-${k}" title="電子檔">📎</button></td><td>普</td><td>一</td><td></td><td>📨</td><td><button class="ico" data-t="edit-${k}" title="公文製作">✏️</button></td>${no}<td class="ag">${d.agency}</td><td class="subj">${d.subject}</td><td>${d.date}</td><td>${d.due}</td><td>承辦處理中</td><td></td></tr>`;
+    const st = d.warn ? `${d.state}<br><b class="red">${d.warn}</b>` : d.state;
+    const no = `<td class="docno"><a class="no-link">${n}</a>${extra}${o.menu === k ? rSignMenu(n) : ''}</td>`;
+    return `<tr class="${i % 2 ? 'r2' : ''} ${o.menu === k ? 'sel' : ''}" data-t="row-${k}"><td><input type="checkbox" aria-label="勾選 ${n}"></td><td>${i + 1}</td><td>${st}</td>${no}<td class="subj">${d.subject}</td><td class="ag">${d.agency}</td><td>${close ? d.at : d.due}</td></tr>`;
   }
   function rSignMenu(n) {
-    const office = V.opt.saved; // 各處室版：選單換成使用者自己設定的檔號和範本
-    const cls = office ? '<label><input type="radio" name="sim-cls" checked> 012 教學業務</label><label><input type="radio" name="sim-cls"> 013 課程計畫</label>'
-      : '<label><input type="radio" name="sim-cls" checked> 019 綜合業務</label><label><input type="radio" name="sim-cls"> 141 資訊業務（重要公文）</label>';
-    const list = office
-      ? OPT_TPLS.map((t, i) => `<button class="sm-tpl" data-t="tpl-${i}">${t[0]}<small>${t[1]}</small></button>`).join('') + `<button class="sm-tpl mine" data-t="tpl-mine">${V.opt.mine.label}<small>${V.opt.mine.level}</small></button><button class="sm-setup">⚙ 修改我的範本與檔號</button>`
-      : TPLS.map((t, i) => `<button class="sm-tpl" data-t="tpl-${i}">${t[0]}<small>${t[1]}</small></button>`).join('');
-    return `<div class="signmenu" role="dialog" aria-label="${n} 簽辦範本"><div class="sm-h">✍ ${n} 簽辦（自動填便簽）</div>
-      <label class="sm-auto" data-t="sm-auto"><input type="checkbox" checked> 填好後自動傳送（陳核／會辦）</label>
-      <div class="sm-cls" data-t="sm-cls">${cls}</div>
-      ${list}
-      <button class="sm-x" aria-label="關閉" data-t="sm-x">✕</button></div>`;
+    const chief = DOCS[n].box !== '承辦中';
+    if (chief) {
+      return `<div class="signmenu chief" role="dialog" aria-label="${n} 核稿意見"><div class="sm-h" data-t="sm-head">✍ ${n} 主管核稿／會辦意見（只填「我的意見」）</div>${CHIEF_TPLS.map((t, i) => `<button class="sm-tpl" data-t="ctpl-${i}">${t}</button>`).join('')}<button class="sm-x" aria-label="關閉" data-t="sm-x">✕</button></div>`;
+    }
+    const office = V.opt.saved;
+    const cls = office ? '<label><input type="radio" name="sim-cls" checked> 1402 資訊教育活動</label><label><input type="radio" name="sim-cls"> 1499 其他</label>'
+      : '<label><input type="radio" name="sim-cls" checked> 1499 其他</label><label><input type="radio" name="sim-cls"> 1402 資訊教育活動</label>';
+    const list = TPLS.map((t, i) => `<button class="sm-tpl" data-t="tpl-${i}">${t[0]}<small>${t[1]}</small></button>`).join('') + (office && V.opt.mine ? `<button class="sm-tpl mine" data-t="tpl-mine">${V.opt.mine.label}<small>${V.opt.mine.level}</small></button>` : '') + '<button class="sm-setup">⚙ 修改我的範本與檔號</button>';
+    return `<div class="signmenu" role="dialog" aria-label="${n} 簽辦範本"><div class="sm-h">✍ ${n} 簽辦（自動填擬辦）</div>
+      <label class="sm-auto" data-t="sm-auto"><input type="checkbox" checked> 填好後自動按「送陳/會」（停在流程頁由您確認送出）</label>
+      <div class="sm-cls" data-t="sm-cls">${cls}</div>${list}<button class="sm-x" aria-label="關閉" data-t="sm-x">✕</button></div>`;
   }
-  const rGdms = (g) => `<div class="mask"><div class="msgbox" role="dialog" aria-label="系統訊息"><div class="mb-h">訊息</div><p>${g.text}</p><div class="mb-b"><button class="tk-btn" data-t="gdms-ok">確定</button><button class="tk-btn">取消</button></div></div></div>`;
-  function rSearch(o) {
-    const d = DOCS['1159900088'];
-    const res = o.searched
-      ? `<table class="od-tbl"><thead><tr><th>公文文號</th><th>主旨</th><th>目前單位</th><th>目前處理者</th><th>狀態</th></tr></thead><tbody><tr data-t="q-result"><td>1159900088</td><td class="subj">${d.subject}</td><td><strong>檔案室</strong></td><td>檔管人員</td><td>存查歸檔</td></tr></tbody></table>`
-      : '<p class="od-hint">輸入公文文號後按「查 詢」。</p>';
-    return `<div class="od-title"><span class="sq">■■■</span>承辦公文查詢<span class="sq2">■■■■■■■■</span></div><div class="od-sform">公文文號：<input type="text" value="1159900088" aria-label="公文文號"><button class="od-qbtn" data-t="q-go">查 詢</button></div>${res}`;
+  // 👁 批核：只讀取，不改公文狀態
+  function rAp(n) {
+    const d = DOCS[n];
+    return `<div class="mask"><div class="kmodal" role="dialog" aria-label="批核意見"><div class="km-h"><span>👁 ${n} 主管批核意見與決行紀錄</span><button class="km-x" data-t="ap-x" aria-label="關閉">✕</button></div><div class="km-b">
+      <p class="km-sub">${d.subject}</p>
+      <div class="km-box" data-t="ap-op"><div class="km-lab">主管批核意見</div><div class="km-op">${d.boss}：<b>${d.op}</b></div></div>
+      <div class="km-box"><div class="km-lab">決行紀錄</div>${d.at}｜${d.level}</div>
+      <div class="km-box"><div class="km-lab">簽核流程</div><div class="km-flow"><span>資訊組長（王小明）</span>→<span>教務主任（陳大華）</span>${/校長/.test(d.boss) ? '→<span>校長（林美玲）</span>' : ''}</div></div>
+      <p class="km-note">只讀取、不改變公文狀態。看完按右上角 ✕ 關閉。</p></div></div></div>`;
+  }
+  // 🗄 批次存查核對視窗
+  function rBm(b) {
+    const ids = V.kl.rows.filter((n) => DOCS[n].box === '待結案');
+    const items = ids.map((n) => {
+      const d = DOCS[n];
+      const st = b.done[n] ? '<i class="tick">✓ 已存查</i>' : b.cur === n ? '<i class="km-cur">處理中…</i>' : '';
+      return `<label class="bm-item ${b.cur === n ? 'cur' : ''}"><input type="checkbox" ${b.ck[n] ? 'checked' : ''} aria-label="勾選 ${n}"><div><b>${n}</b>　${d.subject} <span class="bm-op ${d.ok ? 'ok' : 'y'}">${d.op}</span>${st}<br><small>${d.agency}｜決行 ${d.at}｜${d.level}${d.warn ? `　<b class="red">⚠ ${d.warn}</b>` : ''}</small></div></label>`;
+    }).join('');
+    const n = Object.values(b.ck).filter(Boolean).length;
+    return `<div class="mask"><div class="kmodal wide" role="dialog" aria-label="批次存查核對"><div class="km-h"><span>🗄 待結案・批次存查核對（共 ${ids.length} 件）</span><span aria-hidden="true">✕</span></div><div class="km-b">
+      <p class="km-sub">為確保安全，下方名單<b>預設全部不勾選</b>！已讀取每件主管批核意見（<span class="bm-op ok">如擬</span> 綠標、其他意見黃標）；有未補簽警示的不會被「只勾如擬」勾選。</p>
+      <div class="bm-bar"><span class="bm-search">🔍 篩選文號、主旨、機關或批核意見…</span><button class="kl-btn">全選（可見）</button><button class="kl-btn" data-t="bm-onlyok">只勾「如擬」</button><button class="kl-btn">取消全選</button></div>
+      <div class="bm-list" data-t="bm-list">${items}</div></div>
+      <div class="km-f"><span>已選 ${n} / ${ids.length} 件</span><button class="kl-btn">取消</button><button class="kl-btn pri" data-t="bm-go">開始逐件存查</button></div>${b.s18 ? rS18(b.s18) : ''}</div></div>`;
+  }
+  const rS18 = (s) => `<div class="s18" role="dialog" aria-label="存查確認"><div class="km-h"><span>存查確認（${s.no}）</span></div><div class="s18-b">${['年度 115', '分類號 1402', '案次號 1', '保存年限 5 年'].map((f, i) => `<div>${f}${s.ck > i ? ' <i class="tick">✓</i>' : ''}</div>`).join('')}<button class="kl-btn pri" data-t="s18-ok">確定存檔</button></div></div>`;
+
+  // ---------- 模擬畫面：高雄公文編輯器 ----------
+  function rKe(e) {
+    const chief = e.mode === 'chief';
+    const lines = (e.lines || []).map(([lv, t]) => `<div class="ke-li" style="padding-left:${18 + lv * 26}px">${t}</div>`).join('');
+    const typingLine = e.typing && e.cur != null ? `<div class="ke-li" style="padding-left:${18 + e.cur[0] * 26}px">${e.cur[1]}<i class="caret"></i></div>` : '';
+    const d = DOCS[e.no];
+    const draft = chief ? DRAFT.map(([lv, t]) => `<div class="ke-li" style="padding-left:${18 + lv * 26}px">${t}</div>`).join('') : (lines + typingLine) || '<span class="ph">（擬辦內容）</span>';
+    const mine = chief ? `<aside class="ke-mine" data-t="ke-mine"><b>我的意見</b><div class="ke-op">${e.opinion || ''}${e.typing && e.opinionTyping ? '<i class="caret"></i>' : ''}</div><span class="mut">（只會填這一格）</span></aside>` : '';
+    return `<div class="popwin ke-win" role="dialog" aria-label="公文編輯器"><div class="ke-top"><span>公文編輯器（模擬）－ ${e.no}</span><span class="ke-close">✕ 關閉公文</span></div>${V.debug ? '<div class="dbgbar">「公文自動填入小幫手（高雄市學校公文系統）」已開始對這個瀏覽器進行偵錯 <button class="tk-btn">取消</button></div>' : ''}
+      <div class="ke-bar"><span class="ke-b">📄 新增文稿</span><span class="ke-b">⇤ 增加階層</span><span class="ke-b">⇥ 減少階層</span><span class="ke-b">來文</span><span class="ke-b on">簽 (1)</span><span class="ke-sp"></span>${chief ? '<span class="ke-b" data-t="ke-decide">決行</span>' : `<span class="ke-send" data-t="ke-send">送陳/會</span>`}</div>
+      <div class="ke-body"><div class="ke-paper kai"><h4>簽</h4><div class="ke-f"><span>決行層級：</span><u>${e.level || (chief ? '第二層決行' : '　　　　')}</u></div><div class="ke-f"><span>檔　　號：</span><u>${e.cls || (chief ? '115/1402/1' : '　　　　')}</u></div><div class="ke-f"><span>主　　旨：</span>${d.subject}</div><p class="ke-sec">說明：</p><div class="ke-li" style="padding-left:18px">一、（模擬）依來文辦理。</div><p class="ke-sec">擬辦：</p>${draft}</div>${mine}</div>
+      ${e.toast ? `<div class="etoast ${e.toast.kind}" data-t="e-toast">${e.toast.text}</div>` : ''}</div>`;
   }
 
-  // ---------- 模擬畫面：公文製作（照實際彈出視窗） ----------
-  function rEdms(e) {
-    const commit = e.mode === 'commit';
-    const menu = commit ? ['📁 檔案', '📝 簽稿', '🔍 檢視', '傳送歸檔', '意見'] : e.saved ? ['📁 檔案', '📝 簽稿', '🔍 檢視', '審核流程', '傳送', '意見'] : ['📁 檔案', '📝 簽稿', '🔍 檢視'];
-    const fresh = !commit && e.saved && !e.menuOn ? ['審核流程', '傳送', '意見'] : [];
-    const menuHtml = menu.map((m) => { const key = m.replace(/^\S+ /, ''); return `<span class="mi ${e.menuOn === key ? 'on' : ''} ${fresh.includes(key) ? 'fresh' : ''}" data-m="${key}">${m}</span>`; }).join('');
-    const c = e.checks || {};
-    const agency = commit ? '桃園市政府教育局' : DOCS[e.no].agency;
-    const top = `<div class="ed-top"><span></span><div class="ed-sheet kai"><h4>${agency}　函</h4><p>地址：（範例）桃園市○○區○○路1號</p><p>承辦人：（範例）</p><p>電話：（範例）</p></div><span class="ed-tag">來文</span></div>`;
-    const bar = '<div class="ed-bar" aria-hidden="true">📄 💾 🖨️ ▾ │ 📂 ☑ 清稿 ▾ │ 📎 欄位編輯 ▾ │ ↶ ↷ │ ☰ ≡ ⇤ ⇥ ¶ 段落 ▾ │ 1.5倍(預設) ▾ │ ✎ ❓ ⬇</div>';
-    const side = commit
-      ? '<div class="ed-side"><span class="ok">檔號</span><span class="ok">內容</span><span class="ok">決行層級</span></div>'
-      : `<div class="ed-side"><span class="${c.cls ? 'ok' : ''}">檔號</span><span>擬辦方式</span><span>★ 參考附件</span><span class="${c.text ? 'ok' : ''}">內容</span><span class="${c.level ? 'ok' : ''}">決行層級</span><button class="gw-mini">✍ 簽辦範本</button></div>`;
-    const paper = commit
-      ? `<div class="ed-paper kai"><span class="ed-chip">擬辦方式編輯區</span><div class="ed-file">檔　號：115/019/01<br>保存年限：5年</div><div class="ed-head"><b>簽</b><small>日期：115年11月12日<br>單位：教務處</small></div><div class="ed-body">擬存參。</div><div class="seal" aria-label="已決行">決行</div></div>`
-      : `<div class="ed-paper kai"><span class="ed-chip">擬辦方式編輯區</span><div class="ed-file">檔　號：${e.cls || ''}<br>保存年限：${e.keep || ''}</div><div class="ed-head"><b>便簽</b><small>日期：115年11月21日<br>單位：教務處</small></div><div class="ed-body">${e.text || (e.typing ? '' : '<span class="ph">（便簽內容）</span>')}${e.typing ? '<i class="caret"></i>' : ''}</div><div class="ed-co">會辦單位：<table><tr><td colspan="4" style="text-align:left">${e.level || '　'}</td></tr><tr><td>承辦機關（單位）</td><td>會辦機關（單位）</td><td>核稿</td><td>決行</td></tr><tr><td></td><td></td><td></td><td></td></tr></table></div></div>`;
-    const tag = commit ? '<span class="ed-save done">已決行</span>' : `<span class="ed-save ${e.saved ? 'done' : ''}">${e.saved ? '已存' : '未存'}</span>`;
-    const title = `<div class="ed-title kai"><span>文號${e.no}${commit ? '簽' : '便簽'}</span>${!commit && !e.saved ? '<span class="uns">未儲存</span>' : ''}</div>`;
-    return `<div class="popwin" role="dialog" aria-label="公文製作視窗"><div class="pop-title"><span>公文製作（模擬畫面）</span><span aria-hidden="true">—▢✕</span></div>${V.debug ? '<div class="dbgbar">「石門國小｜公文自動填入校網公告」已開始對這個瀏覽器進行偵錯 <button class="tk-btn">取消</button></div>' : ''}<div class="ed">${title}<div class="ed-menu">${menuHtml}</div>${top}${bar}<div class="ed-low">${side}${paper}${tag}</div>${e.toast ? `<div class="etoast ${e.toast.kind}" data-t="e-toast">${e.toast.text}</div>` : ''}${e.dialog ? rSendDlg(e.dialog) : ''}</div></div>`;
-  }
-  function rSendDlg(d) {
-    const ck = d.checked || {};
-    const t = (k) => (ck[k] ? '<i class="tick">✓ 核對</i>' : '');
-    return `<div class="sdlg" role="dialog" aria-label="線上簽核傳送"><div class="sd-h"><span>線上簽核傳送</span><span aria-hidden="true">✕</span></div>
-      <div class="sd-row"><span>傳送方式</span><b class="cbx drop">${d.evn}</b>${t('evn')}</div>
-      <div class="sd-row"><span>傳送對象</span><b class="cbx drop">${d.user}</b>${t('user')}</div>
-      <div class="sd-row"><span>憑證PIN</span><b class="cbx">${d.pin ? '●●●●●●' : ''}</b><label><input type="checkbox" ${d.pin ? 'checked' : ''}> 記住pin碼</label>${t('pin')}</div>
-      <div class="sd-b"><span class="okwrap ${d.red ? 'redframe' : ''}"><button class="tk-btn" data-t="send-ok">確定</button></span><button class="tk-btn" data-t="send-leave">離開</button></div></div>`;
+  // ---------- 模擬畫面：陳會流程清單 ----------
+  function rKf(f) {
+    const nodes = f.nodes.map(([t, s], i) => `<span class="kf-n ${/會辦/.test(s) ? 'co' : ''}">${t}<small>${s}</small></span>${i < f.nodes.length - 1 ? '<i>→</i>' : ''}`).join('');
+    const done = f.sent ? '<div class="kl-banner ok" data-t="kf-done">（模擬）已送出。真實系統上，這一步一定是您自己核對後按的。</div>' : '';
+    return `<div class="kf">${f.banner ? `<div class="kl-banner ok" data-t="kf-banner">${f.banner}</div>` : ''}<h3 class="kl-h">陳會流程清單 <span class="simtag">模擬畫面</span></h3><p>公文文號：1159900031<br>主旨：${DOCS['1159900031'].subject}</p><p>決行層級：<b class="cbx drop">二層決行</b></p><p>陳會流程：<span class="kl-btn">流程變更</span></p><div class="kf-flow" data-t="kf-flow">${nodes}</div><div class="kf-send"><button class="kl-btn pri" data-t="kf-send">送出</button><span class="mut">擴充功能永遠不會按「送出」，要由您親自確認。</span></div>${done}</div>`;
   }
 
-  // ---------- 模擬畫面：石門國小校網（照「新增公告」實際畫面） ----------
-  const TAGC = { 研習: '#1e3fae', 重要: '#7a1428', 活動: '#4d7c0f', 營隊: '#be185d', 比賽: '#9a3412', 資源: '#0f766e', 公告: '#15803d' };
-  const scChrome = (inner) => `<div class="sc"><div class="sc-nav"><span>🏫 石門國小校網</span><span>📅 行事曆</span><span>ℹ️ 關於石門 ▾</span><span>📰 校園公告 ▾</span><span>🗂️ 公務專區 ▾</span><span>👑 石門評鑑</span><span>🌈 性平教育</span><span class="r">⊕ 🔧 歡迎：石門國小管理員 ▾</span></div><div class="sc-admin"><span>【初始化設定 | 教職員管理 | 標籤管理 | 分類管理 | 專區管理 】🔧</span><span class="sns">大 中 小 <i style="background:#1877f2"></i><i style="background:#e62117"></i><i style="background:#b3261e"></i><i style="background:#06c755"></i></span></div><div class="sc-main">${inner}<aside class="sc-side"><div class="h">Padlet宣導動態牆</div><div class="b">↗ 開啟石門國小 Padlet 互動看板（另開新視窗）</div><div class="h">反霸凌&amp;性平宣導</div></aside></div>`;
-  function rSchool(s) {
-    if (s.published) return scChrome(rPublished()) + '</div>';
+  // ---------- 模擬畫面：高雄市學校網站管理系統 SWeb ----------
+  function rSw(s) {
     const f = s.filled;
-    const card = `<section class="sc-card">
-      <div class="sc-bc">🏠 / 石門國小 / 教務處 / 校園公告 / 編輯「校園公告」 <span class="simtag">模擬畫面</span></div>
-      <h3 class="sc-h">石門國小 教務處 校園公告</h3>
-      <div class="sc-field"><small>公告標題</small>${f ? POST.title : ''}</div>
-      <div class="sc-row2"><h4>公告內容</h4><span class="sc-tog"><i></i>啟用</span><span class="sc-uid"><span>發布者</span><b>${f ? '資訊組長（範例）' : '石門國小管理員'}</b></span></div>
-      <div class="ck"><div class="ck-tool" aria-hidden="true"><span>原始碼</span><span>✂ ⎘</span><span>↶ ↷</span><span>🖼 fx ▦ ☺ 🔗</span><span>☰ ≡ Tx</span><span>樣式 ▾</span><span>格式 ▾</span><span>字型 ▾</span><span>大小 ▾</span><span>A▾ B I U S</span><span>≡ ≡ ≡ ≡</span></div><div class="ck-area">${f ? POST.html : ''}</div></div>
-      <div class="sc-tabs"><span class="on">標籤及相關附檔</span><span>時間設定</span><span>可讀群組</span></div>
-      <div class="sc-tabpane">
-        <fieldset class="sc-fs"><legend>自訂標籤（多個標籤可用半形逗號,隔開）⚙ 設定標籤</legend><div class="sc-newtag"><span>新標籤</span><em>輸入標籤名稱，多個標籤可用半形逗號,隔開</em></div><div class="sc-tags">${Object.keys(TAGC).map((t) => `<label><input type="checkbox" ${f && t === '研習' ? 'checked' : ''}><span class="tg" style="background:${TAGC[t]}">${t}</span></label>`).join('')}</div></fieldset>
-        <fieldset class="sc-fs"><legend>相關附檔</legend><div class="sc-file"><span>選擇檔案</span><div>${f ? POST.files.filter((x) => x.on).map((x) => `<span>${x.name}</span>`).join('') : '<span style="color:#888">未選擇任何檔案</span>'}</div></div><div class="sc-pink">1. 附檔檔名需有意義。若無法改檔名，填寫說明亦可。<br>2. 非開放格式（如docx），請同時附上開放格式文件，如：xlsx → ods、docx → odt 格式，或改用pdf更佳</div></fieldset>
-      </div>
-      <button class="sc-save" data-t="f-save">💾 儲存</button>
-    </section>`;
-    const toast = f ? '<div class="sc-toast" data-t="f-banner">已填好：標題、內文、標籤「研習」、2 個附檔、下架時間。<br>請檢查一下，沒問題就按下方「儲存」。</div>' : '';
-    return scChrome(card) + toast + (s.panel ? rPanel() : '<button class="launcher" data-t="launcher">📄 公文自動填入</button>') + '</div>';
+    const card = `<section class="sw-card"><div class="sc-bc">學校網站管理系統 / 最新消息 / 新增公告 <span class="simtag">模擬畫面</span></div>
+      <div class="sw-row"><label>標題</label><div class="sw-in">${f ? POST.title : ''}</div></div>
+      <div class="sw-row"><label>公告單位</label><div class="sw-in sel">${f ? '教務處' : '請選擇'}</div><label>發布者</label><div class="sw-in sel">${f ? '資訊組長（範例）' : '請選擇'}</div></div>
+      <div class="sw-row"><label>有效期限</label><div class="sw-in">${f ? '2026-12-30' : ''}</div></div>
+      <div class="sw-row tall"><label>內容</label><div class="sw-in area">${f ? POST.html : ''}</div></div>
+      <div class="sw-row"><label>附件</label><div class="sw-in">${f ? POST.files.filter((x) => x.on).map((x) => `📄 ${x.name}`).join('<br>') : '未選擇任何檔案'}</div></div>
+      <div class="sw-act"><button class="kl-btn pri" data-t="f-save">確定</button><button class="kl-btn">取消</button></div>
+      ${s.saved ? '<div class="kl-banner ok" data-t="sw-done">（模擬）公告已儲存。真實系統上，「確定」一定是您自己按的。</div>' : ''}</section>`;
+    const toast = f && !s.saved ? '<div class="sc-toast" data-t="f-banner">已填好：標題、公告單位、發布者、有效期限、內文、1 個附件。<br>請檢查一下，沒問題就按下方「確定」。</div>' : '';
+    return `<div class="swb"><div class="sw-nav">🏫 高雄市示範國小（虛構）・學校網站管理系統</div><div class="sw-main">${card}</div>${toast}${s.panel ? rPanel() : ''}</div>`;
   }
   function rPanel() {
     return `<aside class="gwp" aria-label="公文自動填入面板"><div class="gwp-h"><span>📄 公文 → 校網公告</span><span>關閉</span></div>
       <div class="gwp-body">
-        <div class="gwp-drop"><b>把公文 PDF 和附件拖到這裡</b>或點這裡選檔（可一次多選）<br>公文本文：檔名結尾 _print.pdf｜附件：_ATTACH1、_ATTACH2…</div>
-        <div class="gwp-ok">讀取完成：2 個附件、1 個連結。「如主旨.doc」已轉成 PDF。</div>
-        <div class="gwp-doc">桃園市示範自造教育中心　函<br>發文日期：中華民國115年11月18日　字號：（範例）<br>主旨：檢送本中心辦理115年12月教師資訊研習實施計畫1份，請查照。</div>
+        <div class="gwp-ok">讀取完成：本文和 2 個附件。</div>
+        <div class="gwp-doc">高雄市虛構教育局　函<br>發文日期：中華民國115年12月10日　字號：（範例）<br>主旨：${DOCS['1159900032'].subject}</div>
         <div class="gwp-f" data-t="p-title"><label>公告標題</label><div class="gwp-in">${POST.title}</div><span class="gwp-tip">已自動去掉「檢送…」「…請查照」等公文用語，可自行修改</span></div>
-        <div class="gwp-f" data-t="p-uid"><label>發布者</label><div class="gwp-in sel">資訊組長（範例）</div></div>
-        <div class="gwp-f"><label>標籤</label><div class="gwp-in sel">研習</div></div>
-        <div class="gwp-f"><label>下架時間</label><div class="gwp-in">2026-12-09 23:59:59</div><span class="gwp-tip">公文中最晚的日期當天結束時下架</span></div>
-        <div class="gwp-f" data-t="p-files"><label>相關附檔（勾選的才會上傳，檔名可改）</label>${POST.files.map((x) => `<div class="pf"><input type="checkbox" ${x.on ? 'checked' : ''} aria-label="上傳 ${x.name}"><div class="gwp-in">${x.name}</div><small>${x.size}</small>${x.from ? `<em>已由「${x.from}」轉成 PDF</em>` : ''}${x.note ? `<em class="mut">${x.note}</em>` : ''}</div>`).join('')}</div>
-        <div class="gwp-f"><label>附件裡找到的連結（會加在內文最後）</label><div class="pf"><input type="checkbox" checked aria-label="加入連結"><div class="gwp-in">12/09「生成式 AI 融入教學」研習報名</div><small></small></div></div>
-        <div class="gwp-f"><label>內文選項</label><label style="font-weight:400"><input type="checkbox"> 內文開頭加上公文「主旨」</label></div>
+        <div class="gwp-f"><label>發布者</label><div class="gwp-in sel">資訊組長（範例）</div></div>
+        <div class="gwp-f"><label>有效期限</label><div class="gwp-in">2026-12-30</div><span class="gwp-tip">公文中最晚的日期</span></div>
+        <div class="gwp-f" data-t="p-files"><label>相關附檔（勾選的才會上傳，檔名可改）</label>${POST.files.map((x) => `<div class="pf"><input type="checkbox" ${x.on ? 'checked' : ''} aria-label="上傳 ${x.name}"><div class="gwp-in">${x.name}</div><small>${x.size}</small>${x.word ? '<em>高雄版不會自動把 Word 轉成 PDF：請另存成 PDF，再點「🔄 改選已轉好的 PDF／ODT」換上去</em>' : ''}</div>`).join('')}</div>
         <div class="gwp-f"><label>內文預覽</label><div class="gwp-prev">${POST.html}</div></div>
-        <div class="gwp-a11y" data-t="p-a11y">♿ 無障礙檢查通過（WCAG 2.2 AAA 規則）：連結文字有描述、沒有裸露網址、title 只標「另開新視窗」、Email 不加連結、沒有 h1/h2、沒有空白段落。</div>
+        <div class="gwp-a11y" data-t="p-a11y">♿ 無障礙檢查通過：連結文字有描述、沒有裸露網址、條列格式正確、沒有空白段落。</div>
       </div>
-      <div class="gwp-foot"><button class="gwp-re">重新選檔</button><button class="gwp-fill" data-t="p-fill">填入校網表單</button><p class="gwp-note">按下後只會「填好表單」，不會自動送出。請檢查畫面後，自己按頁面下方的「儲存」。</p></div></aside>`;
+      <div class="gwp-foot"><button class="gwp-re">重新選檔</button><button class="gwp-fill" data-t="p-fill">填入校網表單</button><p class="gwp-note">按下後只會「填好表單」，不會自動按「確定」。請檢查畫面後，自己按頁面下方的「確定」。</p></div></aside>`;
   }
-  const rPublished = () => `<section class="sc-card" data-t="pub"><h3 class="pub-h"><i>←</i>${POST.title}</h3><div class="pub-tags">🏷️ 標籤：<span class="tg" style="background:${TAGC['研習']}">研習</span><a>⚙ 管理標籤</a></div><div class="pub-body">${POST.html}<div class="pub-files"><strong>相關附檔</strong>${POST.files.filter((x) => x.on).map((x) => `<span>📄 ${x.name}</span>`).join('')}</div></div></section>`;
 
   // ---------- 模擬畫面：Chrome 擴充功能頁 ----------
   function rExt(x) {
     const card = x.loaded
-      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>石門國小｜公文自動填入校網公告</b><span class="ver">1.8.2</span><p>公文系統一鍵送到石門國小校網「新增公告」、存檔分類，Word 附件自動轉 PDF…</p><p>ID：依資料夾位置自動產生</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
+      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.71-kcg.1</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
       : `<p class="ce-empty">${x.dev ? '按上方「載入未封裝項目」加入擴充功能' : '這裡會列出自己載入的擴充功能'}</p>`;
     return `<div class="sys cext"><div class="ce-top"><strong>擴充功能</strong><div class="ce-search">🔍 搜尋擴充功能</div><span class="ce-dev" data-t="dev-toggle">開發人員模式 <span class="sw ${x.dev ? 'on' : ''}"><i></i></span></span></div>${x.dev ? '<div class="ce-tools"><button class="ce-btn" data-t="load-unpacked">載入未封裝項目</button><button class="ce-btn">封裝擴充功能</button><button class="ce-btn">更新</button></div>' : ''}<div class="ce-cards">${card}</div>${x.picker ? rPicker(x) : ''}</div>`;
   }
-  const rPicker = (x) => `<div class="mask"><div class="picker" role="dialog" aria-label="選取資料夾"><div class="pk-h">選取資料夾</div><div class="pk-path">本機 › D: › 公文自動填入_v1.8.2</div><ul class="pk-list"><li data-t="folder-docs">📁 docs</li><li data-t="folder-ext" class="${x.sel === 'ext' ? 'sel' : ''}">📁 extension</li><li class="file">📄 README.md</li></ul><div class="pk-b"><span class="mut">資料夾：${x.sel === 'ext' ? 'extension' : '（尚未選擇）'}</span><button class="tk-btn" data-t="pick-ok">選取資料夾</button><button class="tk-btn">取消</button></div></div></div>`;
-  const rExplorer = () => `<div class="popwin explorer" role="dialog" aria-label="檔案總管"><div class="pop-title"><span>檔案總管 — D:\\公文自動填入_v1.8.2\\extension\\native</span><span aria-hidden="true">—▢✕</span></div><ul class="ex-list">${['gw-convert-host.bat', 'gw-convert-host.ps1', 'install-converter.bat', 'install-converter.ps1'].map((f) => `<li ${f === 'install-converter.bat' ? 'data-t="installer"' : `data-t="file-${f.replace(/\W/g, '')}"`}>${f.endsWith('.bat') ? '⚙️' : '📄'} ${f}</li>`).join('')}</ul></div>`;
-  const rConsole = () => '<div class="console" data-t="console" role="dialog" aria-label="安裝視窗（示意）"><div class="pop-title"><span>install-converter.bat（示意畫面）</span><span></span></div><pre>Checking LibreOffice ... found\nRegistering converter for Chrome and Edge ... OK\n\nDone. Reload the extension in Chrome.</pre></div>';
+  const rPicker = (x) => `<div class="mask"><div class="picker" role="dialog" aria-label="選取資料夾"><div class="pk-h">選取資料夾</div><div class="pk-path">本機 › 文件 › kaohsiung-gongwen-autofill</div><ul class="pk-list"><li data-t="folder-ext" class="${x.sel === 'ext' ? 'sel' : ''}">📁 擴充功能（安裝時選這個資料夾）</li><li class="file" data-t="file-guide">🌐 【先看我】安裝說明.html</li></ul><div class="pk-b"><span class="mut">資料夾：${x.sel === 'ext' ? '擴充功能（安裝時選這個資料夾）' : '（尚未選擇）'}</span><button class="tk-btn" data-t="pick-ok">選擇資料夾</button><button class="tk-btn">取消</button></div></div></div>`;
 
-  // ---------- 模擬畫面：各處室版「⚙ 我的設定」（照 extension-office/options.html） ----------
-  const OPT_TPLS = [['網路公告周知', '第二層決行'], ['陳 鈞長 參酌', '第一層決行'], ['擬存參', '第二層決行'], ['依說明辦理', '第二層決行'], ['出差研習（公差假出席）', '第一層決行＋會辦人事主任']];
+  // ---------- 模擬畫面：「⚙ 我的設定」（高雄版） ----------
+  const OPT_TPLS = [['網路公告周知', '第二層決行'], ['陳閱後存查', '第二層決行'], ['文會各處室', '第二層決行＋會辦'], ['出差研習（公差假）', '第一層決行＋會辦人事室']];
   function rOpt(o) {
     const m = o.mine;
     const caret = (k) => (m && m.at === k ? '<i class="caret"></i>' : '');
     const box = (v, k, ph, extra) => `<div class="op-in ${v || (m && m.at === k) ? '' : 'ph'}"${extra || ''}>${v || (m && m.at === k ? '' : ph)}${caret(k)}</div>`;
     const tpls = OPT_TPLS.map((t) => `<div class="op-tpl"><span>${t[0]}<br><small>${t[1]}</small></span><span class="del">刪除</span></div>`).join('');
-    const mine = m ? `<div class="op-tpl mine" data-t="op-mine"><div class="op-g2"><label class="op-f">按鈕名稱${box(m.label, 'label', '例如：網路公告周知')}</label><label class="op-f">決行層級<div class="op-in sel">${m.level || '第二層決行'}</div></label></div><label class="op-f">填入內容${box(m.text, 'text', '寫進便簽「擬辦」的字，可以分行', ' style="min-height:58px"')}</label><label class="op-f" style="font-weight:400"><span><input type="checkbox"> 要會辦</span></label></div>` : '';
-    const pv = `<div class="op-pv" data-t="op-preview"><div class="h">✍ 1159900000 簽辦（自動填便簽）</div><span class="a">☑ 填好後自動傳送（陳核／會辦）</span><div style="margin-bottom:3px">${o.cls ? '◉ 012 教學業務　○ 013 課程計畫' : '（還沒有檔號）'}</div>${OPT_TPLS.map((t) => `<div class="t">${t[0]}<small>${t[1]}</small></div>`).join('')}${m && m.label ? `<div class="t new">${m.label}<small>${m.level || '第二層決行'}</small></div>` : ''}</div>`;
-    const welcome = o.saved ? '' : '<div class="op-welcome" data-t="op-welcome"><b>👋 第一次使用，只要填一次</b><ol><li>我是誰：處室和職稱</li><li>我的檔號：第一個是預設</li><li>我的擬辦範本：已先放建議範本，改成自己的就好</li></ol></div>';
+    const mine = m ? `<div class="op-tpl mine" data-t="op-mine"><div class="op-g2"><label class="op-f">按鈕名稱${box(m.label, 'label', '例如：網路公告周知')}</label><label class="op-f">決行層級<div class="op-in sel">${m.level || '第二層決行'}</div></label></div><label class="op-f">填入內容${box(m.text, 'text', '寫進「擬辦」的字，可以用 一、（一） 分層', ' style="min-height:70px;white-space:pre-wrap"')}</label><label class="op-f" style="font-weight:400"><span><input type="checkbox"> 要會辦</span></label></div>` : '';
+    const pv = `<div class="op-pv" data-t="op-preview"><div class="h">✍ 1159900000 簽辦（自動填擬辦）</div><span class="a">☑ 填好後自動按「送陳/會」（停在流程頁由您確認送出）</span><div style="margin-bottom:3px">${o.cls ? '◉ 1402 資訊教育活動　○ 1499 其他' : '（還沒有檔號）'}</div>${OPT_TPLS.map((t) => `<div class="t">${t[0]}<small>${t[1]}</small></div>`).join('')}${m && m.label ? `<div class="t new">${m.label}<small>${m.level || '第二層決行'}</small></div>` : ''}</div>`;
+    const welcome = o.saved ? '' : '<div class="op-welcome" data-t="op-welcome"><b>👋 第一次使用，只要填一次</b><ol><li>我是誰：處室與職稱（高雄 SWeb 校網免填網址）</li><li>我的檔號：從高雄市分類表選，第一個是預設</li><li>我的擬辦範本：已先放建議範本，改成自己的就好</li></ol></div>';
     const cls = o.cls
-      ? '<div class="op-cls"><div class="op-in">012</div><div class="op-in">教學業務</div><div class="op-in">01</div></div><div class="op-cls"><div class="op-in">013</div><div class="op-in">課程計畫</div><div class="op-in">01</div></div>'
-      : '<div class="op-cls"><div class="op-in ph">例如 019</div><div class="op-in ph">例如 綜合業務</div><div class="op-in">01</div></div>';
-    return `<div class="op"><div class="op-top"><div><b>⚙ 我的設定</b><small>公文自動填入（各處室版）：填好自己的職稱、檔號和常用擬辦內容</small></div><span class="op-badge">${o.saved ? '✓ 已設定' : '尚未設定'}</span></div>
+      ? '<div class="op-cls"><div class="op-in sel">1402 資訊教育活動</div><div class="op-in">1</div></div><div class="op-cls"><div class="op-in sel">1499 其他</div><div class="op-in">1</div></div>'
+      : '<div class="op-cls"><div class="op-in sel ph">從分類表選</div><div class="op-in">1</div></div>';
+    return `<div class="op"><div class="op-top"><div><b>⚙ 我的設定</b><small>公文自動填入（高雄市各校通用版）：填好自己的職稱、檔號和常用擬辦內容</small></div><span class="op-badge">${o.saved ? '✓ 已設定' : '尚未設定'}</span></div>
       <div class="op-main">${welcome}
       <div class="op-lay"><div class="op-col">
-        <section class="op-card"><h5><span class="op-no">1</span>我是誰</h5><div class="op-g2"><label class="op-f" data-t="op-office">處室<div class="op-in sel ${o.office ? '' : 'ph'}">${o.office || '請選擇'}</div></label><label class="op-f" data-t="op-title">職稱<div class="op-in ${o.title ? '' : 'ph'}">${o.title || '例如：教學組長'}</div></label></div></section>
-        <section class="op-card"><h5><span class="op-no">2</span>我的檔號</h5><p class="op-hint">在公文系統便簽按「檔號」就看得到自己處室常用的分類號。第一個是預設。</p><div data-t="op-cls" style="display:grid;gap:6px">${cls}</div><span class="op-btn">＋ 新增檔號</span></section>
+        <section class="op-card"><h5><span class="op-no">1</span>我是誰</h5><div class="op-g2"><label class="op-f" data-t="op-office">處室<div class="op-in sel ${o.office ? '' : 'ph'}">${o.office || '請選擇'}</div></label><label class="op-f" data-t="op-title">職稱<div class="op-in ${o.title ? '' : 'ph'}">${o.title || '例如：資訊組長'}</div></label></div><p class="op-hint">高雄市學校網站（SWeb）免填校網網址。</p></section>
+        <section class="op-card"><h5><span class="op-no">2</span>我的檔號</h5><p class="op-hint">直接從高雄市分類表選（4 碼分類號），案次號預設 1；也可以用「🏛 高雄市學校公文檔號速查」搜尋。第一個是預設。</p><div data-t="op-cls" style="display:grid;gap:6px">${cls}</div><span class="op-btn">＋ 新增檔號</span></section>
         <section class="op-card"><h5><span class="op-no">3</span>我的擬辦範本</h5><div data-t="op-tpls" style="display:grid;gap:6px">${tpls}</div>${mine}<span class="op-btn" data-t="op-add">＋ 新增範本</span></section>
       </div><div class="op-col"><section class="op-card"><h5>完成度</h5><ul class="op-check"><li class="${o.title ? 'ok' : ''}">填好職稱</li><li class="${o.cls ? 'ok' : ''}">至少一個檔號</li><li class="ok">至少一個擬辦範本</li></ul></section><section class="op-card"><h5>公文系統上會看到</h5>${pv}</section></div></div></div>
-      <div class="op-save"><span class="op-msg ${o.saved ? 'ok' : ''}" data-t="op-msg">${o.saved ? '✓ 已儲存並套用：6 個範本、2 個檔號。公文系統下次按「✍ 簽辦」就是新的設定。' : '改完記得儲存。'}</span><span class="op-btn">↺ 放棄修改</span><button class="op-savebtn" data-t="op-save">💾 儲存並套用</button></div></div>`;
+      <div class="op-save"><span class="op-msg ${o.saved ? 'ok' : ''}" data-t="op-msg">${o.saved ? '✓ 已儲存並套用：5 個範本、2 個檔號。公文系統下次按「✍ 簽辦」就是新的設定。' : '改完記得儲存。'}</span><span class="op-btn">↺ 放棄修改</span><button class="op-savebtn" data-t="op-save">💾 儲存並套用</button></div></div>`;
   }
 
-  const ADDR = { odis: '公文系統・承辦處理清單', school: '石門國小校網・新增公告', ext: 'chrome://extensions', opt: 'chrome-extension://（各處室版）/options.html' };
-  const ICON = { odis: '📁', school: '🏫', ext: '🧩', opt: '⚙️' };
+  const ADDR = { kl: '高雄市公文系統・承辦清單', kf: '高雄市公文系統・陳會流程清單', sw: '學校網站管理系統・新增公告', ext: 'chrome://extensions', opt: 'chrome-extension://napapigfdncefejbajedndmhchcppdei/options.html' };
+  const ICON = { kl: '📁', kf: '🔀', sw: '🏫', ext: '🧩', opt: '⚙️' };
   const screen = $('#screen');
   const stage = $('#stage');
   const pointer = $('#pointer');
@@ -905,26 +978,26 @@ body.has-dock { padding-bottom: 92px; }
   function render() {
     const tabs = V.tabs.map((t) => `<div class="btab ${V.active === t.id ? 'on' : ''} ${V.newTab === t.id ? 'new' : ''}" data-t="btab-${t.id}">${ICON[t.id]} ${t.title}</div>`).join('');
     V.newTab = null;
-    const addr = V.active === 'odis' && V.odis.page === 'search' ? '公文系統・承辦公文查詢' : V.active === 'school' && V.school.published ? '石門國小校網・校園公告' : ADDR[V.active];
-    const view = V.active === 'odis' ? rOdis(V.odis) : V.active === 'school' ? rSchool(V.school) : V.active === 'opt' ? rOpt(V.opt) : rExt(V.ext);
+    const addr = V.active === 'kl' ? `高雄市公文系統・${V.kl.tab}` : ADDR[V.active];
+    const view = V.active === 'kl' ? rKl(V.kl) : V.active === 'kf' ? rKf(V.kf) : V.active === 'sw' ? rSw(V.sw) : V.active === 'opt' ? rOpt(V.opt) : rExt(V.ext);
     const animKey = (e, i) => e.classList[0] + ':' + (e.dataset.t || e.closest('[data-t]')?.dataset.t || '') + ':' + i;
     const keysOf = () => { const m = new Map(); screen.querySelectorAll(ANIM_SEL).forEach((e) => { const c = e.classList[0]; m.set(c, (m.get(c) || 0) + 1); e._k = animKey(e, m.get(c)); }); return [...screen.querySelectorAll(ANIM_SEL)].map((e) => e._k); };
     const had = new Set(keysOf());
-    screen.innerHTML = `<div class="bwin"><div class="btabs">${tabs}</div><div class="baddr"><span class="navic" aria-hidden="true">←→↻</span><span class="addr"><span class="lockchip">練習</span>${addr}</span></div><div class="bview">${view}</div></div>${V.edms ? rEdms(V.edms) : ''}${V.explorer ? rExplorer() : ''}${V.console ? rConsole() : ''}`;
+    screen.innerHTML = `<div class="bwin"><div class="btabs">${tabs}</div><div class="baddr"><span class="navic" aria-hidden="true">←→↻</span><span class="addr"><span class="lockchip">練習</span>${addr}</span></div><div class="bview">${view}</div></div>${V.ke ? rKe(V.ke) : ''}`;
     keysOf();
     screen.querySelectorAll(ANIM_SEL).forEach((e) => { if (had.has(e._k)) e.classList.add('seen'); });
     fitView();
     applyCue();
   }
-  // 會播「出現」動畫的元素：重畫時已經在畫面上的就不再重播（以前每一步、每打一個勾都重播一次，看起來一直跳）
-  const ANIM_SEL = '.popwin, .sdlg, .console, .gwp, .btab.new, .ce-card, .tick, .mi.fresh';
-  // 彈出的選單、對話框、公文製作視窗比模擬視窗長時，把模擬視窗撐高，避免被切掉（破版）
+  // 會播「出現」動畫的元素：重畫時已經在畫面上的就不再重播
+  const ANIM_SEL = '.popwin, .kmodal, .s18, .gwp, .btab.new, .ce-card, .tick, .kf-n.co';
+  // 彈出的選單、對話框、編輯器比模擬視窗長時，把模擬視窗撐高，避免被切掉
   function fitView() {
     const bv = screen.querySelector('.bview');
     if (!bv) return;
     const top = bv.getBoundingClientRect().top;
     let need = 0;
-    screen.querySelectorAll('.signmenu, .msgbox, .picker, .popwin, .sdlg, .console').forEach((el) => {
+    screen.querySelectorAll('.signmenu, .kmodal, .picker, .popwin').forEach((el) => {
       need = Math.max(need, el.getBoundingClientRect().bottom - top + 28);
     });
     if (need > bv.offsetHeight) bv.style.minHeight = Math.ceil(need) + 'px';
@@ -934,218 +1007,221 @@ body.has-dock { padding-bottom: 92px; }
   // ---------- 關卡 ----------
   const MODS = {
     install: {
-      no: '第一關', title: '安裝擴充功能', time: '約 2 分鐘', desc: '載入擴充功能，並安裝 Word 轉 PDF 的轉檔元件。每台電腦只做一次。',
+      no: '第一關', title: '安裝擴充功能', time: '約 2 分鐘', desc: '下載對的壓縮檔、解壓縮到「文件」、載入擴充功能資料夾。每台電腦只做一次。',
       setup() { V.tabs = [{ id: 'ext', title: '擴充功能' }]; V.active = 'ext'; },
-      recap: ['擴充功能資料夾放在固定位置，不要搬家', '開發人員模式 → 載入未封裝項目 → 選 extension 資料夾', '雙擊 native\\install-converter.bat 讓 Word 附件自動轉 PDF'],
+      recap: ['下載 kaohsiung-gongwen-autofill.zip，不要下載「Source code」', '解壓縮到「文件」，資料夾之後不要刪掉', '開發人員模式 → 載入未封裝項目 → 選「擴充功能（安裝時選這個資料夾）」'],
       steps: [
-        { type: 'info', say: '先拿到安裝資料夾', detail: '<p>向資訊組索取壓縮檔，<b>解壓到固定位置</b>（例如 D:\\公文自動填入_v1.8.2）。</p><p>之後不要搬移或改名。Chrome 是記「資料夾在哪裡」，搬走就找不到了。</p>' },
-        { type: 'click', target: 'dev-toggle', say: '打開右上角的「開發人員模式」', detail: '<p>在 Chrome 網址列輸入 <b>chrome://extensions</b> 就會到這一頁。</p>', after() { V.ext.dev = true; } },
+        { type: 'info', say: '先下載、解壓縮', detail: '<p>到高雄版的下載頁下載 <b>kaohsiung-gongwen-autofill.zip</b>。</p><p>在壓縮檔上按右鍵 →「<b>解壓縮全部</b>」，目的地改成「<b>文件</b>」資料夾。之後擴充功能會一直從這個資料夾讀取，<b>不要刪掉</b>。</p>' },
+        { type: 'quiz', say: '下載頁上有三個檔案，要下載哪一個？', options: [
+          { t: 'kaohsiung-gongwen-autofill.zip', ok: true, why: '對！這是給老師安裝用的。檔名每一版都一樣，之後更新也下載它。' },
+          { t: 'Source code (zip)', why: '這是給程式開發者的原始碼，解壓縮後會看到 release、test、scripts 一堆資料夾，不是這個。' },
+          { t: 'Source code (tar.gz)', why: '這也是原始碼，而且 Windows 不一定打得開。要下載 kaohsiung-gongwen-autofill.zip。' },
+        ] },
+        { type: 'click', target: 'dev-toggle', say: '打開右上角的「開發人員模式」', detail: '<p>在 Chrome 網址列輸入 <b>chrome://extensions</b> 就會到這一頁（Edge 是 <b>edge://extensions</b>，開關在左側）。</p>', after() { V.ext.dev = true; } },
         { type: 'click', target: 'load-unpacked', say: '按「載入未封裝項目」', detail: '<p>開發人員模式打開後，上方會多出一排按鈕。</p>', after() { V.ext.picker = true; } },
-        { type: 'click', target: 'folder-ext', say: '選「extension」資料夾', detail: '<p>要選<b>裡面的 extension</b>，不是外層的資料夾，也不是 docs。</p>', wrong: { 'folder-docs': '「docs」是說明文件，要選「extension」' }, after() { V.ext.sel = 'ext'; } },
-        { type: 'click', target: 'pick-ok', say: '按「選取資料夾」', after() { V.ext.picker = false; V.ext.loaded = true; } },
-        { type: 'look', target: 'ext-card', say: '看到這張卡片就裝好了', detail: '<p>名稱是「石門國小｜公文自動填入校網公告」，版本 1.8.2，右下角開關是藍色（開啟）。</p><p>之後資訊組更新版本，按卡片上的 <b>↻ 重新載入</b> 就好。</p>' },
-        { type: 'click', target: 'installer', say: '（建議）雙擊 install-converter.bat', detail: '<p>先安裝免費的 <b>LibreOffice</b>，再到 extension\\native 資料夾雙擊這個檔案。</p><p>裝好後，公文附件是 Word（.doc／.docx）時，送校網前會自動轉成 PDF。沒裝也能用，只是不轉檔。</p>', wrong: { 'file-gwconverthostbat': '這是轉檔元件本體，不用點它；要雙擊的是「install-converter.bat」', 'file-gwconverthostps1': '這是轉檔元件本體，要雙擊的是「install-converter.bat」', 'file-installconverterps1': '要雙擊的是 .bat 那一個「install-converter.bat」' }, before() { V.explorer = true; }, after() { V.console = true; } },
-        { type: 'look', target: 'console', say: '黑色視窗跑完就裝好了', detail: '<p>回到擴充功能頁按 <b>↻ 重新載入</b>，然後<b>關掉 Chrome 再打開</b>，確認擴充功能還在。</p><p class="warn">黑色視窗的文字是示意，實際內容可能稍有不同。</p>' },
-        { type: 'quiz', say: '之後想把資料夾搬到別的磁碟，可以直接搬嗎？', before() { V.explorer = false; V.console = false; }, options: [
-          { t: '直接搬就好，Chrome 會自己找到', why: 'Chrome 記的是資料夾位置，搬走後擴充功能就找不到了。' },
-          { t: '搬完到擴充功能頁重新「載入未封裝項目」，再重跑一次 install-converter.bat', ok: true, why: '對！位置變了要重新載入，轉檔元件也要重新登記一次。' },
-          { t: '搬完在 manifest 裡加上 key 來固定 ID', why: '千萬不要。加 key 會讓 Chrome 名冊出現兩筆紀錄，重開 Chrome 後擴充功能反而消失（我們真的踩過這個雷）。' },
+        { type: 'click', target: 'folder-ext', say: '選「擴充功能（安裝時選這個資料夾）」', detail: '<p>依序點 <b>文件 → kaohsiung-gongwen-autofill</b>，就會看到這個資料夾。</p>', wrong: { 'file-guide': '這是安裝說明，要選上面的資料夾「擴充功能（安裝時選這個資料夾）」' }, after() { V.ext.sel = 'ext'; } },
+        { type: 'click', target: 'pick-ok', say: '按「選擇資料夾」', after() { V.ext.picker = false; V.ext.loaded = true; } },
+        { type: 'look', target: 'ext-card', say: '看到這張卡片就裝好了', detail: '<p>名稱是「公文自動填入小幫手（高雄市學校公文系統）」，右下角開關是藍色（開啟）。</p><p>建議點瀏覽器右上角「🧩 拼圖」→ 按「📌」釘選到工具列。<b>開發人員模式要一直開著</b>，關掉小幫手就會被停用。</p>' },
+        { type: 'quiz', say: '之後想把資料夾搬到別的地方，要怎麼做？', options: [
+          { t: '直接搬就好，瀏覽器會自己找到', why: '瀏覽器記的是資料夾位置，搬走後就找不到了。' },
+          { t: '搬完到擴充功能頁按「載入未封裝項目」，重新選新的位置', ok: true, why: '對！高雄版的擴充功能身分是固定的，重新選一次，範本和檔號設定都還在。' },
+          { t: '先按「移除」再重新安裝', why: '不要按「移除」！移除會把範本和檔號設定一起刪掉。' },
         ] },
       ],
     },
-    post: {
-      no: '第二關', title: '送校網公告', time: '約 3 分鐘', desc: '在公文清單按一下「📤 送校網」，校網新增公告自動填好，檢查後發布。',
-      setup() { V.odis.tab = '主辦'; },
-      recap: ['公文清單按「📤 送校網」，校網新增公告自動打開', '檢查標題、發布者（資訊組長）、附檔（Word 已轉 PDF）', '按「填入校網表單」還沒發布，按「儲存」才發布'],
+    setup: {
+      no: '第二關', title: '第一次設定', time: '約 3 分鐘', desc: '填自己的處室、職稱、檔號和常用擬辦，簽辦選單就變成自己的範本。',
+      setup() { V.tabs = [{ id: 'kl', title: '高雄市公文系統' }, { id: 'opt', title: '我的設定' }]; V.active = 'opt'; },
+      recap: ['裝好會自動打開「⚙ 我的設定」：處室、職稱、檔號、擬辦範本', '檔號從高雄市分類表選，範本可以用 一、（一） 寫多層次擬辦', '同事要共用就「⬇ 匯出設定檔」給他「⬆ 匯入設定檔」'],
       steps: [
-        { type: 'info', say: '情境：把研習公文公告到校網', detail: '<p>主辦公文 <b>1159900101</b>（虛構）是研習公文，附件有一份計畫 PDF 和一份 Word 檔「如主旨.doc」。</p><p>要把它公告在教務處的校園公告。以前要下載、複製、貼上，現在按一顆按鈕就好。</p><p class="role"><b>📌 資訊組長的設定</b>：這個範例是資訊組長發的研習公告。其他組長公告的公文類型、發布者、標籤可能不一樣，下面標「📌」的地方請照自己的業務確認。</p>' },
-        { type: 'click', target: 'send-101', say: '按 1159900101 文號下方綠色的「📤 送校網」', detail: '<p>每一列文號下方都有擴充功能加的小按鈕。</p>', wrong: { 'save-101': '「📥 存檔」只存到電腦，這次要按綠色的「📤 送校網」', 'sign-101': '「✍ 簽辦」是擬便簽用的，這次要按綠色的「📤 送校網」', 'send-102': '這是別份公文，要找 1159900101', 'send-103': '這是別份公文，要找 1159900101' } },
-        { type: 'auto', say: '擴充功能讀公文、轉檔、打開校網', detail: '<p>不用下載、不用找檔案、不用拖。</p>', async run(c) {
-          const o = V.odis;
-          o.msg['101'] = '📤 讀取公文與附件…'; c.render(); c.log('讀取公文本文和 2 個附件（不用自己下載）'); await c.wait(1300);
-          o.msg['101'] = '📤「如主旨.doc」轉 PDF 中…'; c.render(); c.log('發現 Word 檔「如主旨.doc」，用電腦裡的 LibreOffice 自動轉成 PDF'); await c.wait(1600);
-          o.msg['101'] = '✓ 已送出 3 個檔案，並存檔'; c.render(); c.log('順便存一份到「下載／公文／115年11月」，檔名換成中文'); await c.wait(1400);
-          V.tabs.push({ id: 'school', title: '校網・新增公告' }); V.newTab = 'school'; V.active = 'school'; V.school.panel = true; c.render(); await c.follow('.gwp');
-          c.log('自動打開新分頁「校網・新增公告」，右邊面板已經讀好'); await c.wait(500);
-        } },
-        { type: 'look', target: 'p-title', say: '檢查公告標題', detail: '<p>已自動去掉「檢送本中心」「實施計畫1份，請查照」這類公文用語。</p><p>想改字，直接在格子裡改就好。</p>' },
-        { type: 'quiz', say: '用管理員帳號登入校網時，「發布者」應該是哪一個？', detail: '<p class="role"><b>📌 資訊組長的設定</b>：擴充功能預設選「資訊組長」。其他組長（例如教學組長、訓育組長）請在面板把發布者改成自己的職稱，改一次就會記住。</p>', options: [
-          { t: '石門國小管理員（頁面預設的那個）', why: '用管理員帳號登入時頁面預設是這個，但公告要掛處室職稱，家長才知道是誰發的。' },
-          { t: '處室職稱，例如「資訊組長」', ok: true, why: '對！擴充功能會自動選「資訊組長」；你在面板改成自己的職稱一次，下次就會記住。' },
-        ] },
-        { type: 'look', target: 'p-files', say: '確認相關附檔', detail: '<p><b>打勾的才會上傳</b>。檔名已依公文「附件」欄改成中文。</p><p>「如主旨.doc」已自動轉成 PDF。校網會擋 Word 檔（非開放格式，不符無障礙規範）。</p><p>公文本文預設不上傳，要附的話自己勾起來。</p>' },
-        { type: 'look', target: 'p-a11y', say: '看到綠色「♿ 無障礙檢查通過」', detail: '<p>內文已照無障礙格式排好，附件裡的報名 QR Code 變成文字連結。</p><p>如果變成橘色，下面會列出要修正的地方。</p>' },
-        { type: 'click', target: 'p-fill', say: '按紅色的「填入校網表單」', detail: '<p>按下後面板會關閉。<b>這時還沒有發布</b>，只是把資料填進校網表單。</p>', after() { V.school.panel = false; V.school.filled = true; } },
-        { type: 'look', target: 'f-banner', say: '在校網表單上再檢查一次', detail: '<p>上方綠色提示會寫出填了哪些欄位。標題、發布者、內文都已經在編輯器裡，想改可以直接改。</p>' },
-        { type: 'click', target: 'f-save', say: '確認標籤和附檔，按藍色的「儲存」', detail: '<p>標籤「研習」已勾好、附檔已選好。<b>只有這一步才會真的發布。</b></p><p class="role"><b>📌 資訊組長的設定</b>：標籤是依公文內容自動判斷的（研習、比賽、活動、營隊…）。這次是資訊研習所以勾「研習」；其他組長的公告請依內容確認標籤對不對，不對就自己改。</p>', after() { V.school.published = true; } },
-        { type: 'look', target: 'pub', say: '完成！看看前台的樣子', detail: '<p>條列整齊、沒有多餘的圓點，報名連結可以直接點，附檔用中文檔名列在最後。</p>' },
-        { type: 'quiz', say: '有一份公文只想存到電腦、不用上校網，要按哪一顆？', options: [
-          { t: '📤 送校網', why: '送校網會打開校網新增公告（預設也會順便存一份），這次不需要。' },
-          { t: '📥 存檔', ok: true, why: '對！只把本文和附件存到「下載／公文／年月／文號_主旨」資料夾，檔名自動改成中文。' },
-          { t: '✍ 簽辦', why: '簽辦是擬便簽用的，不會存檔。' },
-        ] },
-      ],
-    },
-    sign: {
-      no: '第三關', title: '簽辦擬便簽', time: '約 3 分鐘', desc: '主辦公文按「✍ 簽辦」選範本，自動填好便簽、儲存並陳核送出。',
-      setup() { V.odis.tab = '受會'; },
-      recap: ['只有「主辦公文」分頁有咖啡色「✍ 簽辦」', '紅字「填好後自動傳送」打勾＝一次到位送出', '紅框閃爍＝自動按沒成功，自己按「確定」'],
-      steps: [
-        { type: 'info', say: '情境：主辦公文要簽「網路公告周知」', detail: '<p>主辦公文 <b>1159900102</b>（虛構）是學生資訊素養競賽的公文。</p><p>要擬便簽「網路公告周知，鼓勵學生報名比賽」，第二層決行，陳核給主任。以前要一格一格點，現在選一個範本就好。</p><p class="role"><b>📌 資訊組長的設定</b>：這一關的檔號、範本、決行層級都是<b>資訊組長</b>的業務設定。其他組長的業務可能不一樣，練習時先學「在哪裡、怎麼按」就好。</p>' },
-        { type: 'click', target: 'tab-main', say: '先切到「主辦公文」分頁', detail: '<p>現在停在「受會公文」。只有<b>主辦公文</b>的每一列才會出現「✍ 簽辦」。</p>', wrong: { 'tab-commit': '「決行公文」是歸檔用的，這次要按「主辦公文」' }, after() { V.odis.tab = '主辦'; } },
-        { type: 'click', target: 'sign-102', say: '按 1159900102 那一列咖啡色的「✍ 簽辦」', wrong: { 'sign-101': '這是別份公文，要找 1159900102', 'sign-103': '這是別份公文，要找 1159900102', 'send-102': '綠色的是送校網，要按咖啡色的「✍ 簽辦」', 'save-102': '白框的是存檔，要按咖啡色的「✍ 簽辦」' }, after() { V.odis.signMenu = '102'; } },
-        { type: 'look', target: 'sm-auto', say: '先看最上面紅字「填好後自動傳送」', detail: '<p><b>打勾</b>：填好便簽後自動儲存，並陳核送出，一次到位。預設打勾，會記住上次的選擇。</p><p><b>不勾</b>：只填不送，停在編輯畫面，讓你檢查後自己按儲存和傳送。</p>' },
-        { type: 'look', target: 'sm-cls', say: '確認檔號', detail: '<p>一般公文選 <b>019 綜合業務</b>；重要公文選 <b>141 資訊業務</b>。案次號都是 01。這次用 019。</p><p class="role"><b>📌 資訊組長的設定</b>：019 綜合業務／141 資訊業務是<b>資訊組</b>的檔號。其他組長的檔號依各自業務分類，會不一樣；目前擴充功能只內建這兩個，要用自己的檔號請找資訊組調整。</p>' },
-        { type: 'click', target: 'tpl-4', say: '點範本「網路公告周知，鼓勵學生報名比賽」', detail: '<p>每個範本右邊寫著決行層級。</p><p class="role"><b>📌 資訊組長的設定</b>：這 7 個範本是資訊組長常用的擬辦文字和決行層級。其他組長常用的範本、決行層級可能不同，可以請資訊組換成自己的範本。</p><p class="warn">「出差研習」範本會自動會辦人事主任。公文系統一設定會辦就會先存成草稿，所以這個範本<b>不會自動傳送</b>，跑完請自己檢查後按傳送。</p>', wrong: { 'tpl-0': '這次要選有「鼓勵學生報名比賽」的那一個', 'tpl-1': '這次要選「網路公告周知，鼓勵學生報名比賽」', 'tpl-2': '這次要選「網路公告周知，鼓勵學生報名比賽」', 'tpl-3': '這次要選「網路公告周知，鼓勵學生報名比賽」', 'tpl-5': '這次要選「網路公告周知，鼓勵學生報名比賽」', 'tpl-6': '這次要選「網路公告周知，鼓勵學生報名比賽」' }, after() { V.odis.signMenu = null; V.odis.msg['102'] = '✍ 開啟公文製作，填入「網路公告周知，鼓勵學生報名比賽」後自動傳送…'; } },
-        { type: 'auto', say: '公文製作自動填好、存檔、陳核送出', detail: '<p>大約 10 秒，看左邊每一個動作。</p>', async run(c) {
-          V.edms = { no: '1159900102', mode: 'note', saved: false, checks: {}, text: '' }; c.render(); await c.follow('.popwin'); c.log('打開公文製作視窗，新增一張便簽'); await c.wait(1300);
-          V.edms.cls = '115/019/01'; V.edms.keep = '5年'; V.edms.checks.cls = true; c.render(); c.log('填入檔號 115/019/01 和保存年限'); await c.wait(1100);
-          c.log('填入內容（照範本原文）'); await c.type(V.edms, 'text', '網路公告周知，鼓勵有興趣的學生踴躍報名參加比賽'); V.edms.checks.text = true; c.render(); await c.wait(500);
-          V.edms.level = '第二層決行'; V.edms.checks.level = true; c.render(); c.log('選決行層級「第二層決行」，左邊三項都打勾'); await c.wait(1000);
-          V.edms.toast = { kind: 'ok', text: '✓ 已填好便簽：檔號、決行層級、內容。接著自動儲存並傳送…' }; c.render(); await c.wait(1200);
-          V.edms.saved = true; c.render(); c.log('新便簽先自動存檔，上方選單出現「審核流程／傳送／意見」'); await c.wait(1300);
-          await c.press('.mi[data-m="傳送"]'); V.edms.menuOn = '傳送';
-          V.edms.dialog = { evn: '陳核', user: '教務主任（範例）', pin: true, checked: {} }; c.render(); await c.follow('.sdlg'); c.log('按「傳送」，跳出「線上簽核傳送」'); await c.wait(1000);
-          for (const k of ['evn', 'user', 'pin']) { V.edms.dialog.checked[k] = true; c.render(); await c.wait(550); }
-          c.log('核對三件事：傳送方式是陳核、傳送對象不是空白、PIN 已被系統記住'); await c.wait(800);
-          V.debug = true; c.render(); c.log('上方短暫出現「已開始對這個瀏覽器進行偵錯」：擴充功能要送一次真的滑鼠點擊（正常現象）'); await c.wait(1100);
-          await c.press('[data-t="send-ok"]');
-          V.debug = false; V.edms.dialog = null; V.edms.toast = { kind: 'ok', text: '✓ 已填好便簽並送出（傳送：陳核 → 教務主任（範例））。' }; c.render(); c.log('憑證簽章完成，便簽送出'); await c.wait(2500);
-          V.edms = null; V.odis.rows = V.odis.rows.filter((n) => n !== '1159900102'); delete V.odis.msg['102']; c.render(); await c.follow('.od-tbl');
-          c.log('約 2.5 秒後視窗自動關閉，主辦公文清單重新整理，這份不見了＝送出成功');
-        } },
-        { type: 'quiz', say: '如果「確定」外面出現紅黃閃爍的框，上方寫「請按紅框的『確定』」，該怎麼做？', options: [
-          { t: '等它自己按', why: '紅框代表自動按沒成功，它不會再按第二次。' },
-          { t: '自己按一下紅框裡的「確定」', ok: true, why: '對！自己按就好，簽章跟平常手動一樣。' },
-          { t: '關掉視窗重做一次', why: '不用重做，內容都核對好了，按「確定」就能送出。' },
-        ] },
-        { type: 'quiz', say: '沒有勾「填好後自動傳送」，會發生什麼事？', options: [
-          { t: '便簽填好後停在編輯畫面，儲存和傳送要自己按', ok: true, why: '對！適合想先檢查、修改內容再送的時候。' },
-          { t: '什麼都不會填', why: '還是會自動填好檔號、內容、決行層級，只是不會自動送出。' },
-          { t: '直接送給校長', why: '不會。沒勾就不會傳送；有勾也是照決行層級陳核給主任。' },
-        ] },
-      ],
-    },
-    archive: {
-      no: '第四關', title: '決行一鍵歸檔', time: '約 2 分鐘', desc: '校長決行、結案「存查」的公文，按一下「🗄 歸檔」直接送檔管人員。',
-      setup() { V.odis.tab = '主辦'; },
-      recap: ['「決行公文」分頁、結案「存查」才有深藍色「🗄 歸檔」', '按一下就開始，不再確認，看清楚文號再按', '到「承辦公文查詢」看到目前單位＝檔案室才算完成'],
-      steps: [
-        { type: 'info', say: '情境：校長已決行的存查公文送檔案室', detail: '<p>以前要「傳送至下一關 → 確定 → 傳送歸檔 → 確定」一路點。</p><p>現在按一下「🗄 歸檔」，擴充功能照同樣的步驟幫你做完。</p>' },
-        { type: 'click', target: 'tab-commit', say: '切到「決行公文」分頁', wrong: { 'tab-main': '這裡就是主辦公文，要切到「決行公文」' }, after() { V.odis.tab = '決行'; } },
-        { type: 'click', target: 'archive-088', say: '找結案方式「存查」的 1159900088，按深藍色「🗄 歸檔」', detail: '<p class="warn"><b>按一下就開始，不會再問確認。</b>請看清楚是哪一份再按。</p>', wrong: { 'archive-090': '這份也可以歸檔，不過這次先練 1159900088', 'row-091': '1159900091 的結案方式是「發文」，沒有歸檔按鈕；只有「存查」才有', 'send-091': '1159900091 的結案方式是「發文」，不能歸檔', 'send-088': '綠色是送校網，要按深藍色的「🗄 歸檔」', 'save-088': '灰色是存檔，要按深藍色的「🗄 歸檔」' } },
-        { type: 'auto', say: '擴充功能照系統步驟幫你按完', detail: '<p>全程不用再按任何東西。</p>', async run(c) {
-          const o = V.odis;
-          o.msg['088'] = '🗄 歸檔中…'; c.render(); await c.wait(500); await c.press('[data-t="next-088"]'); c.log('按這一列的「傳送至下一關」'); await c.wait(600);
-          o.gdms = { text: '確定送下一關（存查歸檔）？' }; c.render(); c.log('跳出確認框，自動按「確定」'); await c.wait(800);
-          await c.press('[data-t="gdms-ok"]'); o.gdms = null;
-          V.edms = { no: '1159900088', mode: 'commit', toast: { kind: 'info', text: '🗄 歸檔中…' } }; c.render(); await c.follow('.popwin'); c.log('公文製作視窗以「決行」模式打開'); await c.wait(1300);
-          await c.press('.mi[data-m="傳送歸檔"]'); V.edms.menuOn = '傳送歸檔';
-          V.edms.dialog = { evn: '存查歸檔', user: '檔管人員', pin: true, checked: {} }; c.render(); await c.follow('.sdlg'); c.log('自動按上方選單「傳送歸檔」，跳出「線上簽核傳送」'); await c.wait(1000);
-          for (const k of ['evn', 'user', 'pin']) { V.edms.dialog.checked[k] = true; c.render(); await c.wait(550); }
-          c.log('核對：傳送方式是存查歸檔、對象是檔管人員、PIN 已記住（擴充功能絕不填 PIN）'); await c.wait(800);
-          V.debug = true; c.render(); c.log('短暫出現偵錯提示列，送一次真的滑鼠點擊「確定」'); await c.wait(1000);
-          await c.press('[data-t="send-ok"]');
-          V.debug = false; V.edms.dialog = null; V.edms.archived = true; V.edms.toast = { kind: 'ok', text: '✓ 已送出存查歸檔（檔管人員）。公文系統清單重新整理後，這份會從決行公文消失。' }; c.render(); c.log('憑證簽章完成，送給檔管人員'); await c.wait(2500);
-          V.edms = null; o.rows = o.rows.filter((n) => n !== '1159900088'); delete o.msg['088']; c.render(); await c.follow('.od-tbl');
-          c.log('視窗自動關閉，決行公文清單少了這一份');
-        } },
-        { type: 'click', target: 'nav-search', say: '到「承辦公文查詢」確認', detail: '<p>清單少一列還不夠，要查到它真的在檔案室才算完成。</p><p class="warn">查詢頁的版面是簡化示意，實際欄位以公文系統為準。</p>', after() { V.odis.page = 'search'; } },
-        { type: 'click', target: 'q-go', say: '文號已填好 1159900088，按「查 詢」', after() { V.odis.searched = true; } },
-        { type: 'look', target: 'q-result', say: '「目前單位」是檔案室，就完成了', detail: '<p>看到「檔案室／檔管人員」，代表這份公文已經送到檔案室存查。</p>' },
-        { type: 'quiz', say: '哪一種公文會出現「🗄 歸檔」按鈕？', before() { V.odis.page = 'inbox'; }, options: [
-          { t: '所有公文都有', why: '不是。主辦公文、發文的公文都沒有。' },
-          { t: '「決行公文」分頁裡，結案方式是「存查」的', ok: true, why: '對！只有校長決行、結案方式存查的公文才能一鍵歸檔。' },
-          { t: '「主辦公文」分頁裡的每一列', why: '主辦公文出現的是「✍ 簽辦」，不是歸檔。' },
-        ] },
-      ],
-    },
-    trouble: {
-      no: '第五關', title: '狀況排除', time: '約 4 分鐘', desc: '紅框要自己按、P11 錯誤、被登出、PIN 空白、沒轉檔、擴充功能不見怎麼辦，以及清單太擠時怎麼隱藏按鈕。',
-      setup() { V.odis.tab = '決行'; },
-      recap: ['紅框閃爍：自己按「確定」', '畫面半載入：多半是被登出，重新登入再按一次', 'PIN 一律自己輸入；擴充功能不見就重新載入未封裝項目並告訴資訊組', '清單太擠：按「🙈 隱藏」收起按鈕，要用再按「📤 顯示送校網」'],
-      steps: [
-        { type: 'info', say: '這一關練習遇到狀況時怎麼辦', detail: '<p>大部分時候擴充功能會一路做完。偶爾會停下來請你出手，下面一個一個練。</p>' },
-        { type: 'click', target: 'send-ok', say: '自動按沒成功：請自己按紅框裡的「確定」', detail: '<p>上方紅字說明已核對好內容，只差按「確定」。紅黃閃爍的框就是要你按的地方。</p>', before() {
-          V.edms = { no: '1159900090', mode: 'commit', toast: { kind: 'warn', text: '已核對：存查歸檔／檔管人員、PIN 已記住。自動按確定沒成功，請按紅框的「確定」完成簽章送出。' }, dialog: { evn: '存查歸檔', user: '檔管人員', pin: true, red: true, checked: { evn: true, user: true, pin: true } } };
-        }, wrong: { 'send-leave': '按「離開」就不會送出喔，要按紅框裡的「確定」' }, after() { V.edms.dialog = null; V.edms.archived = true; V.edms.toast = { kind: 'ok', text: '✓ 已送出存查歸檔（檔管人員）。' }; } },
-        { type: 'quiz', say: '按「確定」後跳出「初始化卡片及讀卡機等硬體發生錯誤（P11 錯誤）」，該怎麼辦？', before() { V.edms = null; }, options: [
-          { t: '按訊息上的「確定」關掉，再到清單或查詢確認這份有沒有送出', ok: true, why: '對！這個訊息多半是「程式代按」造成，按掉後公文照樣會送出。現在的版本改用真的滑鼠點擊，已經很少出現；常常出現請告訴資訊組。' },
-          { t: '把讀卡機拔掉再插回去', why: '通常不是讀卡機壞了，先按掉訊息、確認公文狀態。' },
-          { t: '一直重按「🗄 歸檔」', why: '不用重按。先確認公文是不是已經送出。' },
-        ] },
-        { type: 'quiz', say: '按了「🗄 歸檔」，公文製作視窗停在一半，下面一片空白，怎麼辦？', options: [
-          { t: '公文系統可能閒置太久被登出了：重新登入，再按一次', ok: true, why: '對！登出後視窗會停在半載入，看起來像擴充功能沒反應。重新登入後再按就好。' },
-          { t: '重新安裝擴充功能', why: '不用。這通常是公文系統登出，跟擴充功能無關。' },
-          { t: '等它 10 分鐘', why: '登出了就不會自己好，要重新登入。' },
-        ] },
-        { type: 'quiz', say: '「線上簽核傳送」的 PIN 是空的，擴充功能停下來了，怎麼辦？', options: [
-          { t: '自己輸入憑證 PIN，再按「確定」', ok: true, why: '對！PIN 一律由本人輸入，擴充功能絕不代填。勾「記住pin碼」後，下次系統就會記住。' },
-          { t: '把 PIN 寫進擴充功能的設定裡', why: '不可以。PIN 是你的憑證密碼，不能交給任何程式保管。' },
-          { t: '先按「離開」，請別人幫忙按', why: '憑證簽章代表你本人，要自己輸入、自己送出。' },
-        ] },
-        { type: 'quiz', say: '面板附檔旁寫「這台電腦還沒安裝轉檔元件…」，怎麼辦？', options: [
-          { t: '執行 extension 資料夾裡的 native\\install-converter.bat（只要一次），再重新整理校網頁面', ok: true, why: '對！還要確認電腦有裝 LibreOffice（免費）。裝好後 Word 附件就會自動轉 PDF。' },
-          { t: '直接上傳 Word 檔沒關係', why: '校網會跳「附檔不符無障礙規範（非開放格式）」提醒，最好轉成 PDF。' },
-          { t: '把擴充功能移除重裝', why: '不用，只是少裝了轉檔元件。' },
-        ] },
-        { type: 'quiz', say: '關掉 Chrome 再打開，擴充功能不見了，怎麼辦？', options: [
-          { t: '到 chrome://extensions「載入未封裝項目」，選同一個 extension 資料夾，並告訴資訊組', ok: true, why: '對！重新載入就回來了。告訴資訊組，方便查是不是資料夾被搬動或版本有問題。' },
-          { t: '重新安裝 Chrome', why: '不用這麼大費周章，重新載入擴充功能就好。' },
-          { t: '自己修改擴充功能裡的設定檔', why: '請不要自己改，交給資訊組處理。' },
-        ] },
-        { type: 'quiz', say: '資訊組剛更新擴充功能，結果「✍ 簽辦」按了沒反應？', options: [
-          { t: '先關掉舊的公文製作視窗，重新整理公文系統再試', ok: true, why: '對！更新前就開著的視窗還在跑舊版，關掉重開就好。' },
-          { t: '這個版本壞了，不要用', why: '多半只是舊視窗還沒換新，關掉重開就好。' },
-        ] },
-        { type: 'click', target: 'toggle-hide', say: '清單太擠？按「查 詢」旁邊的「🙈 隱藏」', detail: '<p>每一列文號下方的「送校網／存檔／歸檔」按鈕會先收起來，清單恢復原本的樣子。</p><p>不用關掉擴充功能，要用時再打開就好。</p>', before() { V.edms = null; V.odis.hidden = false; }, wrong: { 'odis-query': '「查 詢」是查公文用的，要按它右邊的「🙈 隱藏」' }, after() { V.odis.hidden = true; } },
-        { type: 'look', target: 'od-list', say: '按鈕都收起來了', detail: '<p>「查 詢」旁邊那顆變成綠底的「📤 顯示送校網」，代表現在是隱藏狀態。</p><p><b>設定會被記住</b>：換清單、重新整理、重新登入都一樣，所有公文系統分頁會一起切換。</p>' },
-        { type: 'click', target: 'toggle-hide', say: '要用時，按綠色的「📤 顯示送校網」', detail: '<p>按一下，每一列的按鈕就回來了。</p>', wrong: { 'odis-query': '要按右邊綠色的「📤 顯示送校網」' }, after() { V.odis.hidden = false; } },
-        { type: 'look', target: 'archive-090', say: '按鈕回來了，可以繼續用', detail: '<p>「🙈 隱藏」和「📤 顯示送校網」是同一顆按鈕，按一下切換一次。</p>' },
-      ],
-    },
-    office: {
-      no: '第六關', title: '各處室版：第一次設定', time: '約 3 分鐘', desc: '給其他組長：第一次使用先填自己的職稱、檔號和常用擬辦內容，簽辦選單就變成自己的範本。',
-      setup() { V.tabs = [{ id: 'odis', title: '公文整合資訊系統' }, { id: 'opt', title: '我的設定' }]; V.active = 'opt'; V.odis.tab = '主辦'; },
-      recap: ['第一次安裝會自動打開「⚙ 我的設定」：填處室、職稱、檔號、擬辦範本', '按「💾 儲存並套用」後，「✍ 簽辦」選單就是自己的範本和檔號', '同事要共用就「匯出設定檔」給他匯入；之後要改，點擴充功能圖示或簽辦選單的「⚙ 修改」'],
-      steps: [
-        { type: 'info', say: '情境：教學組長第一次用「各處室版」', detail: '<p>資訊組長版的檔號、範本是照資訊組的業務設定的。<b>各處室版</b>讓每位組長自己填，不用請資訊組一個一個改程式。</p><p>安裝方式跟第一關一樣，只是選的資料夾是「公文自動填入_各處室版」。這一關從裝好之後開始練。</p><p class="role"><b>📌 範例</b>：這一關用「教務處・教學組長」示範，檔號、範本內容都是虛構的，請換成自己的業務。</p>' },
-        { type: 'look', target: 'op-welcome', say: '裝好後會自動打開「⚙ 我的設定」', detail: '<p>第一次使用只要填一次三樣東西：<b>我是誰、我的檔號、我的擬辦範本</b>。</p><p>右上角寫「尚未設定」，填好儲存後會變成「✓ 已設定」。</p>' },
+        { type: 'info', say: '情境：資訊組長第一次設定', detail: '<p>裝好擴充功能後，會自動打開「⚙ 我的設定」，只要填一次。</p><p class="role"><b>📌 範例</b>：這一關用「教務處・資訊組長」示範，檔號和範本都是虛構的，請換成自己的業務。</p>' },
+        { type: 'look', target: 'op-welcome', say: '先看「第一次使用」的說明', detail: '<p>三樣東西：<b>我是誰、我的檔號、我的擬辦範本</b>。右上角寫「尚未設定」，儲存後會變成「✓ 已設定」。</p>' },
         { type: 'click', target: 'op-office', say: '「處室」選自己的處室', detail: '<p>從下拉選單選，這次選「教務處」。</p>', after() { V.opt.office = '教務處'; } },
-        { type: 'click', target: 'op-title', say: '「職稱」填自己的職稱', detail: '<p>要跟校網「新增公告」的<b>發布者</b>選單上的名稱一樣，例如「教學組長」。</p><p>之後送校網公告時，發布者就會自動選你。</p>', after() { V.opt.title = '教學組長'; } },
-        { type: 'click', target: 'op-cls', say: '填「我的檔號」', detail: '<p>在公文系統便簽按「檔號」就查得到自己處室常用的分類號。<b>第一個是預設</b>，簽辦時還可以切換。</p><p>這次填「012 教學業務」和「013 課程計畫」（虛構範例）。</p>', after() { V.opt.cls = true; } },
-        { type: 'look', target: 'op-tpls', say: '建議範本已經先放好了', detail: '<p>「網路公告周知」「陳 鈞長 參酌」這些常用的已經在清單裡，不需要的按「刪除」就好。</p><p>「出差研習」會自動會辦本校人事主任；人事異動時在這裡改會辦對象。</p>' },
+        { type: 'click', target: 'op-title', say: '「職稱」填自己的職稱', detail: '<p>要跟校網「發布者」選單上的名稱一樣，例如「資訊組長」。送校網時發布者就會自動選你。</p>', after() { V.opt.title = '資訊組長'; } },
+        { type: 'click', target: 'op-cls', say: '從分類表選「我的檔號」', detail: '<p>高雄市的分類號是 4 碼，直接從分類表選，不用自己打字；也可以用「🏛 高雄市學校公文檔號速查」搜尋。案次號預設 1，<b>第一個是預設</b>。</p><p>這次選「1402 資訊教育活動」和「1499 其他」。</p>', after() { V.opt.cls = true; } },
+        { type: 'look', target: 'op-tpls', say: '建議範本已經先放好了', detail: '<p>不需要的按「刪除」就好。「文會各處室」「出差研習」這類範本可以設定會辦對象，送陳/會時會自動排進流程。</p>' },
         { type: 'click', target: 'op-add', say: '按「＋ 新增範本」，加自己常寫的擬辦', after() { V.opt.mine = { label: '', text: '', level: '', at: null }; } },
-        { type: 'auto', say: '填按鈕名稱、擬辦內容、決行層級', detail: '<p>看左邊每一個動作。實際使用時是你自己打字。</p><p>內容可以分好幾行，公文系統會自動排成「一、二、」項次；寫 <b>{活動}</b>、<b>{時間}</b> 會從來文自動帶入。</p>', async run(c) {
+        { type: 'auto', say: '填按鈕名稱、多層次擬辦、決行層級', detail: '<p>實際使用時是你自己打字。</p><p>內容用「一、」「（一）」開頭，填進公文時會變成編輯器自己的兩層編號；寫 <b>{活動}</b>、<b>{時間}</b> 會從來文自動帶入。</p>', async run(c) {
           const t = V.opt.mine;
           await c.follow('[data-t="op-mine"]');
           c.log('「按鈕名稱」填：請導師協助宣導（選單上看到的字）');
           t.at = 'label'; await c.type(t, 'label', '請導師協助宣導'); t.at = null; c.render(); await c.wait(500);
-          c.log('「填入內容」打真正寫進便簽的擬辦，可以分行');
-          t.at = 'text'; await c.type(t, 'text', '擬：\n1.網路公告周知\n2.請各班導師協助宣導'); t.at = null; c.render(); await c.wait(500);
-          t.level = '第二層決行'; c.render(); c.log('「決行層級」選第二層決行（要會辦再勾「要會辦」）'); await c.wait(1000);
+          c.log('「填入內容」打擬辦，用 一、（一） 分層');
+          t.at = 'text'; await c.type(t, 'text', '一、網路公告周知。\n（一）請各班導師協助宣導。\n二、陳閱後存查。'); t.at = null; c.render(); await c.wait(500);
+          t.level = '第二層決行'; c.render(); c.log('「決行層級」選第二層決行'); await c.wait(1000);
           c.log('右邊預覽同步多了這個範本（黃底）'); await c.wait(1200);
         } },
-        { type: 'look', target: 'op-preview', say: '右邊即時預覽公文系統上的選單', detail: '<p>這就是之後在公文清單按「✍ 簽辦」會看到的選單：檔號換成你的，最下面多了你剛加的範本。</p>' },
-        { type: 'click', target: 'op-save', say: '按最下面的「💾 儲存並套用」', detail: '<p>漏填職稱、沒有檔號、範本沒寫內容，會提醒你並帶到那一格。</p>', after() { V.opt.saved = true; } },
-        { type: 'look', target: 'op-msg', say: '看到綠色「✓ 已儲存並套用」就完成了', detail: '<p>右上角也變成「✓ 已設定」。設定存在這台電腦的 Chrome 裡，<b>只要填這一次</b>。</p>' },
-        { type: 'click', target: 'btab-odis', say: '回到「公文整合資訊系統」分頁試試看', detail: '<p>點上方的分頁標籤。</p>', after() { V.active = 'odis'; } },
-        { type: 'click', target: 'sign-102', say: '按 1159900102 那一列咖啡色的「✍ 簽辦」', wrong: { 'sign-101': '這是別份公文，要找 1159900102', 'sign-103': '這是別份公文，要找 1159900102' }, after() { V.odis.signMenu = '102'; } },
-        { type: 'look', target: 'tpl-mine', say: '選單裡就是自己的範本和檔號了', detail: '<p>檔號變成「012 教學業務」，最下面是剛加的「請導師協助宣導」（黃底）。</p><p>選了以後跟第三關一樣：自動填好便簽、儲存並陳核送出。</p><p>最下面的「⚙ 修改我的範本與檔號」可以隨時回去改。</p>', after() { V.odis.signMenu = null; } },
+        { type: 'look', target: 'op-preview', say: '右邊即時預覽公文系統上的選單', detail: '<p>之後在公文清單按「✍ 簽辦」就會看到這個選單：檔號換成你的，最下面多了你剛加的範本。</p>' },
+        { type: 'click', target: 'op-save', say: '按最下面的「💾 儲存並套用」', detail: '<p>漏填職稱、沒有檔號，會提醒你並帶到那一格。</p>', after() { V.opt.saved = true; } },
+        { type: 'look', target: 'op-msg', say: '看到綠色「✓ 已儲存並套用」就完成了', detail: '<p>設定存在這台電腦的瀏覽器裡，<b>只要填這一次</b>，更新版本也不會不見。</p>' },
         { type: 'quiz', say: '同處室的同事也想用一樣的範本，最快的做法是？', options: [
           { t: '在「我的設定」按「⬇ 匯出設定檔」給他，他按「⬆ 匯入設定檔」再儲存', ok: true, why: '對！換電腦時也是這樣搬。' },
-          { t: '請資訊組幫他改程式', why: '各處室版就是為了不用改程式，匯出、匯入設定檔就好。' },
-          { t: '照著一個一個重新打', why: '可以，但匯出、匯入設定檔快很多。' },
-        ] },
-        { type: 'quiz', say: '過了一陣子想改範本內容，要去哪裡改？', options: [
-          { t: '點 Chrome 右上角拼圖裡的「公文自動填入・處室」，或按簽辦選單的「⚙ 修改我的範本與檔號」', ok: true, why: '對！改完一樣按「💾 儲存並套用」，下次簽辦就是新的。' },
-          { t: '移除擴充功能再重裝', why: '不用重裝，直接打開「我的設定」改就好。' },
-          { t: '找擴充功能資料夾裡的檔案改', why: '不用動檔案，設定頁就能改。' },
+          { t: '請他照著一個一個重新打', why: '可以，但匯出、匯入設定檔快很多。' },
+          { t: '把我的擴充功能資料夾複製給他', why: '資料夾裡只有程式，設定存在瀏覽器裡，複製資料夾不會帶過去。' },
         ] },
       ],
     },
+    sign: {
+      no: '第三關', title: '承辦簽辦與自動排會辦', time: '約 3 分鐘', desc: '承辦中公文按「✍ 簽辦」選範本，自動填好擬辦、檔號、決行層級，並在流程頁排好會辦。',
+      setup() { V.kl.tab = '陳核案件'; },
+      recap: ['「承辦中」每一列有咖啡色「✍ 簽辦」，選範本就自動填擬辦、檔號、決行層級', '勾「填好後自動按送陳/會」，會停在陳會流程頁，會辦對象自動排好', '「送出」永遠由自己核對後按；紅框橫幅代表有對象要自己確認'],
+      steps: [
+        { type: 'info', say: '情境：校慶公文要文會各處室', detail: '<p>承辦中公文 <b>1159900031</b>（虛構）是校慶活動的公文。</p><p>要擬辦「文會學務處、總務處、輔導室」，第二層決行，檔號 1499 其他。以前要一格一格打字、到流程變更一個一個加會辦，現在選一個範本就好。</p><p class="role"><b>📌 資訊組長的設定</b>：檔號、範本都是範例，其他組長請換成自己的業務。</p>' },
+        { type: 'click', target: 'tab-main', say: '先切到「承辦中」', detail: '<p>現在停在「陳核案件」。只有<b>承辦中</b>的每一列才有「✍ 簽辦」。</p>', wrong: { 'tab-close': '「待結案」是存查用的，這次要按「承辦中」' }, after() { V.kl.tab = '承辦中'; } },
+        { type: 'click', target: 'sign-031', say: '按 1159900031 那一列咖啡色的「✍ 簽辦」', wrong: { 'sign-032': '這是別份公文，要找 1159900031', 'sign-033': '這是別份公文，要找 1159900031', 'send-031': '綠色的是送校網，要按咖啡色的「✍ 簽辦」', 'save-031': '白框的是存檔，要按咖啡色的「✍ 簽辦」' }, after() { V.kl.menu = '031'; } },
+        { type: 'look', target: 'sm-auto', say: '先看最上面紅字「填好後自動按送陳/會」', detail: '<p><b>打勾</b>：填好擬辦後自動按「送陳/會」，<b>停在陳會流程頁</b>，讓你核對後自己按「送出」。</p><p><b>不勾</b>：只填不按，停在編輯器讓你檢查。</p>' },
+        { type: 'look', target: 'sm-cls', say: '確認檔號', detail: '<p>這次用 <b>1499 其他</b>，案次號 1。檔號是你在「我的設定」選的，簽辦時可以切換。</p>' },
+        { type: 'click', target: 'tpl-2', say: '點範本「文會各處室」', detail: '<p>右邊寫著決行層級和會辦處室。這個範本設定了會辦學務、總務、輔導三位主任。</p>', wrong: { 'tpl-0': '這次要選「文會各處室」', 'tpl-1': '這次要選「文會各處室」', 'tpl-3': '這次要選「文會各處室」', 'tpl-4': '這次要選「文會各處室」' }, after() { V.kl.menu = null; V.kl.msg['031'] = '✍ 開啟公文，填入「文會各處室」…'; } },
+        { type: 'auto', say: '編輯器自動填好擬辦，再進陳會流程排會辦', detail: '<p>大約 15 秒，看左邊每一個動作。</p>', async run(c) {
+          V.ke = { no: '1159900031', mode: 'sign', lines: [], typing: false, cur: null }; c.render(); await c.follow('.popwin'); c.log('打開公文編輯器，按「新增文稿」新增一份簽'); await c.wait(1200);
+          V.debug = true; c.render(); c.log('上方短暫出現「已開始對這個瀏覽器進行偵錯」：高雄編輯器是特殊元件，要用瀏覽器內建方式打字（正常現象）'); await c.wait(1300);
+          V.ke.level = '第二層決行'; c.render(); c.log('選決行層級「第二層決行」'); await c.wait(900);
+          V.ke.cls = '115/1499/1'; c.render(); c.log('在檔號視窗填入 115/1499/1'); await c.wait(900);
+          c.log('擬辦：每一項按 Enter 自動編號，用「增加階層」排成兩層');
+          for (const [lv, text] of DRAFT) {
+            V.ke.cur = [lv, '']; V.ke.typing = true;
+            for (const ch of text) { V.ke.cur[1] += ch; c.render(); await c.wait(28); }
+            V.ke.lines.push([lv, text]); V.ke.cur = null; V.ke.typing = false; c.render(); await c.wait(250);
+          }
+          V.debug = false; V.ke.toast = { kind: 'ok', text: '✓ 已填入擬辦「文會各處室」、第二層決行、檔號 1499，接著按「送陳/會」…' }; c.render(); await c.wait(1300);
+          await c.press('[data-t="ke-send"]');
+          V.ke = null; V.kl.msg['031'] = '✓ 已填好並進入陳會流程'; V.tabs.push({ id: 'kf', title: '陳會流程清單' }); V.newTab = 'kf'; V.active = 'kf'; c.render(); await c.follow('.kf'); c.log('進入「陳會流程清單」'); await c.wait(1100);
+          c.log('打開「流程變更」，用公文系統自己的功能加入範本設定的會辦對象');
+          for (const nd of [['學務主任', '林甲・會辦（分會）'], ['總務主任', '張丙・會辦（分會）'], ['輔導主任', '李丁・會辦（分會）']]) { V.kf.nodes.push(nd); c.render(); await c.wait(650); }
+          c.log('2 位以上用「分會」，按流程視窗的「儲存」寫回（不按「送出」）'); await c.wait(900);
+          V.kf.banner = '✓ 已自動排好會辦流程：學務主任、總務主任、輔導主任（分會），請核對下方流程後再按「送出」'; c.render(); await c.follow('[data-t="kf-banner"]'); await c.wait(1200);
+        } },
+        { type: 'look', target: 'kf-flow', say: '核對流程：三位主任已經排進來了', detail: '<p>橘色框是自動加入的會辦對象。順序、會辦方式不對的話，可以按「流程變更」自己調整。</p>' },
+        { type: 'quiz', say: '流程核對沒問題，接下來誰按「送出」？', options: [
+          { t: '擴充功能等一下會自己按', why: '不會。擴充功能永遠不按「送出」，最後一步一定是你自己。' },
+          { t: '自己按「送出」', ok: true, why: '對！核對好流程後，由你親自按「送出」。' },
+          { t: '先關掉這一頁，之後再說', why: '關掉也可以，但這份公文還沒送出，記得回來處理。' },
+        ] },
+        { type: 'click', target: 'kf-send', say: '按「送出」', detail: '<p>這裡是練習畫面，按了不會真的送出。</p>', after() { V.kf.sent = true; } },
+        { type: 'quiz', say: '如果流程頁上方出現紅框橫幅「有會辦對象找不到，請核對」，怎麼辦？', options: [
+          { t: '自己按「流程變更」把缺的對象加進去，核對後再送出', ok: true, why: '對！找不到或不確定是誰的對象，擴充功能一律不加，交給你決定。' },
+          { t: '不用管，直接送出', why: '可能少會辦了某個處室，請先核對。' },
+          { t: '重新簽辦一次', why: '不用重做，擬辦已經填好，只要補上會辦對象。' },
+        ] },
+      ],
+    },
+    chief: {
+      no: '第四關', title: '主管核稿／會辦', time: '約 2 分鐘', desc: '主任、校長在陳核案件、受會案件按「✍ 核稿／會辦」，一鍵填好「我的意見」。',
+      setup() { V.kl.tab = '承辦中'; },
+      recap: ['「陳核案件」「受會案件」每一列有紫色「✍ 核稿／會辦」', '只會打開公文、填「我的意見」，不會改承辦人的擬辦，也不會按任何送出鍵', '看完擬辦後，陳核案件自己按「送陳/會」、受會案件自己按「會畢」；絕不自動按「決行」'],
+      steps: [
+        { type: 'info', say: '情境：教務主任核稿', detail: '<p>教學組長王小明（虛構）陳核了 <b>1159900041</b> 校外教學計畫。</p><p>主任要在「我的意見」寫「如擬」。以前要打開公文、找到意見欄、打字，現在選一個意見就好。</p>' },
+        { type: 'click', target: 'tab-chief', say: '切到「陳核案件」', wrong: { 'tab-main': '這裡是承辦中，要切到「陳核案件」', 'tab-close': '要切到「陳核案件」' }, after() { V.kl.tab = '陳核案件'; } },
+        { type: 'click', target: 'sign-041', say: '按 1159900041 那一列紫色的「✍ 核稿／會辦」', wrong: { 'send-041': '綠色的是送校網，要按紫色的「✍ 核稿／會辦」', 'save-041': '白框的是存檔，要按紫色的「✍ 核稿／會辦」' }, after() { V.kl.menu = '041'; } },
+        { type: 'look', target: 'sm-head', say: '選單寫著「只填『我的意見』」', detail: '<p>主管用的選單不會動到承辦人的擬辦內容，只會把你選的意見填進右邊的「我的意見」。</p>' },
+        { type: 'click', target: 'ctpl-0', say: '點「如擬」', wrong: { 'ctpl-1': '這次選「如擬」就好', 'ctpl-2': '這次選「如擬」就好', 'ctpl-3': '這次選「如擬」就好' }, after() { V.kl.menu = null; V.kl.msg['041'] = '✍ 開啟公文，於「我的意見」填入「如擬」…'; } },
+        { type: 'auto', say: '打開公文，只在「我的意見」填字', async run(c) {
+          V.ke = { no: '1159900041', mode: 'chief', opinion: '', typing: false }; c.render(); await c.follow('.popwin'); c.log('打開公文編輯器（核稿模式）'); await c.wait(1200);
+          V.debug = true; c.render(); c.log('短暫出現偵錯提示列，用瀏覽器內建方式打字'); await c.wait(1000);
+          V.ke.opinionTyping = true; await c.type(V.ke, 'opinion', '如擬。'); V.ke.opinionTyping = false; c.render(); c.log('在右邊「我的意見」填入「如擬。」；左邊承辦人的擬辦完全沒動'); await c.wait(900);
+          V.debug = false; V.ke.toast = { kind: 'ok', text: '✓ 已在「我的意見」填入「如擬」。看完擬辦後，請自己按「決行」或「送陳/會」。' }; c.render(); await c.wait(1500);
+        } },
+        { type: 'look', target: 'ke-mine', say: '「我的意見」填好了', detail: '<p>確認意見沒問題，<b>自己</b>按上方的「決行」或傳送。擴充功能絕不自動按「決行」「退回」。</p>', after() { V.ke = null; } },
+        { type: 'quiz', say: '主管核稿時，擴充功能會不會幫忙按「決行」？', options: [
+          { t: '會，選完意見就自動決行', why: '不會。決行代表你本人的決定，一定要自己按。' },
+          { t: '不會，只填「我的意見」，決行要自己按', ok: true, why: '對！擴充功能只幫你打字。' },
+        ] },
+      ],
+    },
+    close: {
+      no: '第五關', title: '待結案批核與批次存查', time: '約 3 分鐘', desc: '不用開公文就看主管批示；一次核對多件待結案，逐件代按存查。',
+      setup() { V.kl.tab = '承辦中'; },
+      recap: ['每列「👁 批核」不用開公文就看主管意見與決行紀錄（只讀取）', '「🗄 批次存查」預設全不勾，「只勾如擬」不會勾到未補簽的', '每件要查到已存查才算完成，有疑問就暫停交給你'],
+      steps: [
+        { type: 'info', say: '情境：學期末有一堆待結案', detail: '<p>以前每件都要「開公文 → 看批示 → 回清單 → 勾 → 存查 → 確定」。</p><p>現在可以先用「👁 批核」看主管意見，再用「🗄 批次存查」一次核對、逐件代按。</p>' },
+        { type: 'click', target: 'tab-close', say: '切到「待結案」', wrong: { 'tab-main': '要切到「待結案」', 'tab-chief': '要切到「待結案」' }, after() { V.kl.tab = '待結案'; } },
+        { type: 'click', target: 'ap-021', say: '按 1159900021 那一列的「👁 批核」', wrong: { 'ap-022': '這次先看 1159900021', 'ap-023': '這次先看 1159900021', 'ap-024': '這次先看 1159900021' }, after() { V.kl.ap = '1159900021'; } },
+        { type: 'look', target: 'ap-op', say: '主管批示一眼就看到', detail: '<p>主管意見、決行紀錄和整條簽核流程都在這裡。<b>只讀取，不會改變公文狀態。</b></p>' },
+        { type: 'click', target: 'ap-x', say: '按右上角 ✕ 關閉', after() { V.kl.ap = null; } },
+        { type: 'click', target: 'bm-open', say: '按上方的「🗄 批次存查」', after() { V.kl.bm = { ck: {}, done: {}, cur: null, s18: null }; } },
+        { type: 'look', target: 'bm-list', say: '預設全部不勾，意見已經標好顏色', detail: '<p>「同意」「如擬」是<b>綠標</b>，「知悉」和其他意見是<b>黃標</b>。1159900023 有「⚠ 主任未補簽」警示。</p>' },
+        { type: 'click', target: 'bm-onlyok', say: '按「只勾『如擬』」', detail: '<p>只會勾綠標的；有未補簽警示的<b>絕不自動勾</b>。</p>', after() { V.kl.bm.ck = { '1159900021': true, '1159900024': true }; } },
+        { type: 'look', target: 'bm-list', say: '只勾了 2 件', detail: '<p>1159900022「知悉」是黃標沒勾；1159900023 雖然是「如擬」，但主任未補簽，也沒勾。要存查的話先處理好，再自己勾。</p>' },
+        { type: 'click', target: 'bm-go', say: '按「開始逐件存查」' },
+        { type: 'auto', say: '逐件代按存查，每件都核對', async run(c) {
+          const b = V.kl.bm;
+          for (const n of ['1159900021', '1159900024']) {
+            b.cur = n; c.render(); c.log(`${n}：勾選這一件，按「存查」`); await c.wait(900);
+            b.s18 = { no: n, ck: 0 }; c.render(); await c.follow('.s18'); c.log('進入存查確認頁，核對文號和四個欄位'); await c.wait(500);
+            for (let i = 1; i <= 4; i++) { b.s18.ck = i; c.render(); await c.wait(380); }
+            await c.press('[data-t="s18-ok"]'); c.log('欄位都有填、文號相符，按「確定存檔」'); b.s18 = null; c.render(); await c.wait(500);
+            c.log('向公文系統查詢，確認真的已存查'); await c.wait(800);
+            b.done[n] = true; b.cur = null; c.render(); await c.wait(500);
+          }
+          V.kl.bm = null; V.kl.rows = V.kl.rows.filter((n) => n !== '1159900021' && n !== '1159900024');
+          V.kl.banner = { kind: 'ok', text: '✓ 批次存查完成！共處理 2 件待結案公文。' }; c.render(); await c.follow('[data-t="kl-banner"]'); c.log('2 件都查到存查紀錄，從待結案清單消失'); await c.wait(1200);
+        } },
+        { type: 'quiz', say: '批次存查跑到一半出現黃色「⏸ 已暫停」橫幅，怎麼辦？', options: [
+          { t: '照橫幅說明自己確認那一件（欄位空白、文號不符，或查不到存查紀錄），再按「▶ 繼續」', ok: true, why: '對！擴充功能遇到任何不確定就停下來交給你，繼續後那一件會列為略過，不會重複存查。' },
+          { t: '關掉重開，全部重跑一次', why: '不用重跑，已完成的不會再做；先處理暫停的那一件。' },
+          { t: '不用管它', why: '暫停代表有一件需要你確認，請先處理。' },
+        ] },
+      ],
+    },
+    post: {
+      no: '第六關', title: '送校網公告（SWeb）', time: '約 3 分鐘', desc: '在公文清單按一下「📤 送校網」，SWeb 新增公告自動填好，檢查後自己按確定。',
+      setup() { V.kl.tab = '承辦中'; },
+      recap: ['公文清單按「📤 送校網」，會經資訊服務入口自動進 SWeb 新增公告', 'Word 附件不會自動轉 PDF，請另存成 PDF 再換上去', '按「填入校網表單」還沒發布，按頁面的「確定」才發布'],
+      steps: [
+        { type: 'info', say: '情境：把研習公文公告到校網', detail: '<p>承辦中公文 <b>1159900032</b>（虛構）是教師資訊研習，附件有一份計畫 PDF 和一份 Word 報名表。</p><p>高雄的 SWeb 校網<b>不用填網址</b>，擴充功能會經「資訊服務入口」單一簽入自動進去。</p>' },
+        { type: 'click', target: 'send-032', say: '按 1159900032 文號下方綠色的「📤 送校網」', wrong: { 'save-032': '「📥 存檔」只存到電腦，這次要按綠色的「📤 送校網」', 'sign-032': '「✍ 簽辦」是填擬辦用的，這次要按綠色的「📤 送校網」', 'send-031': '這是別份公文，要找 1159900032', 'send-033': '這是別份公文，要找 1159900032' } },
+        { type: 'auto', say: '擴充功能讀公文、打開 SWeb 新增公告', async run(c) {
+          const o = V.kl;
+          o.msg['032'] = '📤 讀取公文與附件…'; c.render(); c.log('讀取公文本文和 2 個附件（不用自己下載）'); await c.wait(1300);
+          o.msg['032'] = '📤 經資訊服務入口前往 SWeb…'; c.render(); c.log('經「高雄市教育局資訊服務入口」單一簽入，自動轉到學校網站管理系統'); await c.wait(1500);
+          V.tabs.push({ id: 'sw', title: 'SWeb・新增公告' }); V.newTab = 'sw'; V.active = 'sw'; V.sw.panel = true; c.render(); await c.follow('.gwp');
+          c.log('打開「新增公告」，右邊面板已經讀好'); await c.wait(600);
+        } },
+        { type: 'look', target: 'p-title', say: '檢查公告標題', detail: '<p>已自動去掉「檢送」「請查照」這類公文用語。想改字，直接在格子裡改就好。</p>' },
+        { type: 'look', target: 'p-files', say: '確認相關附檔', detail: '<p><b>打勾的才會上傳</b>。</p><p>「報名表.docx」是 Word 檔，校網無障礙規範建議上傳 PDF。高雄版<b>不會自動轉檔</b>：在 Word 按「檔案 → 另存新檔」存成 PDF，再點「🔄 改選已轉好的 PDF／ODT」換上去。這次先不上傳它。</p>' },
+        { type: 'look', target: 'p-a11y', say: '看到綠色「♿ 無障礙檢查通過」', detail: '<p>內文已照無障礙格式排好。如果變成橘色，下面會列出要修正的地方。</p>' },
+        { type: 'click', target: 'p-fill', say: '按紅色的「填入校網表單」', detail: '<p>按下後面板會關閉。<b>這時還沒有發布</b>，只是把資料填進表單。</p>', after() { V.sw.panel = false; V.sw.filled = true; } },
+        { type: 'look', target: 'f-banner', say: '在校網表單上再檢查一次', detail: '<p>上方提示會寫出填了哪些欄位。標題、發布者、有效期限、內文都已經填好，想改可以直接改。</p>' },
+        { type: 'click', target: 'f-save', say: '確認沒問題，自己按「確定」', detail: '<p><b>只有這一步才會真的發布。</b>擴充功能絕不自動按「確定」。</p>', after() { V.sw.saved = true; } },
+        { type: 'quiz', say: '有一份公文只想存到電腦、不用上校網，要按哪一顆？', options: [
+          { t: '📤 送校網', why: '送校網會打開 SWeb 新增公告，這次不需要。' },
+          { t: '📥 存檔', ok: true, why: '對！把本文和附件依文號與主旨命名後下載到電腦。' },
+          { t: '✍ 簽辦', why: '簽辦是填擬辦用的，不會存檔。' },
+        ] },
+      ],
+    },
+    trouble: {
+      no: '第七關', title: '狀況排除', time: '約 3 分鐘', desc: '偵錯提示、批次暫停、開發人員模式提醒、被登出、按鈕太擠時怎麼辦。',
+      setup() { V.kl.tab = '承辦中'; },
+      recap: ['「正在偵錯」提示列是正常現象，填完會自動消失', '瀏覽器提醒停用開發人員模式的擴充功能：按 ✕ 關掉，不要停用', '清單太擠：按「🙈 隱藏」收起按鈕，再按一次就回來'],
+      steps: [
+        { type: 'info', say: '這一關練習遇到狀況時怎麼辦', detail: '<p>大部分時候擴充功能會一路做完。偶爾會停下來請你出手，下面一個一個練。</p>' },
+        { type: 'quiz', say: '按「✍ 簽辦」時，瀏覽器上方閃過「已開始對這個瀏覽器進行偵錯」，怎麼辦？', options: [
+          { t: '不用管，這是正常的，填完約 0.5 秒就自動消失', ok: true, why: '對！高雄編輯器是特殊元件，擴充功能要用瀏覽器內建方式打字，全程只在你的電腦上執行。' },
+          { t: '按「取消」', why: '按取消會中斷填字，讓它跑完就好。' },
+          { t: '電腦中毒了，趕快關機', why: '不是中毒，這是瀏覽器的正常提示。' },
+        ] },
+        { type: 'quiz', say: '打開瀏覽器時跳出提醒，要你「停用開發人員模式的擴充功能」？', options: [
+          { t: '按 ✕ 關掉提醒，不要停用', ok: true, why: '對！這是瀏覽器對所有不是從商店安裝的擴充功能都會顯示的提醒。' },
+          { t: '按「停用」', why: '停用後小幫手就不能用了。不小心停用的話，到 chrome://extensions 把開關打開就好。' },
+          { t: '把擴充功能移除', why: '不要移除，移除會把設定一起刪掉。' },
+        ] },
+        { type: 'quiz', say: '按了「✍ 簽辦」，編輯器停在一半沒反應？', options: [
+          { t: '公文系統可能閒置太久被登出了：重新登入，再按一次', ok: true, why: '對！登出後畫面會停住，看起來像擴充功能沒反應。' },
+          { t: '重新安裝擴充功能', why: '不用。這通常是公文系統登出，跟擴充功能無關。' },
+        ] },
+        { type: 'quiz', say: '剛更新完擴充功能，按鈕都沒出現？', options: [
+          { t: '回到公文系統分頁按 F5 重新整理', ok: true, why: '對！更新前就開著的分頁還在跑舊版，重新整理就好。' },
+          { t: '這個版本壞了，不要用', why: '多半只是頁面還沒重新整理。' },
+        ] },
+        { type: 'click', target: 'toggle-hide', say: '清單太擠？按「🙈 隱藏」', detail: '<p>每一列文號下方的按鈕會先收起來，清單恢復原本的樣子。不用關掉擴充功能。</p>', after() { V.kl.hidden = true; } },
+        { type: 'look', target: 'od-list', say: '按鈕都收起來了', detail: '<p>那顆按鈕變成綠底的「📤 顯示按鈕」，代表現在是隱藏狀態。設定會被記住。</p>' },
+        { type: 'click', target: 'toggle-hide', say: '要用時，按綠色的「📤 顯示按鈕」', after() { V.kl.hidden = false; } },
+        { type: 'look', target: 'sign-031', say: '按鈕回來了，可以繼續用', detail: '<p>同一顆按鈕，按一下切換一次。</p>' },
+      ],
+    },
   };
-  const ORDER = ['install', 'post', 'sign', 'archive', 'trouble', 'office'];
+  const ORDER = ['install', 'setup', 'sign', 'chief', 'close', 'post', 'trouble'];
 
   // ---------- 引擎 ----------
   let cur = { mod: null, i: 0 };
@@ -1204,7 +1280,7 @@ body.has-dock { padding-bottom: 92px; }
   // ---------- 模擬區左右要捲多少（0＝不用捲） ----------
   // 電腦：看得到就好，不多捲。手機（模擬區比螢幕寬）：要點的地方左右置中；
   // 它在彈出視窗（選取資料夾、確認框、簽辦選單…）裡時，整個視窗也要完整露出來。
-  const POP_SEL = '.picker, .msgbox, .signmenu, .sdlg, .console';
+  const POP_SEL = '.picker, .msgbox, .signmenu, .kmodal, .s18';
   function hShift(el) {
     const sw = $('#stage-wrap');
     const wr = sw.getBoundingClientRect();

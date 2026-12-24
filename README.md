@@ -18,7 +18,7 @@
 
 | 資源 | 連結 |
 |---|---|
-| 📦 **下載安裝檔** | 本專案 [Releases](../../releases) 頁面最新版的 `.zip` |
+| ⬇️ **下載最新版** | [kaohsiung-gongwen-autofill.zip](https://github.com/sj115566/tw-school-gongwen-autofill/releases/latest/download/kaohsiung-gongwen-autofill.zip)（各版本請看 [Releases](../../releases)） |
 | 📖 **安裝與使用教學** | [docs/KAOHSIUNG-INSTALL.md](docs/KAOHSIUNG-INSTALL.md) |
 | 🔒 **安全性說明** | [SECURITY.md](SECURITY.md) |
 | 🏫 **桃園版／原始專案** | [cagoooo/tw-school-gongwen-autofill](https://github.com/cagoooo/tw-school-gongwen-autofill) |
@@ -89,23 +89,25 @@
   - `storage`：本機設定與暫存待帶入的公文資料。
   - `downloads`：存檔時用中文檔名下載。
   - `debugger`：高雄公文編輯器是 SVG 畫布，一般網頁腳本打不進字。只在您啟動簽辦／核稿後的短時間內，對白名單欄位模擬鍵盤輸入，完成就立即解除（瀏覽器上方會閃一下「正在偵錯」提示，屬正常現象）。
-  - `nativeMessaging`：只在您自行安裝選用的轉檔元件時，呼叫本機 LibreOffice／Office 轉 PDF。
 - 詳細說明請見 [SECURITY.md](SECURITY.md)。
 
 ---
 
 ## 🚀 安裝
 
-1. 到 [Releases](../../releases) 下載最新版 `公文自動填入-高雄版-vX.Y.Z.zip`。
-2. 解壓縮到一個不會被誤刪的固定資料夾，確認裡面直接看得到 `manifest.json`。
-3. 網址列輸入 `chrome://extensions`（Edge 為 `edge://extensions`），打開「開發人員模式」。
-4. 點「載入未封裝項目」，選剛剛的資料夾。
-5. 第一次使用請到「⚙ 我的設定」填好職稱、常用檔號與擬辦範本。
+1. 下載最新版 **[kaohsiung-gongwen-autofill.zip](https://github.com/sj115566/tw-school-gongwen-autofill/releases/latest/download/kaohsiung-gongwen-autofill.zip)**。
+   在 Releases 頁面請下載這個檔案，**不要**下載頁面下方的「Source code」（那是給開發者的原始碼）。
+2. 在壓縮檔上按右鍵 →「**解壓縮全部**」，目的地改成「**文件**」資料夾。
+3. 打開解壓縮出來的資料夾，裡面只有兩樣東西：
+   - `【先看我】安裝說明.html`：雙擊用瀏覽器打開，照著圖文步驟做。
+   - `擴充功能（安裝時選這個資料夾）`：在 Chrome 按「載入未封裝項目」時選它。
+4. 第一次使用請到「⚙ 我的設定」填好處室、職稱、常用檔號與擬辦範本。
 
-更新時把新版解壓縮覆蓋同一個資料夾，再到擴充功能頁按「↻ 重新載入」即可，設定不會消失。完整圖文步驟與常見問題請看 [docs/KAOHSIUNG-INSTALL.md](docs/KAOHSIUNG-INSTALL.md)。
+更新時一樣下載 `kaohsiung-gongwen-autofill.zip`，解壓縮到原本的位置並選「取代」，再到擴充功能頁按「↻ 重新載入」。高雄版的擴充功能 ID 是固定的，就算放在不同資料夾，設定也不會消失。
 
-> **選用：Word／Excel 轉 PDF 元件**
-> 先安裝 [LibreOffice](https://www.libreoffice.org/)（或已有 Microsoft Office），再雙擊擴充功能資料夾裡的 `native/install-converter.bat`。只寫入目前使用者的登錄檔，不需要系統管理員權限。
+完整圖文步驟與常見問題請看 [docs/KAOHSIUNG-INSTALL.md](docs/KAOHSIUNG-INSTALL.md)。
+
+> 高雄版沒有附 Word／Excel 自動轉檔元件。送校網遇到 Word／Excel 附件時，要讓人填寫的（報名表、調查表）請另存成 ODT／ODS，只給人看的另存成 PDF，再按「🔄 改選已轉好的 PDF／ODT」換上去。
 
 ---
 
