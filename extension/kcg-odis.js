@@ -1633,8 +1633,10 @@
         ready: kcgReviewMode || (!!globalThis.GW_CONFIGURED && baseT.length && C.length),
         headerText: kcgReviewMode ? '主管核稿／會辦意見（只填「我的意見」）' : '簽辦（自動填擬辦）',
         autoText: kcgReviewMode
-          ? '填好意見後自動按「送陳/會」（第二層決行絕不自動按「決行」）'
+          ? '只會打開公文、填入「我的意見」：看完擬辦後，陳核案件請自己按「送陳/會」、受會案件請自己按「會畢」'
           : '填好後自動按「送陳/會」（停在流程頁由您確認送出）',
+        // 核稿／會辦從清單選意見時還沒看過承辦人的擬辦：一律只填意見、不自動按任何送出鍵
+        hideAutoSend: kcgReviewMode,
         hideClassRadios: kcgReviewMode,
         itemSubText: (t, coTag) => {
           if (kcgReviewMode) return '我的意見';
@@ -1660,7 +1662,7 @@
           const msg = tr.querySelector('.gw-msg');
           if (msg) {
             if (kcgReviewMode) {
-              msg.textContent = `✍ 開啟公文，於「我的意見」填入「${t.label}」…`;
+              msg.textContent = `✍ 開啟公文，於「我的意見」填入「${t.label}」（不會自動送出，看完擬辦後請自己按「送陳/會」或「會畢」）…`;
             } else if (resolved.hasUnresolved) {
               msg.textContent = `✍ 開啟公文編輯器，填入「${t.label}」（含未替換變數，已取消自動送陳/會，請手動補填）…`;
             } else {

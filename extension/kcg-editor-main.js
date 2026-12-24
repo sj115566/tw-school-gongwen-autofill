@@ -624,6 +624,18 @@
     const decisionBtn = document.querySelector('#toolActions1 [aria-label="決行"]');
     const hasDecisionBtn = !!(decisionBtn && !decisionBtn.classList.contains('x-item-hidden') && (!decisionBtn.style || (decisionBtn.style.display !== 'none' && decisionBtn.style.visibility !== 'hidden')));
 
+    // 受會案件的編輯器有「會畢」：會辦完要按的是「會畢」，不是「送陳/會」，所以一律不自動按任何送出鍵
+    // 按鈕名稱可能在 aria-label，也可能只在按鈕文字上：兩種都認
+    const meetDoneBtn = [...document.querySelectorAll('[aria-label="會畢"], #toolActions1 .x-button-label, #toolActions1 .x-button, #toolActions1 button')]
+      .find((el) => String(el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, '') === '會畢');
+    if (meetDoneBtn) {
+      return {
+        ok: true,
+        sent: false,
+        msg: `✓ 已於「我的意見」填入「${job.label || '意見'}」。這是受會案件，請看完擬辦後自己按「會畢」（不會自動按「送陳/會」或「會畢」）`,
+      };
+    }
+
     if (job.autoSend) {
       // 安全底線：第二層決行絕不自動按「決行」或誤送，交由主管親自確認
       if (/第二層決行/.test(canvasLevel) && hasDecisionBtn) {

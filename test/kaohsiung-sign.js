@@ -660,24 +660,26 @@ async function testReviewListAndMenu() {
   await sleep(40);
   const menu = w.document.querySelector('.gw-signmenu');
   const autoCb = menu && menu.querySelector('input[name=gw-auto]');
-  check('主管選單隱藏檔號選項、自動送陳/會預設不勾選',
-    !!menu && !menu.querySelector('.gw-sm-cls') && !!autoCb && autoCb.checked === false
+  check('主管選單隱藏檔號選項，也沒有「自動送出」勾選框（清單上還沒看過擬辦，只填意見）',
+    !!menu && !menu.querySelector('.gw-sm-cls') && !autoCb && /會畢/.test(menu.textContent) && /送陳\/會/.test(menu.textContent)
   );
   menu.querySelector('.gw-sm-tpl').click();
   await sleep(60);
   check('點擊主管意見「如擬」寫入 mode=review 且不含檔號並開啟公文',
-    opened && stored.pendingSign && stored.pendingSign.mode === 'review' && stored.pendingSign.label === '如擬' && !stored.pendingSign.fileClass,
+    opened && stored.pendingSign && stored.pendingSign.mode === 'review' && stored.pendingSign.label === '如擬' && !stored.pendingSign.fileClass &&
+    stored.pendingSign.autoSend === false,
     JSON.stringify(stored.pendingSign)
   );
 }
 
-async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLabel }) {
+async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLabel, meetDone = false }) {
   const dom = new JSDOM(`<!doctype html><html><body>
     <div id="suggestionText"><textarea name="fieldNote"></textarea></div>
     <div id="listSuggest"><div class="x-list-item">組長意見</div></div>
     <div id="toolActions1">
       <div aria-label="送陳/會"><span class="x-button-label">送陳/會</span></div>
       <div aria-label="決行"><span class="x-button-label">決行</span></div>
+      ${meetDone ? '<div aria-label="會畢"><span class="x-button-label">會畢</span></div>' : ''}
     </div>
     <div id="canvas">
       <div id="KDRichTextBlock_2_context">組長原本寫好的擬辦內容</div>
@@ -699,6 +701,11 @@ async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLab
   let decisionClicked = false;
   d.querySelector('#toolActions1 [aria-label="送陳/會"] .x-button-label').addEventListener('click', () => { sendClicked = true; });
   d.querySelector('#toolActions1 [aria-label="決行"] .x-button-label').addEventListener('click', () => { decisionClicked = true; });
+  let meetDoneClicked = false;
+  if (meetDone) {
+    const md = d.querySelector('#toolActions1 [aria-label="會畢"]');
+    md.addEventListener('click', () => { meetDoneClicked = true; });
+  }
   // 確保組長 SVG 擬辦節點沒有被點擊
   let svgTouched = false;
   d.getElementById('KDRichTextBlock_2_context').addEventListener('click', () => { svgTouched = true; });
@@ -745,8 +752,10 @@ async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLab
     svgVal === '組長原本寫好的擬辦內容' &&
     svgTouched === false &&
     decisionClicked === false &&
-    sendClicked === expectSent,
-    JSON.stringify({ noteVal, svgVal, svgTouched, decisionClicked, sendClicked, lastSign: store.lastSign })
+    meetDoneClicked === false &&
+    sendClicked === expectSent &&
+    (!meetDone || /會畢/.test(String(store.lastSign.msg || ''))),
+    JSON.stringify({ noteVal, svgVal, svgTouched, decisionClicked, sendClicked, meetDoneClicked, lastSign: store.lastSign })
   );
 }
 

@@ -35,7 +35,7 @@
   const MAX_AGE = 3 * 60 * 1000;
   const JOB_TIMEOUT_MS = 30 * 1000;
   const MAX_TRUSTED_PER_JOB = 16;
-  const FORBIDDEN_TARGET_RE = /^(決行|送出|退回|撤回|刪除|送陳\/會)$/;
+  const FORBIDDEN_TARGET_RE = /^(決行|送出|退回|撤回|刪除|送陳\/會|會畢)$/;
   const doSno = new URLSearchParams(location.search || '').get('doSno') || '';
   let activeJob = null;
   let resolvingVars = false; // 面板範本正在讀來文（{活動}{時間}）時，先擋住第二次點擊
@@ -616,7 +616,7 @@
       const checked = isReview ? false : autoCb.checked;
       autoLabel.textContent = '';
       autoCb.checked = checked;
-      autoLabel.append(autoCb, document.createTextNode(isReview ? ' 填好意見後自動按「送陳/會」（絕不自動按「決行」）' : ' 填好後自動按「送陳/會」'));
+      autoLabel.append(autoCb, document.createTextNode(isReview ? ' 填好意見後自動按「送陳/會」（只限陳核案件；受會案件不會自動按「會畢」，絕不自動按「決行」）' : ' 填好後自動按「送陳/會」'));
     }
     if (clsBox) {
       clsBox.textContent = '';
