@@ -108,6 +108,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     page.wait_for_timeout(1200)
     rv = (sw.evaluate("() => chrome.storage.local.get('gwConfig').then((r) => r.gwConfig)") or {}).get('reviewTemplates') or {}
     check('會辦／核稿意見存得進設定', rv.get('on') is True and len(rv.get('co', [])) == 2 and len(rv.get('check', [])) == 3, json.dumps(rv, ensure_ascii=False))
+    check('會辦／核稿意見不寫成主任專用（承辦人也會收到受會案件）', '主任' not in page.locator('#sec-rv').inner_text())
     check('不顯示桃園畫面的教學影片', page.locator('a[href*="youtu.be"]:visible').count() == 0)
     if '--shot' in sys.argv:
         page.locator('#sec-rv').screenshot(path=sys.argv[sys.argv.index('--shot') + 1])

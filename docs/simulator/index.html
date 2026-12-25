@@ -708,7 +708,7 @@ body.has-dock { padding-bottom: 92px; }
     <div class="home-hero">
       <div>
         <h2 id="home-h">先在這裡練一次，上線時就不慌</h2>
-        <p>這個練習場照高雄市第三代公文系統、SWeb 校網和公文編輯器做成模擬畫面。跟著左邊的說明一步一步點，就能把「安裝」「簽辦擬辦與自動排會辦」「主管核稿」「待結案批次存查」「送校網公告」整套流程走過一遍。</p>
+        <p>這個練習場照高雄市第三代公文系統、SWeb 校網和公文編輯器做成模擬畫面。跟著左邊的說明一步一步點，就能把「安裝」「簽辦擬辦與自動排會辦」「核稿／會辦」「待結案批次存查」「送校網公告」整套流程走過一遍。</p>
         <p>擴充功能幫你自動按的部分，會放慢一格一格播給你看，讓你知道它在做什麼、什麼時候要自己出手。</p>
         <div class="home-bar">
           <a class="btn pri" href="#install" id="start-btn">從第一關開始 →</a>
@@ -849,7 +849,7 @@ body.has-dock { padding-bottom: 92px; }
   function rSignMenu(n) {
     const chief = DOCS[n].box !== '承辦中';
     if (chief) {
-      return `<div class="signmenu chief" role="dialog" aria-label="${n} 核稿意見"><div class="sm-h" data-t="sm-head">✍ ${n} 主管核稿／會辦意見（只填「我的意見」）</div>${CHIEF_TPLS.map((t, i) => `<button class="sm-tpl" data-t="ctpl-${i}">${t}</button>`).join('')}<button class="sm-x" aria-label="關閉" data-t="sm-x">✕</button></div>`;
+      return `<div class="signmenu chief" role="dialog" aria-label="${n} 核稿意見"><div class="sm-h" data-t="sm-head">✍ ${n} 核稿／會辦意見（只填「我的意見」）</div>${CHIEF_TPLS.map((t, i) => `<button class="sm-tpl" data-t="ctpl-${i}">${t}</button>`).join('')}<button class="sm-x" aria-label="關閉" data-t="sm-x">✕</button></div>`;
     }
     const office = V.opt.saved;
     const cls = office ? '<label><input type="radio" name="sim-cls" checked> 1402 資訊教育活動</label><label><input type="radio" name="sim-cls"> 1499 其他</label>'
@@ -1106,7 +1106,7 @@ body.has-dock { padding-bottom: 92px; }
       ],
     },
     chief: {
-      no: '第四關', title: '主管核稿／會辦', time: '約 2 分鐘', desc: '主任、校長在陳核案件、受會案件按「✍ 核稿／會辦」，一鍵填好「我的意見」。',
+      no: '第四關', title: '核稿／會辦', time: '約 2 分鐘', desc: '收到陳核案件、受會案件時按「✍ 核稿／會辦」，一鍵填好「我的意見」。',
       setup() { V.kl.tab = '承辦中'; },
       recap: ['「陳核案件」「受會案件」每一列有紫色「✍ 核稿／會辦」', '只會打開公文、填「我的意見」，不會改承辦人的擬辦，也不會按任何送出鍵', '看完擬辦後，陳核案件自己按「送陳/會」、受會案件自己按「會畢」；絕不自動按「決行」'],
       steps: [
@@ -1122,7 +1122,7 @@ body.has-dock { padding-bottom: 92px; }
           V.debug = false; V.ke.toast = { kind: 'ok', text: '✓ 已在「我的意見」填入「如擬」。看完擬辦後，請自己按「決行」或「送陳/會」。' }; c.render(); await c.wait(1500);
         } },
         { type: 'look', target: 'ke-mine', say: '「我的意見」填好了', detail: '<p>確認意見沒問題，<b>自己</b>按上方的「決行」或傳送。擴充功能絕不自動按「決行」「退回」。</p>', after() { V.ke = null; } },
-        { type: 'quiz', say: '主管核稿時，擴充功能會不會幫忙按「決行」？', options: [
+        { type: 'quiz', say: '核稿時，擴充功能會不會幫忙按「決行」？', options: [
           { t: '會，選完意見就自動決行', why: '不會。決行代表你本人的決定，一定要自己按。' },
           { t: '不會，只填「我的意見」，決行要自己按', ok: true, why: '對！擴充功能只幫你打字。' },
         ] },

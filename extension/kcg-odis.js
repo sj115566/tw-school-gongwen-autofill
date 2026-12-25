@@ -1357,7 +1357,7 @@
     b.className = 'gw-btn sign' + (isReview ? ' review' : '');
     b.textContent = isReview ? '✍ 核稿／會辦' : '✍ 簽辦';
     b.title = isReview
-      ? '主管核稿／受會模式：只填入右上角「我的意見」，絕不修改組長擬辦，也絕不自動按「決行」'
+      ? '核稿／會辦：陳核、受會案件都能用。只填入右上角「我的意見」，絕不修改組長擬辦，也絕不自動按「決行」'
       : '選擬辦範本與檔號，自動開啟高雄公文編輯器填入（可選自動進送陳/會，絕不自動送出）';
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) b.addEventListener(ev, (e) => e.stopPropagation());
     b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openSignMenu(doc, b, tr, isReview); });
@@ -1635,7 +1635,7 @@
       return {
         templates,
         ready: kcgReviewMode || (!!globalThis.GW_CONFIGURED && baseT.length && C.length),
-        headerText: kcgReviewMode ? '主管核稿／會辦意見（只填「我的意見」）' : '簽辦（自動填擬辦）',
+        headerText: kcgReviewMode ? '核稿／會辦意見（只填「我的意見」）' : '簽辦（自動填擬辦）',
         autoText: kcgReviewMode
           ? '只會打開公文、填入「我的意見」：看完擬辦後，陳核案件請自己按「送陳/會」、受會案件請自己按「會畢」'
           : '填好後自動按「送陳/會」（停在流程頁由您確認送出）',

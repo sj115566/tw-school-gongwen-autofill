@@ -614,10 +614,10 @@
     const autoLabel = $('auto-label');
     if (fabBtn) {
       fabBtn.classList.toggle('review', isReview);
-      fabBtn.textContent = isReview ? '✍ 主管意見' : '✍ 簽辦範本';
+      fabBtn.textContent = isReview ? '✍ 核稿／會辦意見' : '✍ 簽辦範本';
     }
     if (panelEl) panelEl.classList.toggle('review', isReview);
-    if (titleEl) titleEl.textContent = isReview ? '✍ 主管核稿／會辦（只填「我的意見」）' : '✍ 簽辦範本';
+    if (titleEl) titleEl.textContent = isReview ? '✍ 核稿／會辦意見（只填「我的意見」）' : '✍ 簽辦範本';
     if (autoLabel && autoCb) {
       const checked = isReview ? false : autoCb.checked;
       autoLabel.textContent = '';
@@ -684,7 +684,7 @@
           const cls = picked ? picked.value : ((C[0] && C[0].cls) || '');
           const cObj = C.find((x) => x.cls === cls) || C[0] || { cls: '', caseNo: '1' };
           const hasUnresolvedPlaceholder = /\{[^}]+\}/.test(tplText);
-          // 會辦意見一律不自動送出：受會案件要由主管自己按「會畢」
+          // 會辦意見一律不自動送出：受會案件要由使用者自己按「會畢」
           const autoSend = hasUnresolvedPlaceholder || t.kind === 'co' ? false : !!(autoCb && autoCb.checked);
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
           runKcgSign(isReview
