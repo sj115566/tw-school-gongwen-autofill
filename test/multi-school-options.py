@@ -31,7 +31,7 @@ def check(name, ok, extra=''):
 
 
 def test_chief(pw):
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         ctx = pw.chromium.launch_persistent_context(
             tmp, channel='chromium', headless=True,
             args=[f'--disable-extensions-except={CHIEF}', f'--load-extension={CHIEF}'],
@@ -272,7 +272,7 @@ def test_public(pw):
         str(m['host_permissions']),
     )
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         ctx = pw.chromium.launch_persistent_context(
             tmp, channel='chromium', headless=True,
             args=[f'--disable-extensions-except={PUBLIC}', f'--load-extension={PUBLIC}'],

@@ -10,7 +10,7 @@
  *   dist/kcg     高雄市各校通用版（排除桃園 edms / school-news-fab、Word 轉 PDF 元件，只留高雄網域與版設定）
  *   --zip        另外產生要放到 GitHub Releases 的兩個壓縮檔（版本號見 scripts/kcg-release.json）：
  *                  dist/kaohsiung-gongwen-autofill.zip               最新版（檔名固定，下載連結永遠不變）
- *                  dist/kaohsiung-gongwen-autofill-v1.9.74-kcg.1.zip 有版本號的同一份內容（保存各版本）
+ *                  dist/kaohsiung-gongwen-autofill-v1.9.81-kcg.1.zip 有版本號的同一份內容（保存各版本）
  *                壓縮檔最外層是跟檔名同名的資料夾，裡面只有「【先看我】安裝說明.html」和「擴充功能（安裝時選這個資料夾）」。
  */
 'use strict';
@@ -120,8 +120,8 @@ const KCG_GUIDE_NAME = '【先看我】安裝說明.html';
 const KCG_GUIDE_SRC = path.join(ROOT, 'docs', 'kcg', 'install-guide.html');
 
 // 高雄版版本號：原專案版本＋高雄修改次數。Chrome 的 version 只能是數字，所以另存 version_name 給人看。
-//   version      1.9.74.1       （Chrome 比對新舊用）
-//   version_name 1.9.74-kcg.1   （擴充功能頁、設定頁顯示）
+//   version      1.9.81.1       （Chrome 比對新舊用）
+//   version_name 1.9.81-kcg.1   （擴充功能頁、設定頁顯示）
 function kcgVersion(upstreamVersion, strict) {
   const rel = JSON.parse(fs.readFileSync(KCG_RELEASE, 'utf8'));
   if (rel.upstreamVersion !== upstreamVersion) {

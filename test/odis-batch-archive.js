@@ -136,6 +136,17 @@ async function start() {
   await t.wait(5000);
   check('　接著按「看過了，繼續下一件」→ 立刻送出第二件', t.sent.join() === `${A},${B}`, t.sent.join());
 
+  // 新情境 8：第 1 件剛歸檔成功、排程等待送第 2 件期間按下「停止批次」→ 立即取消排程與 pendingArchive，第 2 件絕不送出
+  t = await start();
+  await t.result(A, true);
+  await t.wait(2900); // 推進 tickArchiveBatch 並排入下一次送件 timer（尚未到期）
+  const stopBtn = t.d.querySelector('#gw-bb-stop');
+  if (stopBtn) stopBtn.click();
+  await t.wait(10000);
+  check('排程等待下一件時按「停止批次」→ 取消計時器且清掉 pendingArchive，絕不送出第二件',
+    !t.st() && !t.store.pendingArchive && t.sent.join() === A,
+    `sent=${t.sent.join()}, pending=${JSON.stringify(t.store.pendingArchive)}`);
+
   console.log(bad ? `✗ 共 ${bad} 項失敗` : '✓ 批次歸檔測試全部通過');
   process.exit(bad ? 1 : 0);
 })();

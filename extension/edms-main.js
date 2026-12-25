@@ -502,11 +502,19 @@
     const curFrame = () => coUnitFrame() || firstFrame;
     const normTxt = (s) => String(s || '').replace(/[\s\u00a0\u3000]+/g, '');
     // 右邊已選清單（RadGrid1）；個人會顯示成「人事室王小明（範例）」，每次重抓最新 DOM（避免 PostBack 後舊參考失效）
-    const inGrid = (u) => {
+    // 沒指定所屬單位時用完整相等比對，避免先加了「人事室王小明」後再加「人事室」被子字串誤判成已加入
+    const inGrid = (u, parent) => {
       const d = curFrame().document;
       const want = normTxt(u);
+      const wantParent = normTxt(parent);
       return [...d.querySelectorAll('.RadGrid tr.rgRow, .RadGrid tr.rgAltRow')]
-        .some((tr) => [...tr.cells].some((td) => normTxt(td.textContent).includes(want)));
+        .some((tr) => [...tr.cells].some((td) => {
+          const txt = normTxt(td.textContent);
+          if (!txt) return false;
+          if (txt === want) return true;
+          if (wantParent && (txt === wantParent + want || (txt.includes(wantParent) && txt.endsWith(want)))) return true;
+          return false;
+        }));
     };
     const getTree = () => {
       const c = curFrame();
@@ -527,10 +535,28 @@
       const nodes = t.get_allNodes();
       return nodes.find((n) => normTxt(n.get_text && n.get_text()) === want) || null;
     };
+    // 有指定所屬單位時，優先在該處室節點底下的子節點找，避免跨處室同名人員／職稱選錯人
+    const findNodeUnder = (parentText, targetText) => {
+      const p = findNode(parentText);
+      if (!p) return null;
+      const want = normTxt(targetText);
+      const walk = (node) => {
+        const sub = node && node.get_nodes && node.get_nodes();
+        if (!sub || !sub.get_count) return null;
+        for (let i = 0; i < sub.get_count(); i++) {
+          const ch = sub.getItem(i);
+          if (normTxt(ch && ch.get_text && ch.get_text()) === want) return ch;
+          const deep = walk(ch);
+          if (deep) return deep;
+        }
+        return null;
+      };
+      return walk(p);
+    };
     for (const { unit, parent } of targets) {
-      if (inGrid(unit)) continue;
+      if (inGrid(unit, parent)) continue;
       await waitTreeReady();
-      let node = findNode(unit);
+      let node = parent ? findNodeUnder(parent, unit) : findNode(unit);
       if (!node && parent) {
         // 個人掛在處室底下，要先展開處室（PostBack 後可能正在重建樹，等它就緒再找）
         const p = await waitFor(() => {
@@ -541,16 +567,17 @@
         if (!p.get_expanded || !p.get_expanded()) p.expand();
         node = await waitFor(() => {
           if (inPostBack(curFrame())) return null;
-          return findNode(unit);
+          return findNodeUnder(parent, unit) || findNode(unit);
         }, 8000);
         if (!node) {
-          // 有些學校樹狀節點第一次展開未觸發伺服器載入，補點展開箭頭（.rtPlus）再等一次
+          // 有些學校樹狀節點第一次展開未觸發伺服器載入，重新抓最新處室節點再補點展開箭頭（.rtPlus）
           try {
-            const pEl = p.get_element && p.get_element();
+            const pFresh = findNode(parent) || p;
+            const pEl = pFresh && pFresh.get_element && pFresh.get_element();
             const plus = pEl && pEl.querySelector('.rtPlus');
             if (plus) plus.click();
           } catch (e) { /* ignore */ }
-          node = await waitFor(() => !inPostBack(curFrame()) && findNode(unit), 5000);
+          node = await waitFor(() => !inPostBack(curFrame()) && (findNodeUnder(parent, unit) || findNode(unit)), 5000);
         }
       }
       if (!node) throw needFix('單位清單裡找不到「' + unit + '」，請填清單上一模一樣的名稱（會辦個人要填全名和所屬單位）', 'unit', unit);
@@ -560,7 +587,7 @@
       const d = c.document;
       const add = c.$find && c.$find('ribSelect');
       if (add && add.click) add.click(); else d.getElementById('ribSelect').click();
-      const ok = await waitFor(() => inGrid(unit), 8000);
+      const ok = await waitFor(() => inGrid(unit, parent), 8000);
       if (!ok) throw new Error('「' + unit + '」沒有加進會辦單位');
       await sleep(250);
       // 等這次加入觸發的 PostBack 完全結束、左邊樹重建完成，再處理下一個會辦對象
@@ -756,6 +783,8 @@
       }
     }, true);
     await sleep(1500); // 讓簽核視窗初始化完
+    const prevAlert = anySystemAlert();
+    const prevAlertText = prevAlert ? prevAlert.alertText : '';
     const auto = await trustedClickOk(f);
     if (auto.ok) markSubmitting();
     const what = `${evn} → ${user}`;
@@ -772,8 +801,21 @@
     } else {
       window.postMessage({ type: 'GW_ARCHIVE_ASK', msg: `${note}已核對（${what}）並自動按下「確定」，憑證簽章送出中…` }, '*');
     }
-    const gone = await waitFor(() => !sendNextFrame(), 5 * 60 * 1000, 150);
-    if (!gone) throw new Error('「線上簽核傳送」還開著，沒有送出。要送出請按「確定」；不要就按「離開」');
+    // 同時偵測按下確定後公文系統跳出的錯誤提示窗（如 P11 讀卡失敗、憑證錯誤），不必乾等 5 分鐘
+    const waitRes = await waitFor(() => {
+      if (!sendNextFrame()) return { done: true };
+      const al = anySystemAlert();
+      if (al && al.alertText && al.alertText !== prevAlertText) return { alert: al.alertText };
+      return null;
+    }, 5 * 60 * 1000, 150);
+    if (waitRes && waitRes.alert) {
+      if (submittingNotified) {
+        submittingNotified = false;
+        window.postMessage({ type: 'GW_ARCHIVE_CANCELLED' }, '*');
+      }
+      throw new Error('傳送時公文系統說「' + waitRes.alert + '」，已安全暫停');
+    }
+    if (!waitRes) throw new Error('「線上簽核傳送」還開著，沒有送出。要送出請按「確定」；不要就按「離開」');
     if (!pressedOk) throw new Error('已離開「線上簽核傳送」，這份公文沒有送出');
     return what;
   }
@@ -833,6 +875,41 @@
   }
   window.__gwAltCaseNo = altCaseNo; // 給測試用
 
+  // 讀取便簽目前的決行層級文字（第一層決行／第二層決行／第三層決行），給自動決行安全閘門核對
+  function readCurrentLevel() {
+    try {
+      const sel = document.getElementById('decisionSelector');
+      if (sel && /第[一二三]層決行/.test(String(sel.value || ''))) return String(sel.value).trim();
+    } catch (e) { /* ignore */ }
+    const docs = [document];
+    for (let i = 0; i < window.frames.length; i++) {
+      try { docs.push(window.frames[i].document); } catch (e) { /* ignore */ }
+    }
+    for (const d of docs) {
+      const el = d.querySelector && d.querySelector('#決行層級, [id*="決行層級"]');
+      const m = el && (el.textContent || '').match(/第[一二三]層決行/);
+      if (m) return m[0];
+    }
+    return '';
+  }
+  function checkSendSignTarget(evn, user, job, pageLevel) {
+    const allowDecision = !!(job && job.allowDecisionSend);
+    if (/^退回/.test(evn)) return '傳送方式是「退回」，為安全起見請自己確認後再按確定';
+    if (/^決行/.test(evn)) {
+      if (job && job.reviewKind === 'co') return '傳送方式是「決行」，但這筆用的是會辦意見，為安全起見請自己確認後再按確定';
+      if (/發文/.test(evn)) return '傳送方式是「' + evn + '」，為避免誤發文請自己確認後再按確定';
+      if (!allowDecision) return '傳送方式是「決行」：為避免誤決行，請自己確認按確定（處室主任若常做第二層決行，可在「我的設定」勾選「允許第二層自動決行」）';
+      const curLevel = String(pageLevel || (job && job.level) || '').trim();
+      if (curLevel && curLevel !== '第二層決行') {
+        return '傳送方式是「決行」，但這份公文不是「第二層決行」（目前為「' + curLevel + '」），為避免誤決行請自己確認後再按確定';
+      }
+      return '';
+    }
+    if (!/^(陳核|會辦|核稿)/.test(evn)) return '傳送方式是「' + (evn || '空白') + '」，不是陳核／會辦／核稿，請自己確認後傳送';
+    return !user ? '傳送對象是空的，請自己選好後傳送' : '';
+  }
+  window.__gwCheckSendSign = checkSendSignTarget; // 給測試用
+
   // 簽辦填好後的「傳送」：系統預設的陳核／會辦對象，對象不能空白
   // 2026-12-22 安全護欄：遇 306 分類號未立案或任何「儲存失敗」立刻安全煞車，絕不自動重填案次號連續撞擊第 2 次存檔，
   // 避免踩到公文系統後端交易競態；僅「檔號不可為空白（406）」尚未寫入伺服器時允許安全重填檔號 1 次。
@@ -865,16 +942,7 @@
       await waitFor(() => !inPostBack(window), 8000);
       await sleep(1000);
     };
-    const allowDecision = !!(job && job.allowDecisionSend);
-    const check = (evn, user) => {
-      if (/^退回/.test(evn)) return '傳送方式是「退回」，為安全起見請自己確認後再按確定';
-      if (/^決行/.test(evn)) {
-        if (!allowDecision) return '傳送方式是「決行」：為避免誤決行，請自己確認按確定（處室主任若常做第二層決行，可在「我的設定」勾選「允許第二層自動決行」）';
-        return '';
-      }
-      if (!/^(陳核|會辦|核稿)/.test(evn)) return '傳送方式是「' + (evn || '空白') + '」，不是陳核／會辦／核稿，請自己確認後傳送';
-      return !user ? '傳送對象是空的，請自己選好後傳送' : '';
-    };
+    const check = (evn, user) => checkSendSignTarget(evn, user, job, readCurrentLevel());
     for (;;) {
       // 前面幾步（會辦單位、檔號）可能還在跟伺服器來回，等系統完全閒置再存，避免競態
       await waitFor(() => !inPostBack(window), 8000);

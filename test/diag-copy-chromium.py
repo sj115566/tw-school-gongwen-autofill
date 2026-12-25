@@ -18,7 +18,7 @@ BTN = 'button:has-text("複製問題資訊")'
 
 
 def main():
-    with tempfile.TemporaryDirectory() as profile, sync_playwright() as p:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(profile, channel='chromium', headless=True, args=[
             f'--disable-extensions-except={EXT}', f'--load-extension={EXT}'])
         try:

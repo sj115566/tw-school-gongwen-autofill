@@ -53,6 +53,9 @@
   // ---------- 2. 文字整理 ----------
   function cleanText(s) {
     return String(s)
+      // 有些公文 PDF 的「月」「日」「一」是康熙部首字（⽉⽇⼀），長得一樣但日期與編號會讀不到
+      .replace(/[\u2F00-\u2FDF]/g, (c) => c.normalize('NFKC'))
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
       .replace(/ /g, ' ')
       .replace(/[ \t]{2,}/g, ' ')
       .trim();
@@ -700,26 +703,65 @@
   function rocToDate(y, m, d) {
     let yy = Number(y);
     if (yy < 1911) yy += 1911;
-    const dt = new Date(yy, Number(m) - 1, Number(d), 23, 59, 59);
-    return isNaN(dt) ? null : dt;
+    const mo = Number(m);
+    const da = Number(d);
+    if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+    const dt = new Date(yy, mo - 1, da, 23, 59, 59);
+    if (isNaN(dt) || dt.getMonth() !== mo - 1 || dt.getDate() !== da) return null;
+    return dt;
   }
   const pad = (n) => String(n).padStart(2, '0');
   const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
+  // 把省略的月份、年份補齊：「1月8、9日」「1月8日至10日」「翌年1月5日」
+  function expandDateText(raw) {
+    let s = cleanText(raw)
+      .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/／/g, '/');
+    let prev;
+    do {
+      prev = s;
+      s = s
+        .replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*[、及和與](?=(?:\d{1,2}[、及和與])*\d{1,2}\s*日)/g, '$1月$2日、$1月')
+        .replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日((?:[（(][^）)]{1,6}[）)])?)\s*[、及和與至到~～\-－—–]\s*(\d{1,2})\s*日/g, '$1月$2日$3、$1月$4日');
+    } while (s !== prev);
+    return s
+      .replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日([^，。；;\n]{0,15}?)同(?:年)?同?月\s*(\d{1,2})\s*日/g, '$1月$2日$3$1月$4日')
+      .replace(/(\d{2,4})\s*年\s*(\d{1,2}\s*月\s*\d{1,2}\s*日[^，。；;\n]{0,15}?)[翌次隔]年\s*(?=\d)/g, (_, y, mid) => `${y}年${mid}${Number(y) + 1}年`);
+  }
+  // 沒寫年份的「M月D日」：比基準日早超過半年（如 12 月公文寫「1月15日前報名」）自動當作隔年
+  function resolveNoYearDate(baseYear, m, d, refDate) {
+    let dt = rocToDate(baseYear, m, d);
+    if (!dt) return null;
+    if (refDate && refDate.getTime() - dt.getTime() > 180 * 86400000) {
+      const next = rocToDate(baseYear + 1, m, d);
+      if (next) dt = next;
+    }
+    return dt;
+  }
+  const RE_REF_DATE_CLAUSE = /依據|字第|號函|諒達|計達/;
+
   function guessDisableTime(g, now = new Date(), fallbackDays = 21) {
-    const docDate = (g.date.match(/(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/) || []);
+    const cleanDate = cleanText((g && g.date) || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    const docDate = (cleanDate.match(/(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/) || cleanDate.match(/(\d{2,4})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{1,2})/) || []);
     const baseYear = docDate[1] ? Number(docDate[1]) : now.getFullYear() - 1911;
-    const texts = [g.subject];
-    for (const k of Object.keys(g.paragraphs || {})) {
+    const issued = docDate[1] ? rocToDate(docDate[1], docDate[2], docDate[3]) : null;
+    const refDate = issued || now;
+    const texts = [(g && g.subject) || ''];
+    for (const k of Object.keys((g && g.paragraphs) || {})) {
       for (const p of g.paragraphs[k]) if (!/^[一二三四五六七八九十]+、\s*依據/.test(p.text)) texts.push(p.text);
     }
-    const all = texts.join('\n');
     const dates = [];
-    let m;
-    const re1 = /(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g;
-    while ((m = re1.exec(all))) dates.push(rocToDate(m[1], m[2], m[3]));
-    const re2 = /(?<![\d年])(\d{1,2})\s*月\s*(\d{1,2})\s*日/g;
-    while ((m = re2.exec(all))) dates.push(rocToDate(baseYear, m[1], m[2]));
+    for (const clause of expandDateText(texts.join('\n')).split(/[，。；;\n]/)) {
+      if (!clause || RE_REF_DATE_CLAUSE.test(clause)) continue;
+      let m;
+      const re1 = /(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g;
+      while ((m = re1.exec(clause))) dates.push(rocToDate(m[1], m[2], m[3]));
+      const reSlash = /(?<![\d./])(1\d{2}|20\d{2})([./])(\d{1,2})\2(\d{1,2})(?!\d|[./]\d)/g;
+      while ((m = reSlash.exec(clause))) dates.push(rocToDate(m[1], m[3], m[4]));
+      const re2 = /(?<![\d年])(\d{1,2})\s*月\s*(\d{1,2})\s*日/g;
+      while ((m = re2.exec(clause))) dates.push(resolveNoYearDate(baseYear, m[1], m[2], refDate));
+    }
     const valid = dates.filter((d) => d && d > now);
     if (valid.length) {
       const max = new Date(Math.max(...valid.map((d) => d.getTime())));
@@ -728,7 +770,6 @@
     const d = new Date(now.getTime() + fallbackDays * 86400000);
     const out = { value: fmt(d), reason: `公文內沒有未來日期，預設 ${fallbackDays} 天後下架` };
     // 發文日之後的日期都過了＝活動或報名可能已截止；發文日以前的多半是引用別的公文，不算
-    const issued = docDate[1] ? rocToDate(docDate[1], docDate[2], docDate[3]) : null;
     const passed = issued ? dates.filter((x) => x && x > issued) : [];
     if (passed.length) {
       const last = new Date(Math.max(...passed.map((x) => x.getTime())));
@@ -1128,8 +1169,8 @@
     return '';
   }
   // ---------- 12. 純本機組裝 Google 日曆新增連結（免 API 權限、免登入） ----------
-  function parseCalDateTime(raw, baseRocYear) {
-    const s = String(raw || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
+  function parseCalDateTime(raw, baseRocYear, baseDocDate) {
+    const s = cleanText(raw || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/／/g, '/').replace(/\s+/g, '');
     const dm = s.match(/(\d{2,4})年(\d{1,2})月(\d{1,2})日/) || s.match(/(\d{2,4})[/.](\d{1,2})[/.](\d{1,2})/);
     let y = 0, mo = 0, d = 0;
     if (dm) {
@@ -1140,9 +1181,12 @@
     } else {
       const m2 = s.match(/(?<!\d)(\d{1,2})月(\d{1,2})日/);
       if (!m2) return null;
-      y = baseRocYear ? (baseRocYear < 1911 ? baseRocYear + 1911 : baseRocYear) : new Date().getFullYear();
+      const baseY = baseRocYear ? (baseRocYear < 1911 ? baseRocYear + 1911 : baseRocYear) : new Date().getFullYear();
       mo = Number(m2[1]);
       d = Number(m2[2]);
+      const resolved = resolveNoYearDate(baseY, mo, d, baseDocDate || null);
+      if (!resolved) return null;
+      y = resolved.getFullYear();
     }
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
     const p2 = (n) => String(n).padStart(2, '0');
@@ -1163,6 +1207,10 @@
     if (rangeM) {
       st = parseClock(rangeM[1], false);
       en = parseClock(rangeM[2], st && st.hh >= 12);
+      // 跨中午未標下午（如「上午9時至1時」）：結束比開始早且未寫上午／凌晨，自動當下午
+      if (st && en && en.hh < st.hh && en.hh >= 1 && en.hh <= 11 && !/上午|凌晨/.test(rangeM[2])) {
+        en = { hh: en.hh + 12, mm: en.mm };
+      }
     } else {
       const single = s.match(/((?:上午|下午|中午|晚上)?\d{1,2}[時:點](?:\d{1,2}分?)?)/);
       if (single) {
@@ -1184,27 +1232,29 @@
   }
   function buildCalendarUrl(g, meta = {}) {
     const obj = g || {};
-    const mDate = String(obj.date || meta.date || '').match(/(\d{2,4})年/);
+    const rawDocDate = cleanText(obj.date || meta.date || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    const mDate = rawDocDate.match(/(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/) || rawDocDate.match(/(\d{2,4})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{1,2})/) || rawDocDate.match(/(\d{2,4})\s*年/);
     const baseRocYear = mDate ? Number(mDate[1]) : (new Date().getFullYear() - 1911);
+    const baseDocDate = (mDate && mDate[2] && mDate[3]) ? rocToDate(mDate[1], mDate[2], mDate[3]) : null;
     const allTexts = [];
     if (obj.paragraphs && obj.paragraphs['會議資訊']) {
       for (const p of obj.paragraphs['會議資訊']) if (p && p.text) allTexts.push(p.text);
     }
     const timeLine = allTexts.find((x) => /^(?:開會時間|時間|日期)[：:]/.test(x)) || '';
     const locLine = allTexts.find((x) => /^(?:開會地點|地點)[：:]/.test(x)) || '';
-    let dt = timeLine ? parseCalDateTime(timeLine, baseRocYear) : null;
+    let dt = timeLine ? parseCalDateTime(timeLine, baseRocYear, baseDocDate) : null;
     if (!dt && obj.paragraphs) {
       for (const k of Object.keys(obj.paragraphs)) {
         for (const p of obj.paragraphs[k] || []) {
           const txt = (p && p.text) || '';
           if (/依據|報名|截止|收件|繳交|發文/.test(txt) && !/開會|研習|說明會|舉辦|辦理|訂於/.test(txt)) continue;
-          const tryDt = parseCalDateTime(txt, baseRocYear);
+          const tryDt = parseCalDateTime(txt, baseRocYear, baseDocDate);
           if (tryDt) { dt = tryDt; break; }
         }
         if (dt) break;
       }
     }
-    if (!dt && (obj.subject || meta.subject)) dt = parseCalDateTime(obj.subject || meta.subject, baseRocYear);
+    if (!dt && (obj.subject || meta.subject)) dt = parseCalDateTime(obj.subject || meta.subject, baseRocYear, baseDocDate);
     if (!dt) return null;
     const text = (obj.subject ? buildTitle(obj) : '') || meta.subject || '公文行程';
     const location = locLine ? locLine.replace(/^(?:開會地點|地點)[：:]\s*/, '').trim().slice(0, 120) : '';
@@ -1295,7 +1345,7 @@
     let a11yHtml = '';
     try {
       if (obj.subject || (bodySecs.length && obj.paragraphs)) {
-        a11yHtml = buildHtml(obj, obj.links || [], { includeSubject: true });
+        a11yHtml = buildHtml(obj, { includeSubject: true, links: obj.links || [] });
       }
     } catch (e) { a11yHtml = ''; }
     if (!a11yHtml) a11yHtml = htmlBody;

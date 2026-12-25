@@ -135,6 +135,15 @@ button { font: inherit; cursor: pointer; }
 .co-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .co-row .btn { margin-bottom: 4px; }
 .co.off .co-rows, .co.off .co-act { display: none; }
+/* 會辦／核稿意見：用公文系統上那顆按鈕的紫色 */
+.card h2 .no.rv { background: #6d28d9; color: #fff; }
+.rv-body { display: grid; gap: 22px; }
+.rv-body[hidden] { display: none; }
+.rv-group { display: grid; gap: 12px; }
+.rv-group h3 { margin: 0; font-size: var(--fs-md); }
+.rv-group h3 small { font-weight: 400; color: var(--ink-2); font-size: var(--fs-xs); }
+.rv-row { border-left-color: #6d28d9; }
+.rv-row textarea { min-height: 0; }
 .tips { background: var(--blue-soft); border-radius: 12px; padding: 14px 18px; font-size: var(--fs-sm); }
 .tips ul, .tips ol { margin: 6px 0 0; padding-left: 1.35em; display: grid; gap: 4px; }
 .tips .row-act { margin-top: 10px; }
@@ -234,7 +243,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
   .video-btn { white-space: normal; text-align: center; border-radius: 14px; }
 }
 .welcome-cta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 0; }
-.tut-video-row { margin: 8px 0 2px; }
+.tut-video-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 2px; }
 </style>
 </head>
 <body>
@@ -246,7 +255,8 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
     </div>
     <div class="top-act">
       <button type="button" class="update-btn" id="check-update" title="按一下馬上向 Chrome 商店檢查並取得最新版本"><span class="upd-ic" aria-hidden="true">🔄</span><span class="upd-lbl">檢查更新</span><span class="upd-tag" id="upd-tag">拿最新版</span></button>
-      <a class="video-btn on-dark" id="hdr-video" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer" title="觀看 5 步驟完整使用教學影片（YouTube）">▶ 教學影片</a>
+      <a class="video-btn on-dark" id="hdr-video" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer" title="第一集：5 步驟完整使用教學，從安裝到上手（YouTube）">▶ 教學影片</a>
+      <a class="video-btn on-dark" id="hdr-video2" href="https://youtu.be/OOhAHfDaQBc" target="_blank" rel="noopener noreferrer" title="第二集：批次歸檔、主任會辦、一鍵轉寄等六個新功能，約 4 分鐘（YouTube）">▶ 第二集・新功能</a>
       <button type="button" class="theme-btn" id="help-open" title="常見問題 Q&A 與本版更新亮點">❓ 幫助</button>
       <a class="theme-btn" id="hdr-feedback" href="https://cagoooo.github.io/Akai/wish/" target="_blank" rel="noopener noreferrer" title="前往阿凱老師的許願池回報問題或許願新功能">💬 使用回饋</a>
       <button type="button" class="theme-btn" id="tour-open">🧭 導覽教學</button>
@@ -277,7 +287,8 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
     </ol>
     <p class="pin-tip">📌 <b>超實用小步驟：</b>點 Chrome 右上角「🧩 拼圖」圖示 → 找到「公文自動填入」按旁邊的「📌 釘選」，以後點工具列圖示就能一秒回來改範本或按「檢查更新」拿最新版。</p>
     <div class="welcome-cta">
-      <a class="video-btn" id="welcome-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer">▶ 先看 5 步驟教學影片（一鍵簽辦／歸檔／送校網）</a>
+      <a class="video-btn" id="welcome-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer" title="第一集：5 步驟完整使用教學，從安裝到上手（YouTube）">▶ 第一集・5 步驟上手</a>
+      <a class="video-btn" id="welcome-video2-link" href="https://youtu.be/OOhAHfDaQBc" target="_blank" rel="noopener noreferrer" title="第二集：批次歸檔、主任會辦、一鍵轉寄等六個新功能，約 4 分鐘（YouTube）">▶ 第二集・六個新功能</a>
       <span class="hint" style="margin:0">填好按最下面的「💾 儲存並套用」，立刻就能前往公文系統開工！</span>
     </div>
   </div>
@@ -387,9 +398,31 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
         </div>
       </section>
 
+      <section class="card" id="sec-rv" aria-labelledby="h-rv">
+        <h2 id="h-rv"><span class="no rv" aria-hidden="true">✍</span>我的會辦／核稿意見（處室主任用，選填）</h2>
+        <p class="hint">受會、會核公文列上紫色「✍ 會辦」選單裡的意見。跟上面的擬辦範本分開放，主任自己承辦的範本就不會混在一起。</p>
+        <label class="opt-chk">
+          <input type="checkbox" id="review-on">
+          <span><b>紫色「✍ 會辦」選單只顯示我在這一區設定的意見</b><small>打勾後會先帶出原本的四個意見，可以改、可以刪、可以加。「填好後自動傳送」一樣預設不勾，讓您看過再送</small></span>
+        </label>
+        <p class="hint" id="rv-off-hint">目前沒有使用這一區，紫色選單維持原本的樣子：四個內建意見，加上您的擬辦範本。</p>
+        <div id="rv-body" class="rv-body" hidden>
+          <div class="rv-group" role="group" aria-labelledby="h-rv-co">
+            <h3 id="h-rv-co">會辦意見 <small>別的處室承辦，會辦到您這裡時用</small></h3>
+            <div class="tpl-list" id="rv-co"></div>
+            <div class="row-act"><button class="btn" type="button" id="rv-add-co">＋ 新增會辦意見</button></div>
+          </div>
+          <div class="rv-group" role="group" aria-labelledby="h-rv-check">
+            <h3 id="h-rv-check">核稿意見 <small>自己處室的公文，陳核到您這裡時用</small></h3>
+            <div class="tpl-list" id="rv-check"></div>
+            <div class="row-act"><button class="btn" type="button" id="rv-add-check">＋ 新增核稿意見</button></div>
+          </div>
+        </div>
+      </section>
+
       <section class="card" id="sec-io" aria-labelledby="h-io">
         <h2 id="h-io"><span class="no">4</span>快速套用、備份與分享（選用）</h2>
-        <p class="hint">各組組長可點下方一鍵套用對應職稱與常用擬辦範本（保留貴校校網網址）；也能「匯出設定檔」分享給同校同事或換電腦一鍵匯入。</p>
+        <p class="hint">各組組長可點下方一鍵套用對應職稱與常用擬辦範本（保留貴校校網網址）；處室主任的範例會放進上面的「我的會辦／核稿意見」，不會換掉您的擬辦範本；也能「匯出設定檔」分享給同校同事或換電腦一鍵匯入。</p>
         <div class="row-act">
           <button class="btn" type="button" id="apply-chief" hidden>⚡ 一鍵套用資訊組長範例</button>
           <button class="btn" type="button" data-role-preset="teaching">📚 教學組長範例</button>
@@ -424,7 +457,8 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
         <h2 id="h-fb"><span class="no">5</span>使用回饋與許願池</h2>
         <p class="hint" style="margin:0 0 10px">使用上有卡關、發現某校公文格式對不上，或是有超想要的新功能？歡迎直接到 <b>阿凱老師教育科技創新專區・許願池</b> 留言回饋，讓全桃園的組長與主任一起越用越順～</p>
         <div class="row-act">
-          <a class="video-btn" id="fb-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer">▶ 觀看使用教學影片</a>
+          <a class="video-btn" id="fb-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer">▶ 第一集・5 步驟上手</a>
+          <a class="video-btn" id="fb-video2-link" href="https://youtu.be/OOhAHfDaQBc" target="_blank" rel="noopener noreferrer">▶ 第二集・六個新功能</a>
           <a class="btn pri" id="fb-wish-link" href="https://cagoooo.github.io/Akai/wish/" target="_blank" rel="noopener noreferrer">💬 前往許願池／填寫回饋</a>
           <button class="btn" type="button" id="copy-feedback-tpl">📋 複製回報小模板（含版本號）</button>
           <button class="btn" type="button" id="copy-store-url">🔗 複製商店安裝網址</button>
@@ -550,7 +584,8 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
       <div class="help-fb">
         <span>💬 <b>想看示範影片、找不到解答，或想許願新功能？</b></span>
         <span style="display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center">
-          <a class="video-btn sm" id="help-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer">▶ 教學影片</a>
+          <a class="video-btn sm" id="help-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer">▶ 第一集・5 步驟上手</a>
+          <a class="video-btn sm" id="help-video2-link" href="https://youtu.be/OOhAHfDaQBc" target="_blank" rel="noopener noreferrer">▶ 第二集・六個新功能</a>
           <a class="btn sm pri" id="help-wish-link" href="https://cagoooo.github.io/Akai/wish/" target="_blank" rel="noopener noreferrer">前往許願池 →</a>
         </span>
       </div>
@@ -564,7 +599,8 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
     <h3 id="tut-title"></h3>
     <p id="tut-desc"></p>
     <div class="tut-video-row">
-      <a class="video-btn sm" id="tut-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer">▶ 看 5 步驟使用教學影片（YouTube）</a>
+      <a class="video-btn sm" id="tut-video-link" href="https://youtu.be/HjLUcOu5ylQ" target="_blank" rel="noopener noreferrer" title="第一集：5 步驟完整使用教學，從安裝到上手（YouTube）">▶ 第一集・5 步驟上手</a>
+      <a class="video-btn sm" id="tut-video2-link" href="https://youtu.be/OOhAHfDaQBc" target="_blank" rel="noopener noreferrer" title="第二集：批次歸檔、主任會辦、一鍵轉寄等六個新功能，約 4 分鐘（YouTube）">▶ 第二集・六個新功能</a>
     </div>
     <div class="tut-nav">
       <div class="tut-dots" id="tut-dots"></div>

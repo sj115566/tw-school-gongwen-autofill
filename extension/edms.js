@@ -155,6 +155,16 @@
       .panel h2 { font-size: 15px; font-weight: 800; margin: 0; color: #14532d; }
       .panel-x { border: 0; background: #eef5f0; color: #2f553c; border-radius: 6px; padding: 2px 7px; font-size: 13px; }
       .panel-x:hover { background: #dbece0; color: #14532d; }
+      .panel-tabs { flex: none; display: flex; gap: 6px; margin: 0 0 8px; }
+      .panel-tabs[hidden] { display: none; }
+      .ptab { flex: 1; border: 1px solid #c9d8cd; background: #f4f8f5; color: #2f553c; border-radius: 8px; padding: 5px 8px; font-size: 12.5px; font-weight: 700; }
+      .ptab:hover { background: #e2eee4; }
+      .ptab.active { background: #167942; border-color: #167942; color: #fff; }
+      .ptab.review.active { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+      .rv-group { font-size: 12px; font-weight: 700; color: #6d28d9; margin: 6px 0 4px; padding-left: 2px; }
+      .rv-group:first-child { margin-top: 0; }
+      .tpl.rv { background: #f5f3ff; border-color: #ddd6fe; }
+      .tpl.rv:hover { background: #ede9fe; border-color: #7c3aed; }
       .cls { flex: none; display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13px; }
       .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
         scrollbar-width: thin; scrollbar-color: #86b898 #edf4ef; }
@@ -215,9 +225,13 @@
             <h2>✍ 簽辦範本（自動填便簽）</h2>
             <button class="panel-x" type="button" aria-label="關閉簽辦範本">✕</button>
           </div>
+          <div class="panel-tabs" role="tablist" hidden>
+            <button class="ptab active" type="button" role="tab" data-tab="sign" aria-selected="true">✍ 擬辦範本</button>
+            <button class="ptab review" type="button" role="tab" data-tab="review" aria-selected="false">🟣 會辦／核稿意見</button>
+          </div>
           <div class="cls" role="radiogroup" aria-label="檔號"></div>
           <div class="list"></div>
-          <label class="note"><input type="checkbox" class="auto"> 填好後自動傳送（陳核／會辦，系統會先儲存）</label>
+          <label class="note"><input type="checkbox" class="auto"> <span class="auto-label">填好後自動傳送（陳核／會辦／核稿，系統會先儲存）</span></label>
         </div>
         <button class="fab fab-sign" type="button" aria-expanded="false" title="點這裡開啟一鍵簽辦範本，自動填好檔號、決行層級與便簽內容">
           <span class="fab-icon" aria-hidden="true">⚡</span>
@@ -403,8 +417,30 @@
 
   // 範本、檔號來自每位組長自己的設定（讀完設定才畫；設定頁改了會即時更新）
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  let panelTab = 'sign'; // 'sign' 擬辦範本 | 'review' 我的會辦／核稿意見
+  let savedSignAutoSend = true;
+  let reviewItems = [];
+  function syncAutoCheckbox() {
+    const cb = $('.auto');
+    const lbl = $('.auto-label');
+    if (lbl) lbl.textContent = `填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}，系統會先儲存）`;
+    if (cb) cb.checked = panelTab === 'review' ? false : savedSignAutoSend;
+  }
   function renderLists() {
-    if (!globalThis.GW_CONFIGURED) {
+    const mine = globalThis.GW_REVIEW_TEMPLATES || null;
+    const hasReview = !!(mine && ((mine.co && mine.co.length) || (mine.check && mine.check.length)));
+    if (!hasReview && panelTab === 'review') panelTab = 'sign';
+    const tabsEl = $('.panel-tabs');
+    if (tabsEl) {
+      tabsEl.hidden = !hasReview;
+      for (const b of tabsEl.querySelectorAll('.ptab')) {
+        const on = b.dataset.tab === panelTab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      }
+    }
+    syncAutoCheckbox();
+    if (!globalThis.GW_CONFIGURED && !hasReview) {
       fabBadge.textContent = '待設定';
       fabBadge.classList.add('warn');
       $('.cls').innerHTML = '';
@@ -413,10 +449,20 @@
     }
     fabBadge.textContent = '快速';
     fabBadge.classList.remove('warn');
+    $('.cls').innerHTML = C.map((c, i) => `<label><input type="radio" name="cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('');
+    if (panelTab === 'review' && hasReview) {
+      reviewItems = [...(mine.co || []), ...(mine.check || [])];
+      const groupHead = (i) => (i === 0 || reviewItems[i].kind !== reviewItems[i - 1].kind
+        ? `<div class="rv-group">${reviewItems[i].kind === 'co' ? '會辦意見' : '核稿意見'}</div>` : '');
+      $('.list').innerHTML = reviewItems.map((t, i) =>
+        `${groupHead(i)}<button class="tpl rv" type="button" data-rv-i="${i}">${esc(t.label)}<small>內容：${esc(t.text.split('\n').join(' '))}｜${esc(t.level)}</small></button>`).join('') +
+        '<button class="tpl gw-email-here" type="button"><small>✉ 轉寄此件 Email（純本機・Alt+Shift+E）</small></button>' +
+        '<button class="tpl gw-setup" type="button"><small>⚙ 修改會辦／核稿意見與檔號</small></button>';
+      return;
+    }
     const subj = readSubjectHint();
     const rec = globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, subj) : null;
     const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
-    $('.cls').innerHTML = C.map((c, i) => `<label><input type="radio" name="cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('');
     $('.list').innerHTML = (rec ? `<div class="rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : '') +
       T.map((t, i) => `<button class="tpl${rec && rec.index === i ? ' rec' : ''}" type="button" data-i="${i}">${rec && rec.index === i ? '<span class="rec-pill">推薦</span>' : ''}${esc(t.label)}<small>內容：${esc(t.text.split('\n').join(' '))}｜${esc(t.level)}${esc(coTag(t))}</small></button>`).join('') +
       '<button class="tpl gw-email-here" type="button"><small>✉ 轉寄此件 Email（純本機・Alt+Shift+E）</small></button>' +
@@ -635,13 +681,22 @@
     if (e.key === 'Escape') {
       if (panel.classList.contains('open')) setPanelOpen(false);
       const eb = shadow.querySelector('.email-back');
-      if (eb) eb.remove();
+      if (eb) {
+        const x = eb.querySelector('.em-x');
+        if (x) x.click(); else eb.remove();
+      }
     } else if (e.altKey && e.shiftKey && (e.key === 'E' || e.key === 'e')) {
       e.preventDefault();
       requestEmailFromEdms();
     }
   });
   shadow.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('.ptab');
+    if (tabBtn && tabBtn.dataset.tab) {
+      panelTab = tabBtn.dataset.tab;
+      renderLists();
+      return;
+    }
     if (e.target.closest('.gw-email-here')) {
       requestEmailFromEdms();
       return;
@@ -652,8 +707,16 @@
     }
     const b = e.target.closest('.tpl');
     if (!b) return;
-    const t = T[Number(b.dataset.i)];
-    if (!t || !C.length) return;
+    const isRv = b.dataset.rvI !== undefined;
+    const t = isRv ? reviewItems[Number(b.dataset.rvI)] : T[Number(b.dataset.i)];
+    if (!t) return;
+    if (!C.length) {
+      panel.classList.remove('open');
+      fab.setAttribute('aria-expanded', 'false');
+      openFix({ field: 'cls', msg: '還沒設定檔號，請先到「⚙ 我的設定」填寫常用分類號' });
+      say('⚠ 還沒設定檔號（已開啟「⚙ 我的設定」並框出檔號欄位）', true, 0);
+      return;
+    }
     const cls = (shadow.querySelector('input[name=cls]:checked') || {}).value || C[0].cls;
     const c = C.find((x) => x.cls === cls) || C[0];
     panel.classList.remove('open');
@@ -666,11 +729,20 @@
       return;
     }
     const autoSend = $('.auto').checked;
-    try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ }
-    run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
+    // 「自動傳送」的記憶只給擬辦範本用；會辦／核稿意見預設不勾，不改動主辦設定
+    if (!isRv) {
+      savedSignAutoSend = autoSend;
+      try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ }
+    }
+    run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], reviewKind: isRv ? (t.kind || '') : '', label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
   });
   // 「自動傳送」預設打勾（使用者 2026-11-06 要求一次到位），記住上次的選擇
-  try { chrome.storage.local.get('signAutoSend').then((r) => { $('.auto').checked = r.signAutoSend !== false; }); } catch (e) { $('.auto').checked = true; }
+  try {
+    chrome.storage.local.get('signAutoSend').then((r) => {
+      savedSignAutoSend = r.signAutoSend !== false;
+      syncAutoCheckbox();
+    });
+  } catch (e) { savedSignAutoSend = true; syncAutoCheckbox(); }
 
   // 監聽「檔號設定」視窗一鍵存入的請求
   window.addEventListener('message', async (ev) => {
@@ -702,6 +774,7 @@
         uiButtons: prev && prev.uiButtons ? prev.uiButtons : undefined,
         emailGroups: prev && Array.isArray(prev.emailGroups) ? prev.emailGroups : undefined,
         allowDecisionSend: !!(prev && prev.allowDecisionSend),
+        reviewTemplates: (prev && prev.reviewTemplates) || undefined,
         classes: baseClasses,
         templates: (prev && Array.isArray(prev.templates) && prev.templates.length) ? prev.templates : defTpls,
         updatedAt: new Date().toISOString(),

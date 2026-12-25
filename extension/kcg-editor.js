@@ -543,6 +543,7 @@
       .fab.review { background: #6d28d9; }
       .panel.review { border-color: #6d28d9; }
       .panel.review .tpl { border-color: #ddd6fe; background: #f5f3ff; }
+      .rv-group { font-size: 13px; font-weight: 700; color: #5b21b6; margin: 8px 0 4px; }
       .panel.review .tpl:hover { background: #ede9fe; }
       .panel.review .tpl small { color: #5b21b6; }
       .toast { display: none; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #14532d; color: #fff; font-size: 13px; max-width: 340px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
@@ -598,7 +599,11 @@
         T.push(item);
       }
     };
-    if (isReview) {
+    const mine = isReview ? globalThis.GW_REVIEW_TEMPLATES : null;
+    if (mine) {
+      // 設定過「我的會辦／核稿意見」：只顯示那一區；兩組可以有同名的意見，不去重複
+      T.push(...mine.co, ...mine.check);
+    } else if (isReview) {
       pushUnique(REVIEW_QUICK_TPLS);
       pushUnique(baseT.filter(isReviewEligibleTpl));
     } else {
@@ -637,7 +642,13 @@
     }
     if (tplBox) {
       tplBox.textContent = '';
-      T.forEach((t) => {
+      T.forEach((t, i) => {
+        if (mine && (i === 0 || t.kind !== T[i - 1].kind)) {
+          const head = document.createElement('div');
+          head.className = 'rv-group';
+          head.textContent = t.kind === 'co' ? '會辦意見（一律不自動送出）' : '核稿意見';
+          tplBox.append(head);
+        }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'tpl';
@@ -673,10 +684,11 @@
           const cls = picked ? picked.value : ((C[0] && C[0].cls) || '');
           const cObj = C.find((x) => x.cls === cls) || C[0] || { cls: '', caseNo: '1' };
           const hasUnresolvedPlaceholder = /\{[^}]+\}/.test(tplText);
-          const autoSend = hasUnresolvedPlaceholder ? false : !!(autoCb && autoCb.checked);
+          // 會辦意見一律不自動送出：受會案件要由主管自己按「會畢」
+          const autoSend = hasUnresolvedPlaceholder || t.kind === 'co' ? false : !!(autoCb && autoCb.checked);
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
           runKcgSign(isReview
-            ? { docNo: doSno, label: t.label, text: t.text, autoSend, mode: 'review' }
+            ? { docNo: doSno, label: t.label, text: t.text, reviewKind: t.kind || '', autoSend, mode: 'review' }
             : { docNo: doSno, label: t.label, text: tplText, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend, hasUnresolvedPlaceholder, mode: 'sign' });
         });
         tplBox.append(btn);

@@ -65,6 +65,7 @@
    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
    ```
 3. **永遠不要自動幫使用者按校網的「儲存／發布」按鈕**，讓老師最後確認畫面再送出。
+4. **XOOPS 的 `page_id` 不要用猜的**：同一間學校每個處室的編號都不同，各校也不一樣。查不到就打開該校的公告頁，讓 `school-news-fab.js` 從頁面上找，不然公告可能發到別的處室。
 
 ---
 

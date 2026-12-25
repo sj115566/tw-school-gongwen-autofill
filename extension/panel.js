@@ -266,6 +266,15 @@
   if (CMS && CMS.customizeUi) CMS.customizeUi(root, ui);
 
   let state = null; // { g, attachments:[{file, name, include, isMain}], links:[{url,label,include}] }
+  let filling = false;
+  let leftNssForm = false;
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ui.drawer.classList.contains('open')) {
+      ui.drawer.classList.remove('open');
+      if (ui.launcher && ui.launcher.focus) { try { ui.launcher.focus(); } catch (err) { /* ignore */ } }
+    }
+  });
 
   const isCtxInvalid = (err) => {
     try { if (hasChromeStorage && (!chrome || !chrome.runtime || !chrome.runtime.id)) return true; } catch (e) { return true; }
@@ -679,7 +688,8 @@
         act.append(btn, picker);
         ui.files.append(w, act);
       }
-      if ((fileA11y.perFile[idx] || []).length) updateRowWarns();
+      // 無條件更新附檔提示：包含違反 AA 警告，以及自動辨識標題／推測檔名時的快速改名標籤
+      updateRowWarns();
       ui.files.appendChild(warnBox);
     });
   }
@@ -787,7 +797,7 @@
   }
 
   ui.fill.addEventListener('click', async () => {
-    if (!state) return;
+    if (!state || filling) return;
     const title = ui.title.value.trim();
     if (!title) return setStatus('請先填寫公告標題。', 'err');
     if (!/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(ui.disable.value.trim()) && ui.disable.value.trim()) {
@@ -802,6 +812,10 @@
     if ((curTitle || existing > 0) &&
       !window.confirm('表單上已經有內容，要用公文內容覆蓋嗎？')) return;
 
+    filling = true;
+    ui.fill.disabled = true;
+    const origFillLabel = ui.fill.textContent;
+    ui.fill.textContent = '填入中…';
     try {
       // 整理勾選的附檔（共用安全檔名＋去重複規則）
       const packedFiles = [];
@@ -875,6 +889,7 @@
             { msg: '有欄位沒填進去', missing: missing.map((m) => m.split('「')[0]) });
           toast('⚠ 有項目沒填進去：' + missing.join('、') + '\n面板保持開啟，請對照表單手動補上後再發布。');
         } else {
+          if (state) state.filledOk = true;
           ui.drawer.classList.remove('open');
           toast(`已填好：${rep.publisher ? '發布者、' : ''}標題、內文${rep.category ? '、分類「' + nssCategory + '」' : ''}、${rep.attachments.done.length} 個附檔${rep.disable ? '、下架日期' : ''}。` +
             '\n請檢查一下，沒問題就按下方「發布」（小幫手不會自動發布）。');
@@ -916,12 +931,17 @@
         state.statCounted = true;
         bumpManualPostStat();
       }
+      if (state) state.filledOk = true;
       window.scrollTo({ top: Math.max(0, form.getBoundingClientRect().top + window.scrollY - 80), behavior: 'smooth' });
       toast(`已填好：標題、內文、${ui.tag.value ? '標籤「' + ui.tag.value + '」、' : ''}${dt.files.length} 個附檔、下架時間。\n請檢查一下，沒問題就按下方「儲存」。`);
     } catch (err) {
       if (isCtxInvalid(err)) { showReloadStatus(); return; }
       console.error('[公文自動填入]', err);
       setStatus('填入失敗：' + (err && err.message ? err.message : err), 'err', { err });
+    } finally {
+      filling = false;
+      ui.fill.disabled = false;
+      ui.fill.textContent = origFillLabel;
     }
   });
 
@@ -988,9 +1008,16 @@
     setActive(active) {
       if (active) {
         if (document.body && !host.isConnected) document.body.appendChild(host);
+        if (leftNssForm && state && state.filledOk) {
+          state = null;
+          ui.result.classList.remove('show');
+          clearStatus();
+        }
+        leftNssForm = false;
         host.hidden = false;
         consumeHandoffIfNeeded();
       } else {
+        leftNssForm = true;
         ui.drawer.classList.remove('open');
         host.hidden = true;
       }

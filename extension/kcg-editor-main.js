@@ -636,7 +636,7 @@
       };
     }
 
-    if (job.autoSend) {
+    if (job.autoSend && job.reviewKind !== 'co') {
       // 安全底線：第二層決行絕不自動按「決行」或誤送，交由主管親自確認
       if (/第二層決行/.test(canvasLevel) && hasDecisionBtn) {
         return {

@@ -1,6 +1,6 @@
 {
-  "說明": "高雄版發布設定。版本號＝原專案版本＋高雄修改次數（例如 1.9.74-kcg.1；Chrome 內部版本 1.9.74.1）。合併原專案新版本後，把 upstreamVersion 改成新版本、kcgRevision 改回 1；同一個原專案版本再發新版時 kcgRevision 加 1。publicKey 讓擴充功能 ID 固定（不管解壓縮到哪個資料夾，設定都不會不見），對應的私鑰只存在維護者電腦的 private/，不要上傳。",
-  "upstreamVersion": "1.9.74",
+  "說明": "高雄版發布設定。版本號＝原專案版本＋高雄修改次數（例如 1.9.81-kcg.1；Chrome 內部版本 1.9.81.1）。合併原專案新版本後，把 upstreamVersion 改成新版本、kcgRevision 改回 1；同一個原專案版本再發新版時 kcgRevision 加 1。publicKey 讓擴充功能 ID 固定（不管解壓縮到哪個資料夾，設定都不會不見），對應的私鑰只存在維護者電腦的 private/，不要上傳。",
+  "upstreamVersion": "1.9.81",
   "kcgRevision": 1,
   "extensionId": "napapigfdncefejbajedndmhchcppdei",
   "publicKey": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu7lm6aiGLAqNxuB+ABO3vtBaX1mJ/nY9y5wxPflcuHGDK7AFHqm6CAasRCK9HJExtoJOELkGbRpb5/WuoJDNCHxQZrzJklJHO159LmPx7fzQk0PXa4AWLslpKa669vW5Uu8gBHqbIShese5SOVSwmc8gQnVtjWQjNjLYlsxufHAVDOQvcMq69uZiOedkM3/28sqPJEuezpeHAizfJkDTK5d0bVmFsulI+8uIC3elX6NulphSOwMUzoyxZJJXKKCnB0EtikZsu4MkHsejSKJHV8QohRKJPuFbeFXdT9xTZNjoLWQ4yniM3bKSfNeAf9QO+/tAjuX2LD5WWogk8biBMwIDAQAB"

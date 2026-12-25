@@ -105,6 +105,7 @@ function loadBg({ pages = {}, store = {} }) {
     storage: { local: {
       get: async (k) => Object.fromEntries([].concat(k).filter((x) => x in store).map((x) => [x, store[x]])),
       set: async (o) => { Object.assign(store, o); },
+      remove: async (k) => { for (const x of [].concat(k)) delete store[x]; },
     } },
     tabs: { create: async (o) => { log.tabs.push(o.url); } },
     runtime: { openOptionsPage: () => { log.options++; } },
@@ -152,11 +153,71 @@ const files = [{ name: 'a_print.pdf', b64: '' }];
     const c = loadBg({ pages: NSS_HOME, store: { createUrl: 'https://www.other.tyc.edu.tw/nss/s/main/p/staff1' } });
     assert.strictEqual((await c.api.openSchoolCreate({ createUrl: HOST })).ok, false);
   });
-  await testAsync('XOOPS 學校照舊自動偵測，連不上首頁時也維持原本備援', async () => {
+  await testAsync('XOOPS 學校照舊自動偵測，查不到公告編號時開公告頁讓老師選，不猜 page_id=2', async () => {
     const x = loadBg({ pages: XOOPS_HOME });
     assert.strictEqual((await x.api.openSchoolCreate({ createUrl: HOST })).url, HOST + '/modules/school/index.php?op=school_content_create&department_id=5&page_id=12&type=news');
     const off = loadBg({});
-    assert.strictEqual((await off.api.openSchoolCreate({ createUrl: HOST })).url, HOST + '/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news');
+    const r = await off.api.openSchoolCreate({ createUrl: HOST });
+    assert.deepStrictEqual([r.ok, r.url, r.needPick], [true, HOST + '/modules/school/index.php?op=all_news', true]);
+    assert.strictEqual((await x.api.openSchoolCreate({ createUrl: HOST })).needPick, false);
+    // 指定處室但查不到編號：停在那個處室，公文照樣暫存等老師接續
+    const dept = loadBg({ pages: XOOPS_HOME, store: { gwConfig: { createUrl: HOST + '/modules/school/index.php?department_id=4' } } });
+    await dept.api.handleHandoff({ action: 'post', files });
+    assert.deepStrictEqual(dept.log.tabs, [HOST + '/modules/school/index.php?department_id=4#gongwen-handoff']);
+    assert.ok(dept.store.pendingHandoff);
+    assert.strictEqual(dept.store.createUrl, undefined);
+    // 處室還沒有公告，但選單有「校園公告」：用選單的編號直接到新增公告頁，不會拿到「業務職掌」
+    const menu = loadBg({ pages: { ...XOOPS_HOME, [HOST + '/modules/school/index.php?department_id=4']: { html: '<a href="/modules/school/index.php?department_id=4&amp;page_id=25">業務職掌</a><a href="/modules/school/index.php?department_id=4&amp;page_id=24"><i></i> 校園公告 </a>' } } });
+    assert.strictEqual((await menu.api.openSchoolCreate({ createUrl: HOST + '/modules/school/index.php?department_id=4' })).url, HOST + '/modules/school/index.php?op=school_content_create&department_id=4&page_id=24&type=news');
+  });
+  // 只貼首頁時要帶到「設定的處室」，找不到就開公告頁讓老師選，不預設教務處（學校、公告皆為虛構）
+  const IDX = HOST + '/modules/school/index.php';
+  const mk = (d, p) => `${IDX}?op=school_content_create&department_id=${d}&page_id=${p}&type=news`;
+  const ls = (d, p, text) => `<a href="${IDX}?department_id=${d}&page_id=${p}&type=news">${text}</a>`;
+  const deptPage = (d, name, links = '') => ({ [`${IDX}?department_id=${d}`]: { html: `<title>桃園市示範國小 - ${name}</title>${links}` } });
+  const DEPTS = {
+    [HOST + '/']: { html: `<a href="${IDX}?department_id=2&page_id=8&content_id=9">學務處</a>${ls(2, 2, '點此觀看教務處完整公告')}${ls(3, 13, '點此觀看學務處完整公告')}<a href="${IDX}?department_id=7">行政單位</a>` },
+    ...deptPage(2, '教務處', ls(2, 2, '所有校園公告')), ...deptPage(3, '學務處', ls(3, 13, '所有校園公告')), ...deptPage(7, '人事室', ls(7, 57, '所有校園公告')),
+  };
+  const go = async (office, pages = DEPTS, store = {}) => {
+    const x = loadBg({ pages, store: { gwConfig: { office, createUrl: HOST }, ...store } });
+    await x.api.handleHandoff({ action: 'post', files });
+    return { url: x.log.tabs[0].replace('#gongwen-handoff', ''), store: x.store, x };
+  };
+  await testAsync('只貼首頁：某篇文章的連結剛好叫「學務處」時，不會被它帶到教務處', async () => {
+    const r = await go('學務處');
+    assert.deepStrictEqual([r.url, r.store.createUrl], [mk(3, 13), mk(3, 13)]);
+  });
+  await testAsync('只貼首頁：首頁沒寫處室名稱時，看各處室頁的標題找到正確處室', async () => {
+    assert.strictEqual((await go('人事室')).url, mk(7, 57));
+    const plain = { ...DEPTS, [HOST + '/']: { html: ls(2, 2, '更多') + ls(3, 13, '更多') } };
+    assert.strictEqual((await go('教務處', plain)).url, mk(2, 2), '教務處原本會對，要維持');
+    assert.strictEqual((await go('學務處', plain)).url, mk(3, 13));
+  });
+  await testAsync('只貼首頁：找不到設定的處室，或沒填處室又有好幾個處室時，開公告頁讓老師選，不記成教務處', async () => {
+    for (const office of ['總務處', '其他', '']) {
+      const r = await go(office);
+      assert.deepStrictEqual([office, r.url, r.store.createUrl], [office, IDX + '?op=all_news', undefined]);
+    }
+  });
+  await testAsync('只貼首頁：處室自己沒有公告頁、全校只有一個公告頁時，照舊用共用的那一頁', async () => {
+    const shared = { [HOST + '/']: { html: ls(2, 2, '更多公告') + `<a href="${IDX}?department_id=3">學務處</a>` }, ...deptPage(2, '教務處', ls(2, 2, '所有校園公告')), ...deptPage(3, '學務處') };
+    assert.strictEqual((await go('學務處', shared)).url, mk(2, 2));
+    const broken = { ...shared }; delete broken[`${IDX}?department_id=3`];
+    assert.strictEqual((await go('學務處', broken)).url, IDX + '?op=all_news', '處室頁讀不到時不可以當成沒有公告頁');
+  });
+  await testAsync('以前猜錯而記住的別處室公告頁會更正一次；讀不到或看不出來就保留', async () => {
+    const wrong = { createUrl: mk(2, 2) };
+    const r = await go('學務處', DEPTS, wrong);
+    assert.deepStrictEqual([r.url, r.store.createUrl], [mk(3, 13), mk(3, 13)]);
+    r.store.createUrl = mk(2, 2); // 更正過之後，老師自己選的不再動
+    await r.x.api.handleHandoff({ action: 'post', files });
+    assert.strictEqual(r.x.log.tabs[1], mk(2, 2) + '#gongwen-handoff');
+    assert.strictEqual((await go('教務處', DEPTS, wrong)).url, mk(2, 2), '本來就對的不動');
+    assert.strictEqual((await go('學務處', {}, wrong)).url, mk(2, 2), '連不上校網時保留');
+    assert.strictEqual((await go('學務處', { ...DEPTS, ...deptPage(2, '教導處') }, wrong)).url, mk(2, 2), '小校的教導處看不出來時保留');
+    const own = await go('學務處', DEPTS, { gwConfig: { office: '學務處', createUrl: `${IDX}?department_id=2` }, createUrl: mk(2, 2) });
+    assert.strictEqual(own.url, mk(2, 2), '設定頁明確指定的處室不動');
   });
   await testAsync('設定頁與說明都有寫 NSS 要貼公告頁，不再只叫人貼首頁', async () => {
     const html = fs.readFileSync(path.join(ROOT, 'extension', 'options.html'), 'utf8');
@@ -165,7 +226,53 @@ const files = [{ name: 'a_print.pdf', b64: '' }];
     }
     assert.ok(/sel: '#sec-me'[^\n]*NSS/.test(optSrc), '導覽第一步要提到 NSS');
   });
-  test('面板會顯示活動過期提醒', () => assert.ok(/dis\.warning/.test(panelSrc)));
+  test('面板會顯示活動過期提醒、初始即更新附檔快速改名標籤、具防連點鎖且 NSS 離頁重開重置已完成狀態', () => {
+    assert.ok(/dis\.warning/.test(panelSrc));
+    assert.ok(!/if \(\(fileA11y\.perFile\[idx\] \|\| \[\]\)\.length\) updateRowWarns\(\)/.test(panelSrc), '不應只在有 AA 警告時才呼叫 updateRowWarns');
+    assert.ok(/if \(!state \|\| filling\) return;/.test(panelSrc), '填入表單按鈕應防重複點擊');
+    assert.ok(/leftNssForm && state && state\.filledOk/.test(panelSrc), 'NSS 填完離開再進新表單應清空上一份公文');
+  });
+
+  await testAsync('NSS 下架日期跨月／跨年日曆 fallback：有切換月份按鈕會切月才點，無法切月絕不誤點本月日期', async () => {
+    // 案例 1：日曆目前顯示 2026年12月，目標 2027-01-15，提供「下個月」按鈕
+    const dom1 = new JSDOM(`<!doctype html><body>
+      <div><label>下架日期</label><input type="text" placeholder="請選擇日期" value="" readonly></div>
+      <div class="date-picker" style="display:block">
+        <div class="picker-head"><span id="ym">2026年12月</span><button type="button" aria-label="下個月" id="nextM">›</button></div>
+        <table><tr><td class="cell" id="d15">15</td></tr></table>
+      </div>
+    </body>`);
+    const d1 = dom1.window.document;
+    dom1.window.HTMLElement.prototype.getBoundingClientRect = () => ({ width: 40, height: 20 });
+    let curYm = '2026-12';
+    let clickedYm = '';
+    const inp1 = d1.querySelector('input');
+    // 讓文字直接填入無效（模擬 readonly 日曆選擇器），強迫走點日曆 fallback
+    Object.defineProperty(inp1, 'value', { get() { return this._v || ''; }, set(v) { if (this._allow) this._v = v; } });
+    d1.getElementById('nextM').addEventListener('click', () => { curYm = '2027-01'; d1.getElementById('ym').textContent = '2027年1月'; });
+    d1.getElementById('d15').addEventListener('click', () => { clickedYm = curYm; inp1._allow = true; inp1.value = curYm + '-15'; inp1._allow = false; });
+    const ok1 = await NSS.fillDisable(d1, '2027-01-15 23:59:59');
+    assert.strictEqual(ok1, true, '切月成功後應完成填值');
+    assert.strictEqual(clickedYm, '2027-01', '應切到 2027-01 才點 15 號');
+
+    // 案例 2：日曆停在 2026年12月且沒有切月按鈕 → 絕不可誤點 12 月 15 日
+    const dom2 = new JSDOM(`<!doctype html><body>
+      <div><label>下架日期</label><input type="text" placeholder="請選擇日期" value="" readonly></div>
+      <div class="date-picker" style="display:block">
+        <div class="picker-head"><span>2026年12月</span></div>
+        <table><tr><td class="cell" id="d15">15</td></tr></table>
+      </div>
+    </body>`);
+    const d2 = dom2.window.document;
+    dom2.window.HTMLElement.prototype.getBoundingClientRect = () => ({ width: 40, height: 20 });
+    let wrongClicks = 0;
+    const inp2 = d2.querySelector('input');
+    Object.defineProperty(inp2, 'value', { get() { return ''; }, set() {} });
+    d2.getElementById('d15').addEventListener('click', () => { wrongClicks++; });
+    const ok2 = await NSS.fillDisable(d2, '2027-01-15 23:59:59');
+    assert.strictEqual(ok2, false, '切不到目標月份應回傳 false');
+    assert.strictEqual(wrongClicks, 0, '跨月失敗絕不可誤點當月 15 號');
+  });
 
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);

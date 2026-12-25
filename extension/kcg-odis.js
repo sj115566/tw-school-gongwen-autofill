@@ -1615,13 +1615,16 @@
     rowMeta: kcgRowMeta,
     findDueCell: (tr) => tr.querySelector('td[data-th="限辦日期"]'),
     placeBatchBtn: placeKcgBatchBtn,
-    getSignMenuSpec: ({ doc, tr, meta, docNo, isReview, baseT, QUICK_REVIEW_TPLS, C, isCtxInvalid, showReloadCard, closeSignMenu }) => {
+    getSignMenuSpec: ({ doc, tr, meta, docNo, isReview, baseT, mine, defaultReviewT, C, isCtxInvalid, showReloadCard, closeSignMenu }) => {
       const kcgReviewMode = !!isReview;
       let templates;
-      if (kcgReviewMode) {
+      if (kcgReviewMode && mine) {
+        // 設定過「我的會辦／核稿意見」：只顯示那一區（會辦、核稿兩組）
+        templates = [...mine.co, ...mine.check];
+      } else if (kcgReviewMode) {
         const seen = new Set();
         templates = [];
-        for (const t of [...KCG_DIRECTOR_TPLS, ...QUICK_REVIEW_TPLS, ...baseT.filter(isKcgReviewEligibleTpl)]) {
+        for (const t of [...KCG_DIRECTOR_TPLS, ...defaultReviewT, ...baseT.filter(isKcgReviewEligibleTpl)]) {
           if (!t || !t.label || seen.has(t.label)) continue;
           seen.add(t.label);
           templates.push(t);
@@ -1651,7 +1654,7 @@
           const resolved = kcgReviewMode ? { text: t.text, hasUnresolved: false } : resolveKcgTemplateText(t.text, (meta && meta.subject) || '');
           const finalAutoSend = kcgReviewMode || resolved.hasUnresolved ? false : autoSend;
           const pending = kcgReviewMode
-            ? { docNo, ts: Date.now(), label: t.label, text: t.text, autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
+            ? { docNo, ts: Date.now(), label: t.label, text: t.text, reviewKind: t.kind || '', autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
             : { docNo, ts: Date.now(), label: t.label, text: resolved.text, rawText: t.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend: finalAutoSend, wantAutoSend: !!autoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
           try {
             await chrome.storage.local.set(kcgReviewMode ? { pendingSign: pending } : { signAutoSend: autoSend, pendingSign: pending });

@@ -547,6 +547,37 @@
   }
 
   // 下架日期：以「下架日期」標籤定位，填不進去時開日曆面板點日期格
+  // 讀取彈出日曆目前顯示的西元年與月份（支援 2027年1月、2027/01、2027-01、116年1月、January 2027）
+  function readPickerYearMonth(doc) {
+    const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const headers = deepAll(doc, '[class*="picker"] *, [class*="calendar"] *, [class*="date-table"] *, [role="dialog"] *')
+      .filter((el) => isVisible(el) && !inNavOrPanel(el) && el.querySelectorAll('*').length <= 3);
+    for (const el of headers) {
+      const t = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!t || t.length > 32) continue;
+      let m = t.match(/(20\d{2}|1\d{2})\s*[年/\-]\s*(\d{1,2})\s*月?/);
+      if (m) {
+        let y = Number(m[1]);
+        if (y < 1911) y += 1911;
+        const mo = Number(m[2]);
+        if (mo >= 1 && mo <= 12) return { year: y, month: mo };
+      }
+      m = t.match(/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(20\d{2})/i);
+      if (m) return { year: Number(m[2]), month: MONTHS[m[1].slice(0, 3).toLowerCase()] };
+    }
+    return null;
+  }
+  function findPickerNavBtn(doc, forward) {
+    const sel = '[class*="picker"] button, [class*="calendar"] button, [role="dialog"] button, [class*="picker"] [role="button"], [class*="calendar"] [role="button"]';
+    const btns = deepAll(doc, sel).filter((el) => isVisible(el) && !inNavOrPanel(el));
+    const reLabel = forward ? /next|下個?月|後一?月|›|＞|>/i : /prev|上個?月|前一?月|‹|＜|</i;
+    const reSkip = /year|年|»|«|>>|<</i;
+    return btns.find((el) => {
+      const info = [el.getAttribute && el.getAttribute('aria-label'), el.title, el.className, el.textContent].filter(Boolean).join(' ');
+      return reLabel.test(info) && !reSkip.test(info);
+    }) || null;
+  }
+
   async function fillDisable(doc, disableTime) {
     if (!disableTime) return false;
     const dateLike = (el) => el.type === 'date' || el.type === 'datetime-local' ||
@@ -570,16 +601,35 @@
       await sleep(250);
     }
     if (!okNow()) {
+      const targetYear = Number(want.slice(0, 4));
+      const targetMonth = Number(want.slice(5, 7));
       const day = String(Number(want.slice(8, 10)));
+      const now = new Date();
       realClick(dateInput);
-      const cell = await waitFor(() => {
-        const cells = all(doc, 'td, [role="gridcell"], [class*="date-table"] *, [class*="picker"] *, [class*="calendar"] *')
-          .filter((el) => visibleText(el) === day && isVisible(el) &&
-            !/prev|next|disabled|other|outside/i.test(String(el.className || '')));
-        cells.sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
-        return cells[0] || null;
-      }, 2500);
-      if (cell) { realClick(cell); await sleep(350); }
+      await sleep(250);
+      // 跨月／跨年防錯：先核對日曆目前年月，切不到目標年月絕不盲點（避免把明年 1/15 點成本月 12/15）
+      let ym = readPickerYearMonth(doc);
+      for (let step = 0; ym && (ym.year !== targetYear || ym.month !== targetMonth) && step < 18; step++) {
+        const diff = (targetYear - ym.year) * 12 + (targetMonth - ym.month);
+        const nav = findPickerNavBtn(doc, diff > 0);
+        if (!nav) break;
+        realClick(nav);
+        await sleep(180);
+        ym = readPickerYearMonth(doc);
+      }
+      const monthMatched = ym
+        ? (ym.year === targetYear && ym.month === targetMonth)
+        : (now.getFullYear() === targetYear && (now.getMonth() + 1) === targetMonth);
+      if (monthMatched) {
+        const cell = await waitFor(() => {
+          const cells = all(doc, 'td, [role="gridcell"], [class*="date-table"] *, [class*="picker"] *, [class*="calendar"] *')
+            .filter((el) => visibleText(el) === day && isVisible(el) &&
+              !/prev|next|disabled|other|outside/i.test(String(el.className || '')));
+          cells.sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length);
+          return cells[0] || null;
+        }, 2500);
+        if (cell) { realClick(cell); await sleep(350); }
+      }
       if (!okNow()) { try { doc.body && doc.body.click(); } catch (e) { /* ignore */ } }
     }
     let box = dateInput.parentElement;

@@ -42,6 +42,21 @@
   root.GW_FILE_CLASSES = classes;
   root.GW_CONFIGURED = !!D.configured && templates.length > 0 && classes.length > 0;
   root.GW_PROFILE = { office: D.office || '', title: D.title || '' };
+  // 「我的會辦／核稿意見」：處室主任在受會公文按紫色「✍ 會辦」用的意見，會辦（co）和核稿（check）分兩組存
+  // 沒設定過、開關關掉或兩組都空的 → null，選單維持原本的樣子（四個內建意見＋擬辦範本）
+  root.GW_DEFAULT_REVIEW_TEMPLATES = [
+    { label: '敬悉', text: '敬悉。', level: '第二層決行' },
+    { label: '本處室無意見', text: '本處室無意見，敬悉。', level: '第二層決行' },
+    { label: '配合辦理', text: '敬悉，配合辦理。', level: '第二層決行' },
+    { label: '同意會辦', text: '同意會辦。', level: '第二層決行' },
+  ];
+  function normReviewTemplates(r) {
+    if (!r || r.on !== true) return null;
+    const group = (kind) => (Array.isArray(r[kind]) ? r[kind] : []).map((t) => ({ ...normTemplate(t), kind })).filter((t) => t.label && t.text);
+    const out = { co: group('co'), check: group('check') };
+    return out.co.length + out.check.length ? out : null;
+  }
+  root.GW_REVIEW_TEMPLATES = null;
   root.GW_CO_SUMMARY = (t) => {
     const list = normCoUnits(t);
     if (!list.length) return '';
@@ -139,6 +154,7 @@
     if (cfg && cfg.uiButtons) root.GW_UI_BUTTONS = normUiButtons(cfg.uiButtons);
     if (cfg && Array.isArray(cfg.emailGroups)) root.GW_EMAIL_GROUPS = normEmailGroups(cfg.emailGroups);
     if (cfg && typeof cfg.allowDecisionSend === 'boolean') root.GW_ALLOW_DECISION_SEND = cfg.allowDecisionSend;
+    if (cfg) root.GW_REVIEW_TEMPLATES = normReviewTemplates(cfg.reviewTemplates);
     const ok = !!(cfg && Array.isArray(cfg.templates) && cfg.templates.length && Array.isArray(cfg.classes) && cfg.classes.length);
     if (!ok) return;
     root.GW_PROFILE = { office: cfg.office || '', title: cfg.title || '' };

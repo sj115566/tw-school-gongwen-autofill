@@ -16,7 +16,7 @@ def check(name, ok, extra=''):
     results.append(f"{'通過' if ok else '失敗'}：{name}{('（' + extra + '）') if extra else ''}")
 
 
-with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
+with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     ctx = pw.chromium.launch_persistent_context(
         tmp, channel='chromium', headless=True,
         args=[f'--disable-extensions-except={ext}', f'--load-extension={ext}'],

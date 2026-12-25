@@ -90,6 +90,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
                 bad.append(f'{name}: {codes} {tpl_levels}')
     check('組長／處室主任一鍵範例都帶高雄分類表檔號與高雄決行層級（10 組）',
           not bad and page.locator('[data-role-preset]').count() + page.locator('[data-director-preset]').count() == 10, '；'.join(bad))
+    # 我的會辦／核稿意見：主任範例放這一區、不換擬辦範本；第一次勾選帶出原本六個；桃園的第二集影片不顯示
+    page.reload()
+    page.wait_for_timeout(1200)
+    labels = lambda box: page.evaluate("(s) => [...document.querySelectorAll(s)].map((r) => r.querySelector('input[type=text]').value)", box)
+    before = labels('#tpl-list > .tpl')
+    page.locator('#review-on').check()
+    start = (labels('#rv-co .rv-row'), labels('#rv-check .rv-row'))
+    check('第一次勾選「我的會辦／核稿意見」帶出原本六個意見（會辦 4、核稿 2），不顯示決行層級',
+          len(start[0]) == 4 and start[1] == ['如擬', '陳 鈞長 核示'] and page.locator('.rv-row select').count() == 0, str(start))
+    page.locator('[data-director-preset="gen_dir"]').click()
+    page.wait_for_timeout(200)
+    check('套用主任範例：意見放進會辦／核稿區，擬辦範本不變',
+          labels('#rv-co .rv-row') == ['同意動支，請依規定核銷', '本處無意見，配合辦理'] and len(labels('#rv-check .rv-row')) == 3 and before and labels('#tpl-list > .tpl') == before,
+          json.dumps([labels('#rv-co .rv-row'), before, labels('#tpl-list > .tpl')], ensure_ascii=False))
+    page.locator('#save').click()
+    page.wait_for_timeout(1200)
+    rv = (sw.evaluate("() => chrome.storage.local.get('gwConfig').then((r) => r.gwConfig)") or {}).get('reviewTemplates') or {}
+    check('會辦／核稿意見存得進設定', rv.get('on') is True and len(rv.get('co', [])) == 2 and len(rv.get('check', [])) == 3, json.dumps(rv, ensure_ascii=False))
+    check('不顯示桃園畫面的教學影片', page.locator('a[href*="youtu.be"]:visible').count() == 0)
+    if '--shot' in sys.argv:
+        page.locator('#sec-rv').screenshot(path=sys.argv[sys.argv.index('--shot') + 1])
     # 會辦方式：有會辦的範本可選分會／順會，存檔後寫進 coMethod（預設分會 '2'）
     page.locator('[data-role-preset]').first.click()
     page.wait_for_timeout(200)

@@ -15,14 +15,16 @@ dom.window.eval(fs.readFileSync(`${ed}/sign-templates.js`, 'utf8'));
 dom.window.eval(fs.readFileSync(target, 'utf8'));
 const d = dom.window.document;
 const count = () => d.querySelectorAll('.gw-btn.sign').length;
+const kind = () => { const x = d.querySelector('.gw-btn.sign'); return !x ? '沒有' : x.classList.contains('review') ? '紫色會辦' : '簽辦'; };
 const before = count();
-// 公文系統稍後才把「主辦」標成選取、「會核」取消選取（只改 class）
+const beforeKind = kind();
+// 公文系統稍後才把「主辦」標成選取、「會核」取消選取（只改 class）：紫色「✍ 會辦」要換回「✍ 簽辦」，不能兩顆都在或卡著錯的
 d.getElementById('t0').className = 'UltraWebTab1_2';
 d.getElementById('t3').className = 'UltraWebTab1_0';
 setTimeout(() => {
   const after = count();
-  const ok1 = before === 0 && after === 1;
-  console.log(`${target}：選取前簽辦按鈕 ${before} 個，選取後 ${after} 個 → ${ok1 ? '通過' : '失敗'}`);
+  const ok1 = before === 1 && beforeKind === '紫色會辦' && after === 1 && kind() === '簽辦';
+  console.log(`${target}：會核分頁 ${before} 顆（${beforeKind}），改選主辦後 ${after} 顆（${kind()}） → ${ok1 ? '通過' : '失敗'}`);
   // 情境二（2026-11-09 使用者回報）：送校網完成後簽辦按鈕不見 → 訊息一更新就要補回來
   const btn = d.querySelector('.gw-btn.sign');
   if (btn) btn.remove();

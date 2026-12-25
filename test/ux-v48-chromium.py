@@ -16,7 +16,7 @@ VER = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))["version"]
 
 
 def main():
-    with tempfile.TemporaryDirectory() as profile:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         with sync_playwright() as p:
             ctx = p.chromium.launch_persistent_context(
                 profile,
@@ -72,7 +72,9 @@ def main():
                 assert page.locator("#copy-feedback-tpl").is_visible()
                 for vid_sel in ("#hdr-video", "#welcome-video-link", "#fb-video-link", "#help-video-link", "#tut-video-link"):
                     assert page.get_attribute(vid_sel, "href") == video_url, f"missing video url on {vid_sel}"
-                print("通過：使用回饋／許願池與 5 處教學影片按鈕皆正確串接")
+                for vid_sel in ("#hdr-video2", "#welcome-video2-link", "#fb-video2-link", "#help-video2-link", "#tut-video2-link"):
+                    assert page.get_attribute(vid_sel, "href") == "https://youtu.be/OOhAHfDaQBc", f"missing episode 2 url on {vid_sel}"
+                print("通過：使用回饋／許願池、第一集 5 處與第二集 3 處教學影片按鈕皆正確串接")
 
                 # Full-width comma normalization + invalid email guard
                 page.click("#add-emgrp")

@@ -299,7 +299,7 @@
       ],
     },
   };
-  // 主任的範例同時用在自己承辦（✍ 簽辦）和核稿／會辦（紫色選單會列出沒有會辦對象、沒有變數的範本）
+  // 主任的範例分會辦（co）、核稿（check）兩組，套用時放進「我的會辦／核稿意見」，不動擬辦範本
   const T_OK = { label: '如擬', text: '如擬。', level: '第二層決行' };
   const T_OK_UP = { label: '擬如擬，陳 鈞長 核示', text: '擬如擬，陳 鈞長 核示。', level: '第一層決行' };
   const T_READ = { label: '閱畢，擬存查', text: '閱畢，擬存查。', level: '第二層決行' };
@@ -307,48 +307,91 @@
     acad_dir: {
       office: '教務處', title: '教務主任',
       classes: [cls('1101'), cls('1102'), cls('1199')],
-      templates: [T_OK, T_OK_UP,
+      co: [
+        { label: '本處無意見，敬悉', text: '本處無意見，敬悉。', level: '第二層決行' },
+      ],
+      check: [
+        T_OK,
+        T_OK_UP,
         { label: '依計畫辦理，請留意期程', text: '依計畫辦理，請相關組別留意辦理期程。', level: '第二層決行' },
-        { label: '本處無意見，敬悉', text: '本處無意見，敬悉。', level: '第二層決行' }, T_READ],
+        T_READ,
+      ],
     },
     stud_dir: {
       office: '學務處', title: '學務主任',
       classes: [cls('2101'), cls('2103'), cls('2199')],
-      templates: [T_OK, T_OK_UP,
+      co: [
         { label: '配合宣導辦理', text: '擬如擬，配合宣導辦理。', level: '第二層決行' },
-        { label: '本處無意見，敬悉', text: '本處無意見，敬悉。', level: '第二層決行' }, T_READ],
+        { label: '本處無意見，敬悉', text: '本處無意見，敬悉。', level: '第二層決行' },
+      ],
+      check: [
+        T_OK,
+        T_OK_UP,
+        T_READ,
+      ],
     },
     gen_dir: {
       office: '總務處', title: '總務主任',
       classes: [cls('3101'), cls('3201'), cls('3299')],
-      templates: [T_OK, T_OK_UP,
+      co: [
         { label: '同意動支，請依規定核銷', text: '同意於相關經費項下動支，請依會計規定辦理核銷事宜。', level: '第一層決行' },
-        { label: '本處無意見，配合辦理', text: '本處無意見，配合辦理。', level: '第二層決行' }, T_READ],
+        { label: '本處無意見，配合辦理', text: '本處無意見，配合辦理。', level: '第二層決行' },
+      ],
+      check: [
+        T_OK,
+        T_OK_UP,
+        T_READ,
+      ],
     },
     coun_dir: {
       office: '輔導室', title: '輔導主任',
       classes: [cls('4101'), cls('4201'), cls('4199')],
-      templates: [T_OK, T_OK_UP,
+      co: [
         { label: '配合輔導團隊辦理', text: '擬如擬，配合輔導室團隊辦理。', level: '第二層決行' },
-        { label: '本室無意見，敬悉', text: '本室無意見，敬悉。', level: '第二層決行' }, T_READ],
+        { label: '本室無意見，敬悉', text: '本室無意見，敬悉。', level: '第二層決行' },
+      ],
+      check: [
+        T_OK,
+        T_OK_UP,
+        T_READ,
+      ],
     },
     hr_dir: {
       office: '人事室', title: '人事主任',
       classes: [cls('5501'), cls('5503'), cls('5101')],
-      templates: [T_OK,
+      co: [
         { label: '擬同意公（差）假登記', text: '擬同意以公（差）假登記，課務請依規定辦理。', level: '第一層決行' },
+        { label: '本室無意見，敬悉', text: '本室無意見，敬悉。', level: '第二層決行' },
+      ],
+      check: [
+        T_OK,
         T_OK_UP,
-        { label: '本室無意見，敬悉', text: '本室無意見，敬悉。', level: '第二層決行' }, T_READ],
+        T_READ,
+      ],
     },
     acct_dir: {
       office: '會計室', title: '會計主任',
       classes: [cls('6101'), cls('6102'), cls('6199')],
-      templates: [
+      co: [
         { label: '同意動支，請依規定核銷', text: '同意依規定動支，並請於期限內檢據辦理核銷。', level: '第一層決行' },
         { label: '敬悉，依預算科目辦理', text: '敬悉，請依相關預算科目及經費支用規定辦理。', level: '第二層決行' },
         { label: '本室無意見', text: '本室無意見。', level: '第二層決行' },
-        T_OK_UP, T_READ],
+      ],
+      check: [
+        T_OK_UP,
+        T_READ,
+      ],
     },
+  };
+  // 第一次勾選「我的會辦／核稿意見」時帶出的內容：就是原本紫色選單內建的六個
+  const REVIEW_START = {
+    co: [
+      { label: '敬悉', text: '敬悉。', level: '第二層決行' },
+      { label: '本處室無意見', text: '本處室無意見，敬悉。', level: '第二層決行' },
+      { label: '配合辦理', text: '敬悉，配合辦理。', level: '第二層決行' },
+      { label: '同意會辦', text: '同意會辦。', level: '第二層決行' },
+    ],
+    check: [T_OK, { label: '陳 鈞長 核示', text: '陳 鈞長 核示。', level: '第二層決行' }],
   };
 
   const CATALOG = {
@@ -374,6 +417,8 @@
     coMethodChoice: true,
     rolePresets: ROLE_PRESETS,
     directorPresets: DIRECTOR_PRESETS,
+    reviewStart: REVIEW_START,
+    reviewNoLevel: true, // 核稿／會辦只填「我的意見」，不改承辦人選的決行層級，所以不顯示這一欄
     chiefPresetMsg: '已載入資訊組長範例（範例檔號 1499／1402 需依貴校今年檔號分類調整，確認後記得按「💾 儲存並套用」）。',
     shareGuideText: [
       '公文自動填入小幫手（高雄市各校通用版 {ver}）安裝步驟：',
@@ -388,7 +433,7 @@
     tourSteps: [
       { sel: '#sec-me', block: 'center', title: '1. 填寫處室與職稱（SWeb 免填網址）', desc: '先選自己的處室與職稱（SWeb 校網公告會自動帶入處室／發布者），也能勾選公文清單要顯示哪些按鈕。高雄市 SWeb 校網會由資訊服務入口單一簽入自動轉導，不用填校網網址！' },
       { sel: '#sec-cls', block: 'center', title: '2. 設定我的檔號（從 167 項分類表選）', desc: '檔號直接從高雄市分類表選，不用自己打字；也可以展開「高雄市學校公文檔號速查」搜尋並一鍵加入（例如 1499 其他、1402 資訊教育活動）。案次號預設為 1；排第一個就是預設檔號。' },
-      { sel: '#sec-tpl', block: 'start', title: '3. 客製我的擬辦範本', desc: '已內建常用擬辦範本可直接修改，也能設定「一鍵簽辦」自動填擬辦後進「送陳/會」流程頁（由您親自確認才送出，絕不自動按送出或決行）。' },
+      { sel: '#sec-tpl', block: 'start', title: '3. 客製我的擬辦範本', desc: '處室主任可以在下一區設定紫色「✍ 核稿／會辦」選單的意見。已內建常用擬辦範本可直接修改，也能設定「一鍵簽辦」自動填擬辦後進「送陳/會」流程頁（由您親自確認才送出，絕不自動按送出或決行）。' },
       { sel: '#sec-io', block: 'center', title: '4. 組長／六處室主任一鍵範例與備份', desc: '可一鍵套用各組長與六處室主任常用範本，也能匯出／匯入設定檔分享給同校同事，或設定常用轉寄 Email 收件人群組。' },
       { sel: '#savebar', block: 'end', title: '5. 按下「儲存並套用」就開工囉！', desc: '全部確認後按綠色「💾 儲存並套用」，接著點「🚀 前往高雄市公文系統開工」即可開始使用！' },
     ],
@@ -411,9 +456,13 @@
       { sel: '#check-update', attr: 'title', value: '到高雄版 GitHub Releases 下載最新版（解壓縮到原本的位置並取代檔案，再到擴充功能頁按「↻ 重新載入」）' },
       { sel: '#check-update', openUrl: KCG_REPO + '/releases/latest' },
       { sel: '#hdr-video', hide: true },
+      { sel: '#hdr-video2', hide: true },
       { sel: '#welcome-video-link', hide: true },
+      { sel: '#welcome-video2-link', hide: true },
       { sel: '#fb-video-link', hide: true },
+      { sel: '#fb-video2-link', hide: true },
       { sel: '#help-video-link', hide: true },
+      { sel: '#help-video2-link', hide: true },
       { sel: '.tut-video-row', hide: true },
       { sel: '#hdr-feedback', attr: 'href', value: KCG_REPO + '/issues' },
       { sel: '#hdr-feedback', attr: 'title', value: '到高雄版 GitHub 專案回報問題或許願新功能' },
@@ -431,6 +480,10 @@
       { sel: '#sec-tpl .tips li:nth-child(1)', text: '「按鈕名稱」是選單上看到的字；「填入內容」是真正寫進「擬辦」的字。' },
       { sel: '#sec-tpl .tips li:nth-child(2)', html: '內容可以分好幾行，每行會變成一個項次（一、二、…）；行首打「<code>（一）</code>」「<code>1.</code>」等編號，會用編輯器的「增加／減少階層」排成下一層（最多八層）。' },
       { sel: '#sec-tpl .tips li:nth-child(4)', text: '需要會辦時勾「要會辦」：會辦單位直接填單位名稱（例如：人事室）；會辦個人要填姓名和他所屬的單位。自動送陳/會時會排進會辦流程：2 位以上依範本的「會辦方式」用分會（同時會）或順會（照順序一位接一位），只有 1 位一定是順會；找不到或不確定的對象不會加入，請在流程頁核對。' },
+      // 我的會辦／核稿意見
+      { sel: '#sec-rv > p.hint:first-of-type', text: '陳核、受會公文列上紫色「✍ 核稿／會辦」選單裡的意見。跟上面的擬辦範本分開放，主任自己承辦的範本就不會混在一起。' },
+      { sel: '#sec-rv .opt-chk span', html: '<b>紫色「✍ 核稿／會辦」選單只顯示我在這一區設定的意見</b><small>打勾後會先帶出原本的六個意見，可以改、可以刪、可以加。從清單選意見只會打開公文、填進「我的意見」，看完擬辦後，受會案件請自己按「會畢」、陳核案件請自己按「送陳/會」</small>' },
+      { sel: '#rv-off-hint', text: '目前沒有使用這一區，紫色選單維持原本的樣子：六個內建意見，加上您沒有設會辦對象、沒有用到 {活動} 等變數的擬辦範本。' },
       // 使用回饋
       { sel: '#h-fb', html: '<span class="no">5</span>使用回饋與問題回報' },
       { sel: '#sec-feedback > p.hint:first-of-type', html: '使用上有卡關、發現公文格式對不上，或是有想要的新功能？歡迎到 <b>高雄版 GitHub 專案的 Issues</b> 留言回報。' },
@@ -441,7 +494,7 @@
       // 頁尾：保留原作者署名，加上高雄版專案
       { sel: '.site-credit', html: 'Made with <span aria-label="愛心">❤️</span> by <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>（原始專案）・高雄版改編維護：<a href="' + KCG_REPO + '" target="_blank" rel="noopener noreferrer" class="site-credit__author">sj115566</a>' },
       // 幫助：更新亮點與常見問題
-      { sel: '.help-whatsnew ul', html: '<li><b>多層次擬辦</b>：範本打「一、」「（一）」等編號，會用編輯器的「增加／減少階層」自動排好層級</li><li><b>送陳/會自動排會辦</b>：依範本加入會辦對象，2 位以上可選分會或順會（預設分會），1 位用順會；不確定的人不加，用紅框提醒核對，永遠不按「送出」</li><li><b>待結案「👁 批核」</b>：不用開公文就能看主管意見、決行紀錄與整條簽核流程</li><li><b>批次存查</b>：預設全不勾，「只勾如擬」只勾整句同意的；欄位空白、文號不符或查不到存查紀錄都會自動暫停</li><li><b>SWeb 送校網</b>：經資訊服務入口轉導進 SWeb，到「新增公告」自動帶入標題、有效期限、內文與附件，不自動按確定</li>' },
+      { sel: '.help-whatsnew ul', html: '<li><b>會辦／核稿意見可以自己設定</b>：「我的會辦／核稿意見」分兩組，可改、可刪、可加，紫色選單只顯示這一區；沒設定就維持原本選單</li><li><b>多層次擬辦</b>：範本打「一、」「（一）」等編號，會用編輯器的「增加／減少階層」自動排好層級</li><li><b>送陳/會自動排會辦</b>：依範本加入會辦對象，2 位以上可選分會或順會（預設分會），1 位用順會；不確定的人不加，用紅框提醒核對，永遠不按「送出」</li><li><b>待結案「👁 批核」</b>：不用開公文就能看主管意見、決行紀錄與整條簽核流程</li><li><b>批次存查</b>：預設全不勾，「只勾如擬」只勾整句同意的；欄位空白、文號不符或查不到存查紀錄都會自動暫停</li><li><b>SWeb 送校網</b>：經資訊服務入口轉導進 SWeb，到「新增公告」自動帶入標題、有效期限、內文與附件，不自動按確定</li>' },
       { sel: '.help-body > details.qa:nth-of-type(1)', html: '<summary>檔號要怎麼填才不會出錯？</summary><p>高雄版的檔號是從分類表選的，不會打錯號碼。不確定該選哪一個時，打開以前成功簽辦過的公文，看編輯器上「<code>檔號：115/分類號/案次號</code>」，再到「我的檔號」選同一個分類號（或展開「高雄市學校公文檔號速查」搜尋加入）。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(2)', html: '<summary>案次號要填 <code>1</code> 還是 <code>01</code>？</summary><p>請依貴校實際立案的案次號填寫。用檔號速查加入時案次號預設為 <code>1</code>；如果貴校立案成其他號碼，直接在「我的檔號」修改即可。</p>' },
       { sel: '.help-body > details.qa:nth-of-type(3)', html: '<summary>自然人憑證 PIN 碼會不會有安全疑慮？</summary><p>完全不會！外掛<b>絕不讀取、不儲存、也不填入 PIN 碼或任何密碼</b>，需要憑證或密碼的步驟一律由你親自操作。</p>' },

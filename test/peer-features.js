@@ -117,7 +117,7 @@ test('本機關鍵字推薦範本與按鈕顯示開關', () => {
   assert.strictEqual(globalThis.GW_EMAIL_GROUPS[0].name, '教務處');
 });
 
-test('轉寄草稿同步產出 AA/AAA 無障礙 HTML', () => {
+test('轉寄草稿同步產出 AA/AAA 無障礙 HTML（含主旨與附件連結）', () => {
   const draft = P.buildEmailDraft({
     agency: '桃園市政府教育局',
     date: '中華民國115年12月18日',
@@ -125,10 +125,46 @@ test('轉寄草稿同步產出 AA/AAA 無障礙 HTML', () => {
     subject: '檢送「數位學習工作坊」實施計畫，請查照。',
     sectionOrder: ['主旨', '說明'],
     paragraphs: { 說明: [{ level: 1, text: '一、詳情請見 https://example.edu.tw/ws' }] },
-    links: [{ url: 'https://example.edu.tw/ws', label: '工作坊資訊' }],
+    links: [
+      { url: 'https://example.edu.tw/ws', label: '工作坊資訊' },
+      { url: 'https://forms.gle/demoSignup123', label: '線上報名表單' },
+    ],
   }, {}, [], []);
   assert.ok(draft.a11yHtml && /<(?:ol|ul|p)/i.test(draft.a11yHtml), draft.a11yHtml);
+  assert.ok(draft.a11yHtml.includes('<strong>主旨：</strong>'), '應包含主旨：' + draft.a11yHtml);
+  assert.ok(draft.a11yHtml.includes('https://forms.gle/demoSignup123'), '應包含附件報名連結：' + draft.a11yHtml);
   assert.ok(draft.a11yHtml.includes('另開新視窗'), draft.a11yHtml);
+});
+
+test('年底跨年公文下架日期、康熙部首字與跨中午 Google 日曆解析', () => {
+  const decNow = new Date(2026, 11, 25, 10, 0, 0);
+  // 12 月公文寫「1月15日前報名」（沒寫年份）→ 應推為隔年 2027-01-15，不可當成過去日期
+  const cross = P.guessDisableTime({
+    date: '中華民國115年12月25日',
+    subject: '檢送「寒假營隊」簡章，請查照。',
+    paragraphs: { 說明: [{ text: '二、請於1月15日前完成報名，營隊日期為1月18日至20日。' }] },
+  }, decNow);
+  assert.strictEqual(cross.value, '2027-01-20 23:59:59', JSON.stringify(cross));
+  assert.ok(!cross.warning, '跨年未來日期不可誤報已過期：' + JSON.stringify(cross));
+
+  // 康熙部首字「⽉」「⽇」正規化
+  assert.strictEqual(P.cleanText('115年12\u2F4928\u2F47'), '115年12月28日');
+  const kangxi = P.guessDisableTime({
+    date: '中華民國115年12\u2F4920\u2F47',
+    subject: '轉知活動，請查照。',
+    paragraphs: { 說明: [{ text: '二、活動訂於12\u2F4930\u2F47辦理。' }] },
+  }, decNow);
+  assert.strictEqual(kangxi.value, '2026-12-30 23:59:59', JSON.stringify(kangxi));
+
+  // Google 日曆：12 月公文沒寫年份的「1月15日」排在隔年 2027，且「上午9時至1時」不倒轉
+  const calCross = P.buildCalendarUrl({
+    date: '中華民國115年12月25日',
+    subject: '召開「新學期資訊整備會議」',
+    paragraphs: {
+      會議資訊: [{ text: '開會時間：1\u2F4915\u2F47上午9時至1時' }],
+    },
+  });
+  assert.ok(calCross && calCross.url.includes('20270115T090000%2F20270115T130000'), JSON.stringify(calCross));
 });
 
 test('Google 日曆新增連結解析與群組全形逗號自動修正', () => {

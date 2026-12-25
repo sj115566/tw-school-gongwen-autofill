@@ -145,11 +145,29 @@ def attempt(fn, *a):
         return None
 
 
+def collect_forks(root_repo=REPO, max_depth=2):
+    """抓直接 Fork 與從縣市版再分出去的孫代 Fork（最多兩層），避免漏掉衍生版本。"""
+    seen, out = {root_repo}, []
+    queue = [(root_repo, 1)]
+    while queue:
+        repo, depth = queue.pop(0)
+        items = attempt(gh, f'repos/{repo}/forks?per_page=100') or []
+        for f in items:
+            full = f.get('full_name')
+            if not full or full in seen:
+                continue
+            seen.add(full)
+            out.append(f)
+            if depth < max_depth and (f.get('forks_count') or 0) > 0:
+                queue.append((full, depth + 1))
+    return out
+
+
 def watch():
     old = json.loads(STATE.read_text('utf-8')) if STATE.exists() else None
     with cf.ThreadPoolExecutor(6) as ex:
         alert_job = ex.submit(attempt, read_alerts)
-        forks = attempt(gh, f'repos/{REPO}/forks?per_page=100') or []
+        forks = collect_forks(REPO, max_depth=2)
         fork_jobs = {f['full_name']: ex.submit(attempt, read_fork, f['full_name']) for f in forks}
         alerts = alert_job.result()
         now = {k: j.result() for k, j in fork_jobs.items()}

@@ -677,9 +677,27 @@ async function testReviewListAndMenu() {
     stored.pendingSign.autoSend === false,
     JSON.stringify(stored.pendingSign)
   );
+  // 設定過「我的會辦／核稿意見」：只顯示那一區、分兩組，不混進內建意見和擬辦範本
+  w.GW_APPLY_CONFIG({
+    classes: [{ cls: '1499', name: '其他', caseNo: '1' }],
+    templates: [{ label: '承辦用範本', text: '擬依說明辦理', level: '第二層決行' }],
+    reviewTemplates: { on: true, co: [{ label: '知悉', text: '知悉，配合辦理。' }], check: [{ label: '如擬', text: '如擬，請留意期程。' }] },
+  });
+  btn.click();
+  await sleep(40);
+  const mine = w.document.querySelector('.gw-signmenu');
+  const items = [...mine.querySelectorAll('.gw-sm-tpl[data-i]')].map((b) => b.textContent.replace(/推薦|我的意見/g, '').trim());
+  const heads = [...mine.querySelectorAll('.gw-sm-g')].map((g) => g.textContent.trim());
+  check('設定過「我的會辦／核稿意見」→ 紫色選單只顯示這一區並分兩組，沒有自動送出勾選框',
+    items.join() === '知悉,如擬' && heads.join() === '會辦意見,核稿意見' && !mine.querySelector('input[name=gw-auto]'), JSON.stringify({ items, heads }));
+  mine.querySelector('.gw-sm-tpl[data-i="0"]').click();
+  await sleep(60);
+  check('選自訂會辦意見 → 填自己的內容、標記會辦組、不自動送出',
+    stored.pendingSign.text === '知悉，配合辦理。' && stored.pendingSign.reviewKind === 'co' && stored.pendingSign.autoSend === false && stored.pendingSign.mode === 'review',
+    JSON.stringify(stored.pendingSign));
 }
 
-async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLabel, meetDone = false }) {
+async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLabel, meetDone = false, reviewKind = '' }) {
   const dom = new JSDOM(`<!doctype html><html><body>
     <div id="suggestionText"><textarea name="fieldNote"></textarea></div>
     <div id="listSuggest"><div class="x-list-item">組長意見</div></div>
@@ -724,6 +742,7 @@ async function testEditorReviewMode({ canvasLevel, autoSend, expectSent, caseLab
       label: '如擬',
       text: '如擬。',
       autoSend,
+      reviewKind,
       source: 'kcg',
       mode: 'review',
     },
@@ -2183,6 +2202,7 @@ Promise.resolve()
   .then(() => testReopenSavedDraftAndSwitchClass(false))
   .then(testStrictGateStopsBeforeSendWhenBlank)
   .then(testReviewListAndMenu)
+  .then(() => testEditorReviewMode({ canvasLevel: '第一層決行', autoSend: true, expectSent: false, reviewKind: 'co', caseLabel: '會辦組意見：就算帶了 autoSend 也不送出' }))
   .then(() => testEditorReviewMode({ canvasLevel: '第二層決行', autoSend: false, expectSent: false, caseLabel: 'autoSend=false' }))
   .then(() => testEditorReviewMode({ canvasLevel: '第二層決行', autoSend: true, expectSent: false, caseLabel: '第二層決行+autoSend=true 攔截' }))
   .then(() => testEditorReviewMode({ canvasLevel: '第一層決行', autoSend: true, expectSent: true, caseLabel: '第一層決行+autoSend=true 送陳/會' }))

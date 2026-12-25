@@ -138,6 +138,7 @@
       .gw-sm-h { font-weight: bold; margin: 0 22px 6px 0; }
       .gw-sm-auto { display: block; font-size: 13px; margin: 0 0 6px; color: #8e1f14; font-weight: bold; }
       .gw-sm-cls { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; margin: 0 0 6px; }
+      .gw-sm-g { font-size: 13px; font-weight: bold; color: #5b21b6; margin: 8px 0 4px; padding-top: 6px; border-top: 1px dashed #c4b5fd; }
       .gw-sm-tpl { display: block; width: 100%; text-align: left; margin: 0 0 5px; padding: 5px 8px; border: 1px solid #e0c9a8; background: #fdf6ec;
         border-radius: 6px; cursor: pointer; font: inherit; color: #1c2a21; }
       .gw-sm-tpl:hover { background: #f6e6cf; }
@@ -994,6 +995,12 @@
     return [...doc.querySelectorAll('th, td')].some((c) => /^結案方式$/.test((c.textContent || '').trim()));
   }
   async function startArchiveItem(item, doc) {
+    // 執行前再次確認批次仍在進行（避免使用者剛按「停止批次」仍被延遲計時器送出下一件）
+    try {
+      const r = await chrome.storage.local.get(BATCH_KEY);
+      const st = r && r[BATCH_KEY];
+      if (!st || !st.active || st.paused || st.current !== item.docNo) return;
+    } catch (e) { return; }
     const b = item.tr && item.tr.querySelector('.gw-btn.archive');
     if (b) { b.disabled = true; b.textContent = '🗄 歸檔中…'; }
     const msg = item.tr && item.tr.querySelector('.gw-msg');
@@ -1002,7 +1009,9 @@
     item.send.click();
   }
   async function stopArchiveBatch(doc) {
-    await chrome.storage.local.remove([BATCH_KEY, 'archiveSubmitted']);
+    clearBatchNextTimer();
+    stopBatchPoll();
+    await chrome.storage.local.remove([BATCH_KEY, 'archiveSubmitted', 'pendingArchive']);
     const bar = doc.getElementById('gw-batch-bar');
     if (bar) bar.remove();
   }
@@ -1014,6 +1023,7 @@
       bar.id = 'gw-batch-bar';
       doc.body.insertBefore(bar, doc.body.firstChild);
     }
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     bar.className = 'gw-batch-bar' + (state.paused ? ' paused' : '');
     const doneN = (state.done || []).length;
     const unsureN = (state.unsure || []).length;
@@ -1022,7 +1032,7 @@
     const msg = state.paused
       ? `⏸ 批次歸檔已暫停（${progress}）${state.reason ? '：' + state.reason : ''}`
       : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}`;
-    bar.innerHTML = `<div><b>${msg}</b></div><div style="display:flex;gap:6px;">
+    bar.innerHTML = `<div><b>${esc(msg)}</b></div><div style="display:flex;gap:6px;">
       <button type="button" class="gw-mbtn pri" id="gw-bb-resume" title="${state.paused ? '這一件會列入「待確認」，不會重送' : '重新檢查進度並續送下一件'}">${state.paused ? '▶ 看過了，繼續下一件' : '▶ 檢查並續送'}</button>
       <button type="button" class="gw-mbtn danger" id="gw-bb-stop">停止批次</button>
     </div>`;
@@ -1061,6 +1071,10 @@
   }
   let batchTicking = false;
   let batchPollTimer = 0;
+  let batchNextTimer = 0;
+  function clearBatchNextTimer() {
+    if (batchNextTimer) { clearTimeout(batchNextTimer); batchNextTimer = 0; }
+  }
   function stopBatchPoll() {
     if (batchPollTimer) { clearInterval(batchPollTimer); batchPollTimer = 0; }
   }
@@ -1171,7 +1185,8 @@
       await chrome.storage.local.set({ [BATCH_KEY]: st });
       renderBatchBar(doc, st);
       ensureBatchPoll(doc);
-      setTimeout(() => startArchiveItem(hit, doc), nextDelay);
+      clearBatchNextTimer();
+      batchNextTimer = setTimeout(() => { batchNextTimer = 0; startArchiveItem(hit, doc); }, nextDelay);
     } catch (e) { /* ignore */ } finally { batchTicking = false; }
   }
   function openBatchArchiveModal(doc) {
@@ -1317,27 +1332,32 @@
     return others.length ? !others.includes(target.className) : true;
   }
   const isMainTab = (doc) => isActiveTab(doc, /^主辦/);
-  const isReviewTab = (doc) => isActiveTab(doc, /^(受會|會核)/);
-  const QUICK_REVIEW_TPLS = [
-    { label: '敬悉', text: '敬悉。', level: '第二層決行' },
-    { label: '本處室無意見', text: '本處室無意見，敬悉。', level: '第二層決行' },
-    { label: '配合辦理', text: '敬悉，配合辦理。', level: '第二層決行' },
-    { label: '同意會辦', text: '同意會辦。', level: '第二層決行' },
-  ];
+  // 受會、會核要分開問：四個分頁都在畫面上，一起問只會查到前面的「受會」，會核就永遠不算（v1.9.49～v1.9.75 會核沒有紫色按鈕）
+  const isReviewTab = (doc) => isActiveTab(doc, /^受會/) || isActiveTab(doc, /^會核/);
 
   let signMenu = null;
-  function closeSignMenu() { if (signMenu) { signMenu.remove(); signMenu = null; } }
+  let signAnchor = null;
+  function closeSignMenu(restoreFocus = false) {
+    if (signMenu) { signMenu.remove(); signMenu = null; }
+    const a = signAnchor;
+    signAnchor = null;
+    if (restoreFocus && a && a.isConnected && a.focus) { try { a.focus(); } catch (e) { /* ignore */ } }
+  }
   function openSignMenu(doc, anchor, tr, isReview = false) {
     closeSignMenu();
     const baseT = globalThis.GW_SIGN_TEMPLATES || [];
+    // 紫色「✍ 會辦」：設定過「我的會辦／核稿意見」就只顯示那一區，還沒設定的維持原本選單
+    const mine = isReview ? globalThis.GW_REVIEW_TEMPLATES : null;
+    const defaultReviewT = globalThis.GW_DEFAULT_REVIEW_TEMPLATES || [];
     const C = globalThis.GW_FILE_CLASSES || [];
     const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const meta = rowMeta(tr);
     const docNo = meta.docNo;
     const adSpec = AD && AD.getSignMenuSpec
-      ? AD.getSignMenuSpec({ doc, tr, meta, docNo, isReview, baseT, QUICK_REVIEW_TPLS, C, isCtxInvalid, showReloadCard, closeSignMenu })
+      ? AD.getSignMenuSpec({ doc, tr, meta, docNo, isReview, baseT, mine, defaultReviewT, C, isCtxInvalid, showReloadCard, closeSignMenu })
       : null;
-    const T = adSpec ? adSpec.templates : (isReview ? [...QUICK_REVIEW_TPLS, ...baseT] : baseT);
+    const T = adSpec ? adSpec.templates : (mine ? [...mine.co, ...mine.check] : isReview ? [...defaultReviewT, ...baseT] : baseT);
+    const groupHead = (i) => (mine && (i === 0 || T[i].kind !== T[i - 1].kind) ? `<div class="gw-sm-g">${T[i].kind === 'co' ? '會辦意見' : '核稿意見'}</div>` : '');
     const ready = adSpec ? adSpec.ready : (isReview ? (C.length > 0 || !!(globalThis.GW_CONFIGURED)) : (!!globalThis.GW_CONFIGURED && baseT.length && C.length));
     const rec = ready && globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, meta.subject) : null;
     const m = doc.createElement('div');
@@ -1350,19 +1370,19 @@
     const autoText = adSpec ? adSpec.autoText : `填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）`;
     const hideCls = !!(adSpec && adSpec.hideClassRadios);
     const itemSub = (t) => (adSpec && adSpec.itemSubText ? adSpec.itemSubText(t, coTag) : `${t.level}${coTag(t)}`);
-    m.innerHTML = `<div class="gw-sm-h">✍ ${docNo} ${headerText}</div>
+    m.innerHTML = `<div class="gw-sm-h">✍ ${esc(docNo)} ${headerText}</div>
       ${ready ? `${rec ? `<div class="gw-rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : ''}
       ${adSpec && adSpec.hideAutoSend ? `<p class="gw-sm-auto">${autoText}</p>` : `<label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${isReview ? '' : 'checked'}> ${autoText}</label>`}
       ${(!hideCls && C.length) ? `<div class="gw-sm-cls">${C.map((c, i) => `<label><input type="radio" name="gw-cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('')}</div>` : ''}
-      ${T.map((t, i) => `<button type="button" class="gw-sm-tpl${rec && rec.index === i ? ' rec' : ''}" data-i="${i}">${rec && rec.index === i ? '<span class="gw-rec-pill">推薦</span>' : ''}${esc(t.label)}<small>${esc(itemSub(t))}</small></button>`).join('')}
-      <button type="button" class="gw-sm-tpl gw-sm-setup"><small>⚙ 修改我的範本與檔號（遇 306 未立案點這裡改）${EXT_VER ? '・v' + EXT_VER : ''}</small></button>`
+      ${T.map((t, i) => `${groupHead(i)}<button type="button" class="gw-sm-tpl${rec && rec.index === i ? ' rec' : ''}" data-i="${i}">${rec && rec.index === i ? '<span class="gw-rec-pill">推薦</span>' : ''}${esc(t.label)}<small>${esc(itemSub(t))}</small></button>`).join('')}
+      <button type="button" class="gw-sm-tpl gw-sm-setup"><small>⚙ 修改${isReview ? '會辦／核稿意見' : '我的範本'}與檔號（遇 306 未立案點這裡改）${EXT_VER ? '・v' + EXT_VER : ''}</small></button>`
     : `<p class="gw-sm-auto">第一次使用，請先填寫自己的常用擬辦內容和檔號。</p>
       <button type="button" class="gw-sm-tpl gw-sm-setup">⚙ 填寫我的設定<small>只要填一次</small></button>`}
       <button type="button" class="gw-sm-x" aria-label="關閉">✕</button>`;
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) m.addEventListener(ev, (e) => e.stopPropagation());
     m.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (e.target.closest('.gw-sm-x')) return closeSignMenu();
+      if (e.target.closest('.gw-sm-x')) return closeSignMenu(true);
       if (e.target.closest('.gw-sm-setup')) {
         closeSignMenu();
         try { chrome.runtime.sendMessage({ type: 'GW_OPEN_OPTIONS' }); } catch (err) { /* 擴充功能剛更新 */ }
@@ -1391,7 +1411,8 @@
       const pencil = tr.querySelector(SEL_EDMS_OPEN);
       if (!pencil) { b.textContent = '找不到這列的「公文製作」按鈕'; return; }
       try {
-        await chrome.storage.local.set({ signAutoSend: autoSend, pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
+        // 「自動傳送」的記憶只給主辦簽辦用；會辦一律預設不勾，不可以連帶把主辦的選擇改掉
+        await chrome.storage.local.set({ ...(isReview ? {} : { signAutoSend: autoSend }), pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], reviewKind: t.kind || '', fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
       } catch (err) {
         if (isCtxInvalid(err)) { showReloadCard(doc); closeSignMenu(); return; }
         b.textContent = '擴充功能已更新，請重新整理公文系統'; return;
@@ -1403,6 +1424,7 @@
     });
     doc.body.appendChild(m);
     signMenu = m; // 記下開著的選單，✕／Esc／點外面才關得掉（v1.4.0～v1.8.3 漏寫，✕ 按了沒反應）
+    signAnchor = anchor;
     // 主辦公文「自動傳送」預設打勾（使用者 2026-11-06 要求一次到位），會辦／會核預設不勾讓主任先看過
     if (!isReview) {
       try { chrome.storage.local.get('signAutoSend').then((r) => { const cb = m.querySelector('input[name=gw-auto]'); if (cb) cb.checked = r.signAutoSend !== false; }); } catch (e) { /* ignore */ }
@@ -1416,7 +1438,13 @@
   }
 
   function addSignButton(doc, wrap, tr, isReview = false) {
-    if (wrap.querySelector('.gw-btn.sign') || !tr.querySelector(SEL_EDMS_OPEN)) return;
+    if (!tr.querySelector(SEL_EDMS_OPEN)) return;
+    // 公文系統可能晚一步才標對分頁：已經有同一種按鈕就不動，種類不對（紫色會辦↔簽辦）就換掉
+    const had = wrap.querySelector('.gw-btn.sign');
+    if (had) {
+      if (had.classList.contains('review') === isReview) return;
+      had.remove();
+    }
     const b = doc.createElement('button');
     b.type = 'button';
     b.className = 'gw-btn sign' + (isReview ? ' review' : '');
@@ -1584,21 +1612,29 @@
     } catch (e) { /* ignore */ }
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        closeSignMenu();
-        const em = document.getElementById('gw-email-modal');
-        if (em) em.remove();
+        closeSignMenu(true);
+        const mm = document.querySelector('.gw-more-menu');
+        if (mm) mm.remove();
         // 有自己關閉流程的視窗（data-gw-esc）改按它的 ✕，讓它中止背景讀取並釋放焦點鎖定
         [...document.querySelectorAll('.gw-modal-back[data-gw-esc="1"]')].forEach((el) => {
           const x = el.querySelector('.gw-modal-x');
           if (x) x.click();
           if (el.isConnected) el.remove();
         });
-        const bm = document.getElementById('gw-batch-modal');
-        if (bm) bm.remove();
+        for (const id of ['gw-email-modal', 'gw-batch-modal']) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          const x = el.querySelector('.gw-modal-x');
+          if (x) x.click(); else el.remove();
+        }
       }
     });
     // 點選單以外的地方也關閉（選單自己擋掉 mousedown，所以這裡只會收到外面的點擊）
-    document.addEventListener('mousedown', (e) => { if (signMenu && !signMenu.contains(e.target)) closeSignMenu(); });
+    document.addEventListener('mousedown', (e) => {
+      if (signMenu && !signMenu.contains(e.target)) closeSignMenu();
+      const mm = document.querySelector('.gw-more-menu');
+      if (mm && !mm.contains(e.target) && !(e.target && e.target.closest && e.target.closest('.gw-btn.more'))) mm.remove();
+    });
     if (location.pathname.toUpperCase().includes('USER_SHOW_EATTFILE')) decorateEattPage(document);
     handleArchiveConfirm();
     decorateList(document);

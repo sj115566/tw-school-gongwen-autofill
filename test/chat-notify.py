@@ -174,6 +174,23 @@ with tempfile.TemporaryDirectory() as t:
     code = w.run(lambda m: m.push('💬 有人留言', [('誰', 'x')], 'https://example.com'))
     check('即時通知一直送不出去要亮紅燈，且不印出聊天室網址', code == 1 and '429' in w.log and 'fake-token' not in w.log and 'googleapis' not in w.log, w.log)
 
+with tempfile.TemporaryDirectory() as t:
+    # 第二層孫代 Fork（例如從台南版再分出去的衍生版）也要一起抓到並通知
+    w = world(t, base={'forks': {'a/x': {'main': br('a1')}}, 'alerts': ['1']},
+              forks={'a/x': {'main': br('a1')}, 'sub/y': {'main': br('s1', ahead=3)}},
+              alerts={'1': ALERT['1']})
+    def gh_nested(path):
+        if path.startswith(f'repos/{w.m.REPO}/forks'):
+            return [{'full_name': 'a/x', 'forks_count': 1}]
+        if path.startswith('repos/a/x/forks'):
+            return [{'full_name': 'sub/y', 'forks_count': 0}]
+        return []
+    w.m.gh = gh_nested
+    code = w.run(lambda m: m.watch())
+    check('從縣市版再分出去的第二層孫代 Fork 也會追蹤並通知',
+          code == 0 and len(w.sent) == 1 and 'sub/y' in w.sent[0] and 'sub/y' in w.saved()['forks'],
+          f'{w.sent} | {w.saved()}')
+
 flow = (ROOT / '.github' / 'workflows' / 'notify-chat.yml').read_text('utf-8')
 save = flow[flow.index('存下這次的比對結果'):]
 check('流程：通知失敗時仍會存下已送出的紀錄', '!cancelled()' in save and "steps.run.outputs.changed == 'true'" in save)

@@ -134,11 +134,33 @@ function findOfficeDeptIdFromHtml(html, officeName) {
   let best = { score: 0, d: '' };
   let m;
   while ((m = dre.exec(cleanHtml))) {
+    if (/[?&]content_id=/i.test(m[1])) continue; // 單篇文章的標題也可能剛好叫「學務處」，只看選單
     const score = officeMatchScore(m[3], office);
     if (score > best.score) best = { score, d: m[2] };
     if (score === 3) break;
   }
   return best.d;
+}
+// 處室頁的標題結尾就是處室名稱（例：某某國小 - 學務處）
+function deptNameFromHtml(html) {
+  const t = (String(html || '').match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+  const parts = t.split(/\s+-\s+/);
+  return parts.length > 1 ? parts.pop().trim() : '';
+}
+// 找出老師設定的處室編號：先看首頁選單，首頁沒寫就看各處室頁的標題；都對不上回傳空字串
+async function findOfficeDept(homeHtml, baseRoot, officeName) {
+  const load = (d) => fetchHtmlQuick(`${baseRoot}/modules/school/index.php?department_id=${d}`);
+  const d = findOfficeDeptIdFromHtml(homeHtml, officeName);
+  if (d) return { d, html: '' };
+  const ids = [...String(homeHtml || '').matchAll(/modules\/school\/index\.php\?[^"'<>\s]*?department_id=(\d+)/gi)].map((m) => m[1]);
+  const uniq = [...new Set(ids)].filter((x) => x !== '0').slice(0, 12);
+  const pages = await Promise.all(uniq.map(async (x) => ({ d: x, html: await load(x) })));
+  let best = { d: '', html: '', score: 0 };
+  for (const p of pages) {
+    const score = officeMatchScore(deptNameFromHtml(p.html), officeName);
+    if (score > best.score) best = { ...p, score };
+  }
+  return best;
 }
 // 從桃園市 XOOPS 校網 HTML 自動找出「新增公告」必備的 department_id 與 page_id（依指定處室編號或使用者處室優先對應）
 function extractNewsCreateUrlFromHtml(html, baseUrl, officeName, preferredDeptId) {
@@ -158,6 +180,15 @@ function extractNewsCreateUrlFromHtml(html, baseUrl, officeName, preferredDeptId
         if (!pairs.some((x) => x.d === d && x.p === pg)) pairs.push({ d, p: pg });
       }
     }
+    // 選單的「校園公告」連結不一定有 type=news；還沒有公告的處室只剩這個連結查得到編號
+    const menuRe = /<a\b[^>]*href=["'][^"']*modules\/school\/index\.php\?([^"']+)["'][^>]*>([\s\S]{1,200}?)<\/a>/gi;
+    while ((m = menuRe.exec(cleanHtml))) {
+      if (!/^(所有)?校園公告$/.test(m[2].replace(/<[^>]+>/g, '').replace(/\s+/g, ''))) continue;
+      const q = new URLSearchParams(m[1]);
+      const d = q.get('department_id');
+      const pg = q.get('page_id');
+      if (d && pg && !q.get('type') && !pairs.some((x) => x.d === d)) pairs.push({ d, p: pg });
+    }
     if (!pairs.length) return '';
     const wantDept = String(preferredDeptId || getDeptId(baseUrl) || '').trim();
     if (wantDept) {
@@ -174,7 +205,9 @@ function extractNewsCreateUrlFromHtml(html, baseUrl, officeName, preferredDeptId
         chosen = pairs.find((x) => x.d === matchedDept) || null;
       }
     }
-    if (!chosen) chosen = pairs.find((x) => x.d === '2') || pairs[0];
+    // 不預設教務處（2 號）：沒填處室時，全校只有一個公告頁才直接用
+    if (!office && new Set(pairs.map((x) => x.d)).size === 1) chosen = pairs[0];
+    if (!chosen) return '';
     return `https://${p.host}${prefix}/modules/school/index.php?op=school_content_create&department_id=${chosen.d}&page_id=${chosen.p}&type=news`;
   } catch (e) { return ''; }
 }
@@ -197,6 +230,21 @@ async function fetchHtmlQuick(url, timeoutMs) {
 function isNssSite(page) {
   try { if (/\/nss(?:\/|$)/i.test(new URL(page.url).pathname)) return true; } catch (e) { /* ignore */ }
   return /<script\b[^>]*\bsrc=["']\/nss\/core\b/i.test(page.html);
+}
+const OFFICE_NAMES = ['教務處', '學務處', '總務處', '輔導室', '人事室', '會計室', '幼兒園'];
+// 1.9.80 以前只貼首頁時會猜教務處並記起來：更新後檢查一次，記住的那一頁確定是別的處室才忘掉
+async function forgetWrongOffice(cfg, officeName) {
+  try {
+    const auto = normalizeCreateUrl(cfg.createUrl);
+    const dept = getDeptId(auto);
+    if (cfg.officeChecked || !officeName || !dept || getDeptId(normalizeCreateUrl(cfg.gwConfig && cfg.gwConfig.createUrl))) return;
+    const name = deptNameFromHtml(await fetchHtmlQuick(`${auto.split('?')[0]}?department_id=${dept}`));
+    if (!name) return; // 連不上校網，下次再檢查
+    await chrome.storage.local.set({ officeChecked: true });
+    if (officeMatchScore(name, officeName) || !OFFICE_NAMES.some((o) => name.includes(o))) return;
+    delete cfg.createUrl;
+    await chrome.storage.local.remove('createUrl');
+  } catch (e) { /* 檢查不了就照舊 */ }
 }
 const NSS_PAGE_NEEDED = '貴校是 NSS 校網，只貼首頁到不了公告頁。請打開貴校的處室公告頁（看得到「新增公告」的那一頁），把網址列整串複製（像 https://貴校網址/nss/s/main/p/staff1），貼到「貴校校網網址」並儲存';
 // 回傳空字串＝貴校是 NSS 校網但只給了首頁，查不到公告頁，要請老師改貼
@@ -223,8 +271,8 @@ async function ensureFullNewsCreateUrl(targetUrl, officeName) {
         chrome.storage.local.set({ createUrl: fromHome }).catch(() => {});
         return fromHome;
       }
-      // 查不到 page_id 時仍堅持保留老師指定的處室編號（不退回 department_id=2）
-      return `${baseRoot}/modules/school/index.php?op=school_content_create&department_id=${wantDept}&page_id=2&type=news`;
+      // 查不到 page_id 時不猜（各校、各處室都不同，猜錯會發到別的處室）：開該處室頁，由 school-news-fab.js 接續帶入
+      return `${baseRoot}/modules/school/index.php?department_id=${wantDept}`;
     }
 
     // 2. 只有學校首頁：先查首頁 HTML
@@ -235,29 +283,27 @@ async function ensureFullNewsCreateUrl(targetUrl, officeName) {
       return /\/nss\//i.test(auto) && sameSchoolHost(auto, targetUrl) ? auto : '';
     }
     const homeHtml = home.html;
-    // 若首頁選單有找到對應處室的 department_id，但首頁本身沒有該處室的 type=news&page_id，就再進該處室頁抓真正的 page_id
-    const matchedDept = officeName ? findOfficeDeptIdFromHtml(homeHtml, officeName) : '';
-    if (matchedDept) {
-      const direct = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, officeName, matchedDept);
-      if (direct) {
-        chrome.storage.local.set({ createUrl: direct }).catch(() => {});
-        return direct;
+    let found = '';
+    if (officeName) {
+      const own = await findOfficeDept(homeHtml, baseRoot, officeName);
+      if (own.d) {
+        found = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, officeName, own.d);
+        if (!found) {
+          const deptHtml = own.html || await fetchHtmlQuick(`${baseRoot}/modules/school/index.php?department_id=${own.d}`);
+          found = extractNewsCreateUrlFromHtml(deptHtml, targetUrl, officeName, own.d)
+            // 處室頁讀得到、卻沒有自己的公告頁，而全校只有一個公告頁：就是各處室共用的那一頁
+            || (deptHtml ? extractNewsCreateUrlFromHtml(homeHtml, targetUrl, '') : '');
+        }
       }
-      const deptHtml = await fetchHtmlQuick(`${baseRoot}/modules/school/index.php?department_id=${matchedDept}`);
-      const fromDept = extractNewsCreateUrlFromHtml(deptHtml, targetUrl, officeName, matchedDept);
-      if (fromDept) {
-        chrome.storage.local.set({ createUrl: fromDept }).catch(() => {});
-        return fromDept;
-      }
+    } else {
+      found = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, '');
     }
-
-    const found = extractNewsCreateUrlFromHtml(homeHtml, targetUrl, officeName);
     if (found) {
       chrome.storage.local.set({ createUrl: found }).catch(() => {});
       return found;
     }
-    // 備援：XOOPS 校網模組無參數一定會拋 TypeError，改補標準預設公告參數（department_id=2&page_id=2）
-    return `${baseRoot}/modules/school/index.php?op=school_content_create&department_id=2&page_id=2&type=news`;
+    // 連不上首頁或找不到老師的處室時不猜，改開「全部公告」頁讓老師選，由 school-news-fab.js 接續帶入
+    return `${baseRoot}/modules/school/index.php?op=all_news`;
   } catch (e) {
     return targetUrl;
   }
@@ -385,7 +431,7 @@ async function handleHandoff(msg, sender) {
   const { action, meta = {}, files = [] } = msg;
   if (!files.length) throw new Error('沒有收到檔案');
   const adapterTarget = findHandoffTarget(msg, sender);
-  const cfg = await chrome.storage.local.get(['createUrl', 'saveCopy', 'gwConfig']);
+  const cfg = await chrome.storage.local.get(['createUrl', 'saveCopy', 'gwConfig', 'officeChecked']);
   let targetUrl = '';
   let appendHash = true;
   if (action === 'post') {
@@ -393,6 +439,7 @@ async function handleHandoff(msg, sender) {
       targetUrl = adapterTarget.url;
       appendHash = adapterTarget.appendHash !== false;
     } else {
+      await forgetWrongOffice(cfg, cfg.gwConfig && cfg.gwConfig.office);
       targetUrl = resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
       if (!targetUrl) {
         await chrome.storage.local.set({ needCreateUrlHint: Date.now() }).catch(() => {});
@@ -567,13 +614,14 @@ async function applyStoreUpdate() {
 async function openSchoolCreate(msg) {
   const raw = (msg && msg.createUrl) || '';
   const office = (msg && msg.office) || '';
-  const cfg = await chrome.storage.local.get(['createUrl', 'gwConfig']);
+  const cfg = await chrome.storage.local.get(['createUrl', 'gwConfig', 'officeChecked']);
+  await forgetWrongOffice(cfg, office || (cfg.gwConfig && cfg.gwConfig.office));
   let url = normalizeCreateUrl(raw) || resolveCreateUrl(cfg, DEFAULT_CREATE_URL);
   if (!url) return { ok: false, error: '請先在上方輸入貴校首頁網址（例如 https://www.smes.tyc.edu.tw）' };
   url = await ensureFullNewsCreateUrl(url, office || (cfg.gwConfig && cfg.gwConfig.office));
   if (!url) return { ok: false, needPage: true, error: NSS_PAGE_NEEDED };
   await chrome.tabs.create({ url });
-  return { ok: true, url };
+  return { ok: true, url, needPick: !hasFullNewsParams(url) }; // needPick：還沒找到公告編號，開的是公告頁
 }
 
 // 打開「我的設定」；有帶 fix 代表哪一格出錯，先記下來讓設定頁停在那裡
