@@ -44,7 +44,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     page.goto(url)
     page.evaluate("() => localStorage.setItem('gwTourDone', '1')")
     page.reload()
-    page.wait_for_selector('#review-on')
+    # 檔號列要等設定讀完才會出現；太早填字會被載入的內容蓋掉
+    page.wait_for_selector('#cls-list .cls-row')
     saved = lambda: page.evaluate("async () => (await chrome.storage.local.get('gwConfig')).gwConfig")
     labels = lambda g: page.eval_on_selector_all(f'#rv-{g} .rv-row', "rows => rows.map(r => r.querySelector('input').value)")
 
@@ -146,7 +147,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
       await chrome.storage.local.set({ gwConfig: c });
     }""")
     page.reload()
-    page.wait_for_selector('#review-on')
+    page.wait_for_selector('#cls-list .cls-row')
     page.wait_for_function("() => document.querySelectorAll('#tpl-list .tpl').length === 1")
     preset = lambda k: page.click(f'[data-director-preset="{k}"]')
     mine = lambda: page.eval_on_selector_all('#tpl-list .tpl', "e => e.map(x => x.querySelector('input').value)")

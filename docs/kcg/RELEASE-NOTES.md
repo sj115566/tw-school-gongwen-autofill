@@ -2,11 +2,11 @@
 
 發布時把下面「---」之間的內容貼到 GitHub Release 的說明欄。
 
-- **Tag**：`v1.9.81-kcg.1`（目標分支 `feat/kaohsiung`）
-- **標題**：`高雄版 1.9.81-kcg.1`
+- **Tag**：`v1.9.81-kcg.2`（目標分支 `feat/kaohsiung`）
+- **標題**：`高雄版 1.9.81-kcg.2`
 - **附加檔案**：上傳 `dist/` 裡的兩個 zip
   - `kaohsiung-gongwen-autofill.zip`：固定檔名，`releases/latest/download/...` 永久連結指向它
-  - `kaohsiung-gongwen-autofill-v1.9.81-kcg.1.zip`：帶版號，留存用
+  - `kaohsiung-gongwen-autofill-v1.9.81-kcg.2.zip`：帶版號，留存用
 - 產生方式：`node scripts/build-county.js kcg --zip`（不要執行 `release/release.ps1`）
 - 下一版：只改 `scripts/kcg-release.json`（對齊新的原專案版本就改 `upstreamVersion` 並把 `kcgRevision` 歸 1；只有高雄版修改就把 `kcgRevision` +1）
 
@@ -32,7 +32,7 @@
 
 ### 這一版
 
-- 版本 `1.9.81-kcg.1`：對齊原專案（桃園版）v1.9.81。以下是從 `1.9.71-kcg.1` 更新後會看到的改變。
+- 版本 `1.9.81-kcg.2`：對齊原專案（桃園版）v1.9.81。以下是從 `1.9.71-kcg.1` 更新後會看到的改變。已經裝了 `1.9.81-kcg.1` 的老師，這版只改了說明文字：「會辦／核稿意見」承辦人和主管都能用，功能沒有變。
 
 **新增：我的會辦／核稿意見**（選填，收到受會或陳核案件時使用）
 
