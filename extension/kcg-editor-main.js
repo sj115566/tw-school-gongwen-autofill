@@ -531,6 +531,7 @@
   }
 
   // 從公文清單交接過來的簽辦（pendingSign）：畫面上已有不一樣的擬辦就先問，比照編輯器內範本面板的覆蓋確認
+  const OVERWRITE_MARGIN_MS = 5000;
   function confirmOverwrite(job, existing, next) {
     if (!job.confirmOverwrite) return;
     const a = String(existing || '').replace(/\s+/g, '');
@@ -538,6 +539,10 @@
     if (!a || a === b) return;
     if (!window.confirm('這份公文已經有寫好的' + (job.mode === 'review' ? '「我的意見」' : '擬辦') + '，確定要用範本「' + (job.label || '範本') + '」覆蓋嗎？\n\n按「取消」不會改動任何內容。')) {
       throw new Error('已取消：原本的內容沒有改動，也沒有送出');
+    }
+    // 視窗停留太久才按「確定」：當作不要覆蓋。要留幾秒給後面的填入，所以提早一點截止
+    if (job.deadline && Date.now() > job.deadline - OVERWRITE_MARGIN_MS) {
+      throw new Error('確認視窗停留太久，當作不要覆蓋：原本的內容沒有改動，也沒有送出。要覆蓋請重新選一次範本');
     }
   }
 

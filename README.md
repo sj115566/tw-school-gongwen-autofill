@@ -122,18 +122,20 @@ npm install
 # 跑全部測試（含 test/kaohsiung-*.js；加 --all 連瀏覽器測試一起跑）
 python test/run-all.py
 
-# 打包高雄版：產出 dist/kcg；加 --zip 另產生 Releases 要上傳的兩個壓縮檔
+# 打包高雄版：產出 dist/kcg-v版本號；加 --zip 另產生 Releases 要上傳的兩個壓縮檔
 node scripts/build-county.js kcg --zip
 ```
 
 ### 版本號與發布
-- 版本號 = 原專案版本 + 高雄修改次數，例如 `1.9.81-kcg.1`（Chrome 內部版本 `1.9.81.1`），設定在 [scripts/kcg-release.json](scripts/kcg-release.json)。
+- 已發布的版本不直接修改：從 `feat/kaohsiung` 開新分支，先把 `kcgRevision` 加 1，再修改、測試、驗收，沒問題才合併回去，再發布新版本。
+- 打包時遇到已發布過的版本號會停下來，不會蓋掉原本的檔案。
+- 版本號 = 原專案版本 + 高雄修改次數，例如 `1.9.81-kcg.2`（Chrome 內部版本 `1.9.81.2`），設定在 [scripts/kcg-release.json](scripts/kcg-release.json)。
   - 同一個原專案版本再發新版：`kcgRevision` 加 1。
   - 合併原專案新版本後：`upstreamVersion` 改成新版本、`kcgRevision` 改回 1（沒改的話 `--zip` 會停下來提醒）。
 - `--zip` 會產生兩個內容相同的壓縮檔，都上傳到同一個 Release：
   - `kaohsiung-gongwen-autofill.zip`：檔名固定，`releases/latest/download/` 的下載連結永遠指向最新版。
-  - `kaohsiung-gongwen-autofill-v1.9.81-kcg.1.zip`：保存各版本。
-- Release 的 tag 用 `v1.9.81-kcg.1`。
+  - `kaohsiung-gongwen-autofill-v1.9.81-kcg.2.zip`：保存各版本。
+- Release 的 tag 用 `v1.9.81-kcg.2`。
 - `manifest.json` 的 `key` 讓擴充功能 ID 固定（`napapigfdncefejbajedndmhchcppdei`），老師換資料夾也不會遺失設定。對應的私鑰只放在維護者電腦的 `private/`，不要上傳。
 - 安裝說明的原稿是 [docs/kcg/install-guide.html](docs/kcg/install-guide.html)，打包時會把圖片內嵌，放進壓縮檔變成 `【先看我】安裝說明.html`。
 - `release/release.ps1` 是原專案上架 Chrome 商店用的，高雄版不要執行。

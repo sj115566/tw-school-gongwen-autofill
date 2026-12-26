@@ -6,7 +6,11 @@
 
 用法：python test/multi-school-options.py
 """
+import atexit
 import json
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -18,6 +22,13 @@ if hasattr(sys.stdout, 'reconfigure'):
 ROOT = Path(__file__).resolve().parent.parent
 CHIEF = ROOT / 'extension'
 PUBLIC = ROOT / 'dist' / 'public'
+BUILD = ROOT / 'scripts' / 'build-county.js'
+if BUILD.exists():
+    # 有打包腳本就現做一份到暫存資料夾，不動 dist/ 裡的檔案
+    OUT = Path(tempfile.mkdtemp(prefix='gw-dist-'))
+    atexit.register(shutil.rmtree, OUT, ignore_errors=True)
+    subprocess.run(['node', str(BUILD), 'public'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'GW_DIST_DIR': str(OUT)})
+    PUBLIC = OUT / 'public'
 
 LTES_HOME = 'https://www.ltes.tyc.edu.tw'
 LTES_URL = 'https://www.ltes.tyc.edu.tw/modules/school/index.php?op=school_content_create&type=news'

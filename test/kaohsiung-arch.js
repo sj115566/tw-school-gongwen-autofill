@@ -4,10 +4,15 @@
 
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const vm = require('vm');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
+// 產物放暫存資料夾，不動 dist/ 裡要發布的檔案
+const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-dist-'));
+process.env.GW_DIST_DIR = DIST;
+process.on('exit', () => fs.rmSync(DIST, { recursive: true, force: true }));
 const results = [];
 const check = (name, ok, detail) => {
   results.push(`${ok ? '通過' : '失敗'}：${name}${!ok && detail ? ' (' + detail + ')' : ''}`);
@@ -58,7 +63,7 @@ for (const f of coreFiles) {
 
 // 3. 驗證 dist/tycg 與 dist/public 純淨
 for (const target of ['tycg', 'public']) {
-  const dir = path.join(ROOT, 'dist', target);
+  const dir = path.join(DIST, target);
   const files = walkFiles(dir).map((p) => path.relative(dir, p).replace(/\\/g, '/'));
   const hasKcgFile = files.some((f) => /(^|\/)kcg-/.test(f));
   const optHtml = fs.readFileSync(path.join(dir, 'options.html'), 'utf8');
@@ -76,7 +81,7 @@ for (const target of ['tycg', 'public']) {
 
 // 4. 驗證 dist/kcg 純淨與版設定
 {
-  const dir = path.join(ROOT, 'dist', 'kcg');
+  const dir = path.join(DIST, 'kcg');
   const files = walkFiles(dir).map((p) => path.relative(dir, p).replace(/\\/g, '/'));
   const forbidden = files.filter((f) => /(^|\/)(edms\.js|edms-main\.js|school-news-fab\.js)$/.test(f));
   const mf = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
@@ -141,7 +146,7 @@ for (const target of ['tycg', 'public']) {
       'print(len(names))',
     ].join('\n');
     zipCheckOk = zips.every((z) => {
-      const zipPath = path.join(ROOT, 'dist', `${z}.zip`);
+      const zipPath = path.join(DIST, `${z}.zip`);
       if (!fs.existsSync(zipPath)) { zipDetail += `missing ${z}.zip; `; return false; }
       const out = execFileSync('python', ['-c', pyCheck, zipPath], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
       return Number(out.trim()) > 0;
@@ -150,6 +155,14 @@ for (const target of ['tycg', 'public']) {
     zipDetail = String((e && e.stderr) || (e && e.message) || e);
   }
   check('node scripts/build-county.js kcg --zip 產出兩個合法 zip（最外層同名資料夾、含安裝說明與擴充功能資料夾、POSIX 路徑、無 edms.js / native / 可執行檔）', zipCheckOk, zipDetail);
+}
+
+// 4c. 已發布的版本不能重新打包
+{
+  const { assertNotPublished } = require('../scripts/build-county.js');
+  const blocked = (tags) => { try { assertNotPublished('1.9.81-kcg.2', tags); return false; } catch (e) { return /已經發布過/.test(e.message); } };
+  check('已有同名 tag 的版本不能重新打包，新的版本號可以',
+    blocked(['v1.9.81-kcg.1', 'v1.9.81-kcg.2']) && !blocked(['v1.9.81-kcg.1', 'v1.9.81-kcg.20']));
 }
 
 // 5. 全專案（排除 vendor/、node_modules/、.git/）掃描敏感字串（含本測試檔案自身須避開直接寫出完整字面值外，已先定義 RegExp，故掃描時排除自身此行或改用動態組合）

@@ -39,10 +39,12 @@ python test/run-all.py
 # 若有安裝 Python + Playwright，建議連真實 Chromium 一起驗證
 python test/run-all.py --all
 
-# 打包高雄版（產生 dist/kcg 與 dist/公文自動填入-高雄版-v版本.zip）
-node scripts/build-county.js kcg --zip
+# 打包高雄版到 dist/kcg-v版本號，可在 Chrome 載入測試
+node scripts/build-county.js kcg
 ```
 
+- **已發布的版本不直接修改**：從 `feat/kaohsiung` 開新分支，先把 `scripts/kcg-release.json` 的 `kcgRevision` 加 1，再在新分支修改、測試、驗收，沒問題才合併回去，再發布新版本。
+- 自動測試的打包產物放在系統暫存資料夾，不會動到 `dist/`。每個版本打包到自己的資料夾，發布用的壓縮檔另外用 `--zip` 產生；已發布過的版本號不能重新打包（步驟見 README「版本號與發布」）。
 - 測試清單集中在 `test/run-all.py`；高雄專用的測試登記在 `tools/counties.json` 的 `tests`（`test/kaohsiung-*.js`），會自動一起跑。
 - 本機示範環境（`sandbox/`）與私人資料（`private/`）不進版控。
 - `release/release.ps1` 是原專案上架 Chrome 商店用的，高雄版請勿執行；高雄版以 GitHub Releases 發布 zip。

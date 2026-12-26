@@ -9,7 +9,10 @@
 
 用法：python test/kaohsiung-dist-chromium.py
 """
+import atexit
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,7 +20,10 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-DIST = ROOT / 'dist' / 'kcg'
+# 產物放暫存資料夾，不動 dist/ 裡要發布的檔案
+OUT = Path(tempfile.mkdtemp(prefix='gw-dist-'))
+atexit.register(shutil.rmtree, OUT, ignore_errors=True)
+DIST = OUT / 'kcg'
 results = []
 
 
@@ -25,7 +31,7 @@ def check(name, ok, extra=''):
     results.append((bool(ok), f"{'通過' if ok else '失敗'}：{name}{('（' + extra + '）') if extra else ''}"))
 
 
-subprocess.run(['node', str(ROOT / 'scripts' / 'build-county.js'), 'kcg'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+subprocess.run(['node', str(ROOT / 'scripts' / 'build-county.js'), 'kcg'], cwd=ROOT, check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'GW_DIST_DIR': str(OUT)})
 release = json.loads((ROOT / 'scripts' / 'kcg-release.json').read_text(encoding='utf-8'))
 mf = json.loads((DIST / 'manifest.json').read_text(encoding='utf-8'))
 check('manifest 沒有 nativeMessaging', 'nativeMessaging' not in mf.get('permissions', []), ','.join(mf.get('permissions', [])))

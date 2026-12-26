@@ -715,14 +715,19 @@
       activeJob = Object.assign({}, job, { routePrepared: false, trustedCount: 0, startedAt: Date.now(), deadline: Date.now() + JOB_TIMEOUT_MS });
       showToast(`✍ 正在填入「${job.label || '範本'}」…`, false);
       let timer = null;
+      let settled = false;
       const onTimeout = () => {
-        window.removeEventListener('message', onDone);
         activeJob = null;
         // 通知 MAIN world 中止這件工作，避免回報逾時後頁面又自己按「送陳/會」
         window.postMessage({ type: 'GW_KCG_CANCEL', jobId }, location.origin);
-        const msg = '✗ 編輯器逾時未回應，已中止自動填入，請確認畫面已載入完成後再試';
-        showToast(msg, true);
-        resolve({ ok: false, sent: false, msg });
+        // 覆蓋確認視窗開著時計時器也會停住：關掉後先讓 MAIN world 回報真正的原因，沒有回報才顯示逾時
+        setTimeout(() => {
+          if (settled) return;
+          window.removeEventListener('message', onDone);
+          const msg = '✗ 編輯器逾時未回應，已中止自動填入，請確認畫面已載入完成後再試';
+          showToast(msg, true);
+          resolve({ ok: false, sent: false, msg });
+        }, 300);
       };
       timer = setTimeout(onTimeout, JOB_TIMEOUT_MS);
       // 長的多項擬辦要打比較久：延長期限（只會往後延）
@@ -737,9 +742,10 @@
       function onDone(e) {
         if (e.source !== window || !e.data || e.data.type !== 'GW_KCG_SIGN_DONE') return;
         if (e.data.jobId !== jobId) return;
+        settled = true;
         clearTimeout(timer);
         window.removeEventListener('message', onDone);
-        activeJob = null;
+        if (activeJob && activeJob.jobId === jobId) activeJob = null;
         let doneMsg = e.data.msg || '';
         if (e.data.ok && job.hasUnresolvedPlaceholder) {
           doneMsg += '（尚有未替換變數，已取消自動按「送陳/會」，請手動補填）';
@@ -752,7 +758,7 @@
       window.addEventListener('message', onDone);
       // 填好後畫面上應出現的各段文字由這裡算好一起傳過去（Chrome 不會把同一個檔案同時注入兩個 world，MAIN 那邊沒有 kcg-draft-lines.js）
       const expectBlocks = job.mode === 'review' ? null : draftBlocks(job.text || '');
-      window.postMessage({ type: 'GW_KCG_SIGN', job: Object.assign({}, job, { expectBlocks }) }, location.origin);
+      window.postMessage({ type: 'GW_KCG_SIGN', job: Object.assign({}, job, { expectBlocks, deadline: activeJob.deadline }) }, location.origin);
     });
   }
 

@@ -1095,6 +1095,48 @@ async function run() {
     );
   }
 
+  // Test 17: 按了「存查」但確認頁一直沒開：沒有任何頁面事件，時間到也要自己暫停，而且不再按一次
+  {
+    const st17 = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false, ownerId: '', rev: 1,
+        queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
+        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now() - 13500,
+      },
+    });
+    const m17 = mountPage(listHtml, 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452', { storage: st17 });
+    let clicked17 = 0;
+    m17.dom.window.document.getElementById('native-close').addEventListener('click', () => { clicked17++; });
+    await sleep(600);
+    const early17 = st17.data.kcgCloseBatch.paused;
+    await waitUntil(() => st17.data.kcgCloseBatch.paused === true, 4000);
+    check('確認頁沒開起來：滿 15 秒自動暫停，不重按「存查」、不跳到下一件',
+      early17 === false && st17.data.kcgCloseBatch.paused === true && st17.data.kcgCloseBatch.reason.includes('逾時') &&
+      clicked17 === 0 && st17.data.kcgCloseBatch.done.length === 0 && st17.data.kcgCloseBatch.queue.length === 2,
+      JSON.stringify({ early17, clicked17, st: st17.data.kcgCloseBatch })
+    );
+  }
+
+  // Test 18: 確認頁超過 15 秒才出現 → 暫停，不自動按「確定存檔」
+  {
+    const st18 = makeStorage({
+      kcgCloseBatch: {
+        active: true, paused: false, ownerId: '', rev: 1,
+        queue: [{ id: '991001', docNo: '1159900001' }],
+        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now() - 60000,
+      },
+    });
+    const m18 = mountPage(buildConfirmHtml({ docNo: '1159900001' }), 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA062F_s18.jsp', { storage: st18 });
+    let sub18 = 0;
+    m18.dom.window.document.getElementById('updateSubmit').addEventListener('click', (e) => { e.preventDefault(); sub18++; });
+    await waitUntil(() => st18.data.kcgCloseBatch.paused === true, 2000);
+    await sleep(200);
+    check('確認頁太晚才出現：暫停並提醒，絕不自動按「確定存檔」',
+      sub18 === 0 && st18.data.kcgCloseBatch.paused === true && !!m18.dom.window.document.getElementById('gw-kcg-close-warn'),
+      JSON.stringify({ sub18, st: st18.data.kcgCloseBatch })
+    );
+  }
+
   console.log(results.join('\n'));
   process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);
 }

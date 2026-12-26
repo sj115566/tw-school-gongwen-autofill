@@ -1392,6 +1392,40 @@ async function testCancelStopsAutoSend() {
   );
 }
 
+// 覆蓋確認停留太久才按「確定」：當作不要覆蓋（擬辦與「我的意見」都一樣），完全不動手填
+async function testLateOverwriteConfirm() {
+  for (const mode of ['sign', 'review']) {
+    const dom = new JSDOM(`<!doctype html><html><body>
+      <div id="toolActions1"></div>
+      <div id="suggestionText"><textarea name="fieldNote">舊的意見</textarea></div>
+      <div id="canvas"><div id="KDRichTextBlock_2_context">舊的擬辦</div><div id="決行層級_title">第二層決行</div><div id="檔號">115/1499/1</div></div>
+    </body></html>`, { runScripts: 'outside-only', url: 'https://dmedu.kcg.gov.tw/tdym/oa/index.html?app=editor&doSno=1159900001' });
+    const w = dom.window;
+    w.postMessage = (data) => {
+      setTimeout(() => w.dispatchEvent(new w.MessageEvent('message', { data, origin: w.location.origin, source: w })), 0);
+    };
+    const jobId = 'kcgjob_00000000000000000000de01';
+    let asked = 0;
+    let trusted = 0;
+    let done = null;
+    // 按「確定」時，這件工作的期限已經過了
+    const job = { jobId, docNo: '1159900001', label: '測試', text: '新的內容', expectBlocks: ['新的內容'], level: '第二層決行', autoSend: true, confirmOverwrite: true, mode, deadline: Date.now() - 1 };
+    w.confirm = () => { asked++; return true; };
+    w.addEventListener('message', (e) => {
+      if (e.data.type === 'GW_KCG_TRUSTED_REQ') trusted++;
+      if (e.data.type === 'GW_KCG_SIGN_DONE') done = e.data;
+    });
+    w.eval(fs.readFileSync('extension/kcg-editor-main.js', 'utf8'));
+    w.postMessage({ type: 'GW_KCG_SIGN', job });
+    for (let i = 0; i < 60 && !done; i++) await sleep(100);
+    const kept = w.document.getElementById('KDRichTextBlock_2_context').textContent === '舊的擬辦'
+      && w.document.querySelector('textarea').value === '舊的意見';
+    check(`覆蓋確認逾時才按確定：當作不要覆蓋（${mode}）`,
+      asked === 1 && trusted === 0 && kept && !!done && done.ok === false && done.sent === false && /當作不要覆蓋/.test(done.msg),
+      JSON.stringify({ asked, trusted, kept, done }));
+  }
+}
+
 // 同一個 Chrome 裝了兩份擴充功能：只能有一個「✍ 簽辦範本」，別份工作的模擬輸入請求不回應；
 // 編輯器範本的 {活動}{時間} 從「來文」PDF 文字層帶入（全虛構來文）
 async function testDuplicateInstallAndTemplateVars() {
@@ -2225,6 +2259,7 @@ Promise.resolve()
   .then(testSharedDraftLines)
   .then(testPanelOverwriteBusyAndStepLimit)
   .then(testCleanPdfFooterStamp)
+  .then(testLateOverwriteConfirm)
   .then(() => {
     console.log(results.join('\n'));
     process.exit(results.every((r) => r.startsWith('通過')) ? 0 : 1);

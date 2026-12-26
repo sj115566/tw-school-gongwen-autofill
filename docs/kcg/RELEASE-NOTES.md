@@ -2,11 +2,11 @@
 
 發布時把下面「---」之間的內容貼到 GitHub Release 的說明欄。
 
-- **Tag**：`v1.9.81-kcg.2`（目標分支 `feat/kaohsiung`）
-- **標題**：`高雄版 1.9.81-kcg.2`
+- **Tag**：`v1.9.81-kcg.3`（目標分支 `feat/kaohsiung`）
+- **標題**：`高雄版 1.9.81-kcg.3`
 - **附加檔案**：上傳 `dist/` 裡的兩個 zip
   - `kaohsiung-gongwen-autofill.zip`：固定檔名，`releases/latest/download/...` 永久連結指向它
-  - `kaohsiung-gongwen-autofill-v1.9.81-kcg.2.zip`：帶版號，留存用
+  - `kaohsiung-gongwen-autofill-v1.9.81-kcg.3.zip`：帶版號，留存用
 - 產生方式：`node scripts/build-county.js kcg --zip`（不要執行 `release/release.ps1`）
 - 下一版：只改 `scripts/kcg-release.json`（對齊新的原專案版本就改 `upstreamVersion` 並把 `kcgRevision` 歸 1；只有高雄版修改就把 `kcgRevision` +1）
 
@@ -32,7 +32,14 @@
 
 ### 這一版
 
-- 版本 `1.9.81-kcg.2`：對齊原專案（桃園版）v1.9.81。以下是從 `1.9.71-kcg.1` 更新後會看到的改變。已經裝了 `1.9.81-kcg.1` 的老師，這版只改了說明文字：「會辦／核稿意見」承辦人和主管都能用，功能沒有變。
+- 版本 `1.9.81-kcg.3`：對齊原專案（桃園版）v1.9.81。
+
+**這次修正**（從 `1.9.81-kcg.2` 更新）
+
+- 🗄 批次存查：按下「存查」後，存查確認頁超過 15 秒沒有出現，就會自動暫停並說明原因；確認頁太晚才出現時，也不會自動按「確定存檔」。
+- 從公文清單選範本、詢問是否覆蓋原本的擬辦或意見時，停留太久（約 25 秒）才按「確定」，會當作不要覆蓋，原本的內容不變。要覆蓋請重新選一次範本。
+
+以下是從 `1.9.71-kcg.1` 更新後會看到的其他改變。
 
 **新增：我的會辦／核稿意見**（選填，收到受會或陳核案件時使用）
 

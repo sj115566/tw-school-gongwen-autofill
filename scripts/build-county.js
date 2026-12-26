@@ -7,10 +7,13 @@
  * 產出：
  *   dist/tycg    桃園市通用版（排除所有 kcg-*.js、移除高雄權限與選項腳本）
  *   dist/public  公開通用版（同 tycg，維持全桃園 *.tyc.edu.tw 相容）
- *   dist/kcg     高雄市各校通用版（排除桃園 edms / school-news-fab、Word 轉 PDF 元件，只留高雄網域與版設定）
+ *   dist/kcg-v版本號  高雄市各校通用版（排除桃園 edms / school-news-fab、Word 轉 PDF 元件，只留高雄網域與版設定）。
+ *                每個版本各自一個資料夾，例如 dist/kcg-v1.9.81-kcg.3；已發布過的版本號不能再打包
+ *   測試時設環境變數 GW_DIST_DIR，產物會改放到那個資料夾，不會動到 dist/ 裡要發布的檔案。
  *   --zip        另外產生要放到 GitHub Releases 的兩個壓縮檔（版本號見 scripts/kcg-release.json）：
  *                  dist/kaohsiung-gongwen-autofill.zip               最新版（檔名固定，下載連結永遠不變）
  *                  dist/kaohsiung-gongwen-autofill-v1.9.81-kcg.1.zip 有版本號的同一份內容（保存各版本）
+ *                版本已經發布過（有同名 tag）就會停下來，不會重新打包，避免蓋掉發布檔。
  *                壓縮檔最外層是跟檔名同名的資料夾，裡面只有「【先看我】安裝說明.html」和「擴充功能（安裝時選這個資料夾）」。
  */
 'use strict';
@@ -21,7 +24,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'extension');
-const DIST = path.join(ROOT, 'dist');
+const DIST = process.env.GW_DIST_DIR ? path.resolve(process.env.GW_DIST_DIR) : path.join(ROOT, 'dist');
 
 const KCG_DOMAIN_RE = /(?:kcg\.gov\.tw|kh\.edu\.tw)/i;
 
@@ -149,6 +152,22 @@ function buildKcgGuide(versionName) {
   return html.replace(/\{\{VERSION\}\}/g, versionName);
 }
 
+// 已發布的版本不能再打包：同一個版本號只能對應一份內容
+function assertNotPublished(versionName, tags) {
+  if (tags.includes(`v${versionName}`)) {
+    throw new Error(`v${versionName} 已經發布過，不能重新打包。請在新分支修改，發布前把 scripts/kcg-release.json 的 kcgRevision 加 1`);
+  }
+}
+
+// 本機與 GitHub（origin）上的 tag 都查；連不上 GitHub 時只查本機
+function publishedTags() {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', timeout: 20000 });
+  let out = '';
+  try { out += git('tag', '-l'); } catch (e) { /* 不是 git 資料夾 */ }
+  try { out += '\n' + git('ls-remote', '--tags', 'origin'); } catch (e) { console.warn('⚠ 連不上 GitHub，只用本機的 tag 檢查版本是否發布過'); }
+  return out.split(/\r?\n/).map((l) => l.replace(/^.*refs\/tags\//, '').replace(/\^\{\}$/, '').trim()).filter(Boolean);
+}
+
 function packKcgZips(outDir) {
   const mf = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
   if (!/-kcg\.\d+$/.test(mf.version_name || '')) throw new Error(`版本號不是正式版（${mf.version_name}），不能打包發布`);
@@ -222,8 +241,15 @@ function kcgReferencedFiles(outDir, mf) {
   return { used, missing };
 }
 
+// 每個版本放自己的資料夾，打包新版本不會蓋掉舊版本（測試用的暫存資料夾固定叫 kcg）
+function kcgOutDir() {
+  if (process.env.GW_DIST_DIR) return path.join(DIST, 'kcg');
+  const { version } = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
+  return path.join(DIST, `kcg-v${kcgVersion(version, false).name}`);
+}
+
 function buildKcg(strictVersion) {
-  const outDir = path.join(DIST, 'kcg');
+  const outDir = kcgOutDir();
   const skipSet = new Set(['edms.js', 'edms-main.js', 'school-news-fab.js']);
   fs.rmSync(outDir, { recursive: true, force: true });
   // Word 轉 PDF 元件（native/）不放進高雄版：要另外安裝 LibreOffice、執行 .bat，一般老師容易混淆
@@ -285,6 +311,10 @@ function main() {
     console.error(`未知的建置目標：${arg}（可用：tycg, public, kcg, all，可加 --zip）`);
     process.exit(1);
   }
+  if (!process.env.GW_DIST_DIR && (arg === 'kcg' || arg === 'all')) {
+    const { version } = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
+    assertNotPublished(kcgVersion(version, wantZip).name, publishedTags());
+  }
   const built = [];
   let kcgDir = null;
   if (arg === 'tycg' || arg === 'all') built.push(buildTaoyuan('tycg'));
@@ -302,4 +332,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, kcgVersion, kcgReferencedFiles };
+module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, kcgVersion, kcgReferencedFiles, assertNotPublished };

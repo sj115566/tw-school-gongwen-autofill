@@ -16,6 +16,7 @@
   const KCG_DOWNLOAD = '/tdym/rest/downloadFileSimple';
   const KCG_CLOSE_BATCH_KEY = 'kcgCloseBatch';
   const KCG_CLOSE_MAX_AGE = 15 * 60 * 1000;
+  const KCG_CLOSE_STEP_TIMEOUT = 15 * 1000; // 按下系統「存查」後，等確認頁的上限
   const KCG_APPROVAL_TTL = 2 * 60 * 1000;
   const KCG_MAX_FILE_BYTES = 50 * 1024 * 1024;
   const kcgApprovalCache = new Map();
@@ -904,6 +905,13 @@
   }
 
   let kcgCloseTicking = false;
+  // 時間到要自己回來檢查：確認頁沒開起來時頁面不會有任何事件，不排定的話就不會暫停
+  let kcgCloseStepTimer = 0;
+  function scheduleKcgCloseStepCheck(doc, stepTs) {
+    clearTimeout(kcgCloseStepTimer);
+    const left = KCG_CLOSE_STEP_TIMEOUT - (Date.now() - Number(stepTs || 0));
+    kcgCloseStepTimer = setTimeout(() => tickKcgCloseBatch(doc, savedHelpers), Math.max(0, left) + 200);
+  }
   async function tickKcgCloseBatch(doc, helpers) {
     if (helpers) savedHelpers = helpers;
     if (!isKcgCloseList(doc) || kcgCloseTicking) return;
@@ -973,13 +981,15 @@
       renderKcgCloseBar(doc, st);
       if (st.paused) return;
       if (st.current) {
-        if (Date.now() - Number(st.stepTs || 0) > 15 * 1000) {
+        if (Date.now() - Number(st.stepTs || 0) > KCG_CLOSE_STEP_TIMEOUT) {
           st.paused = true;
           st.reason = `文號 ${st.current} 等待存查確認頁逾時，已暫停`;
           st.rev = (Number(st.rev) || 0) + 1;
           st.ts = Date.now();
           await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
           renderKcgCloseBar(doc, st);
+        } else {
+          scheduleKcgCloseStepCheck(doc, st.stepTs);
         }
         return;
       }
@@ -1002,6 +1012,7 @@
       st.ts = Date.now();
       await chrome.storage.local.set({ [KCG_CLOSE_BATCH_KEY]: st });
       renderKcgCloseBar(doc, st);
+      scheduleKcgCloseStepCheck(doc, st.stepTs);
       const win = doc.defaultView || window;
       if (doc.readyState !== 'complete') {
         await new Promise((resolve) => {
@@ -1230,6 +1241,11 @@
       if (target) target.insertBefore(bar, target.firstChild);
     };
 
+    // 確認頁太晚才出現（例如中途離開、之後自己點開）：不再自動按「確定存檔」
+    if (Date.now() - Number(st.stepTs || 0) > KCG_CLOSE_STEP_TIMEOUT) {
+      await pauseWithWarn(`文號 ${st.current} 等待存查確認頁逾時`);
+      return;
+    }
     if (!pageHasDocNo(doc, st.current)) {
       await pauseWithWarn(`此確認頁文號與批次目標 ${st.current} 不符`);
       return;
