@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -39,6 +39,15 @@ results = []
 
 def check(name, ok, extra=''):
     results.append(f"{'通過' if ok else '失敗'}：{name}{('（' + extra + '）') if extra else ''}")
+
+
+def save_and_wait(page, expect='已儲存並套用'):
+    """按儲存後等畫面說「存好了」再往下：設定分兩筆寫入，只等固定時間的話，存檔慢一點就會在第二筆寫入前重新整理。"""
+    page.click('#save')
+    try:
+        page.wait_for_function("t => (document.querySelector('#msg').textContent || '').includes(t)", arg=expect, timeout=8000)
+    except PlaywrightTimeout:
+        pass  # 等不到就往下，讓後面的檢查印出實際內容
 
 
 def test_chief(pw):
@@ -193,10 +202,9 @@ def test_chief(pw):
         page.fill('#create-url', 'https://www.ltes.tyc.edu.tw/modules/school/index.php?department_id=5&zone_id=0&page_id=12&type=news')
         dept_hint = page.locator('#create-url-hint').text_content()
         check('設定頁貼入處室連結時即時提示已辨識處室編號', '處室編號 5' in dept_hint, dept_hint)
-        page.click('#save')
-        page.wait_for_timeout(200)
+        save_and_wait(page)
         page.reload()
-        page.wait_for_timeout(700)
+        page.wait_for_selector('#cls-list .cls-row', timeout=8000)
         dept_saved = page.evaluate("""async () => ({
           inputVal: document.querySelector('#create-url').value,
           autoVal: (await chrome.storage.local.get('createUrl')).createUrl || '',
@@ -211,8 +219,7 @@ def test_chief(pw):
         # 改回純首頁並切換處室後儲存，舊自動記憶應被清空（避免殘留舊處室）
         page.select_option('#office', '學務處')
         page.fill('#create-url', 'https://www.ltes.tyc.edu.tw')
-        page.click('#save')
-        page.wait_for_timeout(200)
+        save_and_wait(page)
         cleared_auto = page.evaluate("async () => (await chrome.storage.local.get('createUrl')).createUrl || ''")
         check('切換處室並改回首頁儲存時，自動清除舊處室記憶', cleared_auto == '', repr(cleared_auto))
 
@@ -341,8 +348,7 @@ def test_public(pw):
         # 只貼龍潭國小首頁網址（不貼後面長串）、把 141 上移為預設、儲存後重整確認保留精簡網址
         page.fill('#create-url', 'www.ltes.tyc.edu.tw')
         rows.nth(1).get_by_role('button', name='將第 2 個檔號往上移').click()
-        page.click('#save')
-        page.wait_for_timeout(150)
+        save_and_wait(page)
         ok_msg = page.locator('#msg').text_content()
         check('設定頁只貼龍潭國小首頁網址與調整檔號後可儲存', '已儲存並套用' in ok_msg, ok_msg)
 

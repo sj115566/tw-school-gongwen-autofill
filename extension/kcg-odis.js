@@ -1318,8 +1318,22 @@
     return true;
   }
 
+  // 今天的民國日期，寫法和原專案相同：{今日}（115年12月26日）、{今日斜線}（115/12/26）、{民國年}（115）
+  function kcgFillDates(text, now) {
+    const s = String(text || '');
+    if (!/\{(?:今日|今日斜線|民國年)\}/.test(s)) return s;
+    const dt = now && typeof now.getFullYear === 'function' ? now : new Date();
+    const rocY = String(dt.getFullYear() - 1911);
+    const m = dt.getMonth() + 1;
+    const d = dt.getDate();
+    return s
+      .replace(/\{今日\}/g, `${rocY}年${m}月${d}日`)
+      .replace(/\{今日斜線\}/g, `${rocY}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`)
+      .replace(/\{民國年\}/g, rocY);
+  }
+
   function resolveKcgTemplateText(rawText, subject) {
-    let text = String(rawText || '');
+    let text = kcgFillDates(rawText);
     if (!/\{[^}]+\}/.test(text)) return { text, hasUnresolved: false };
     const subj = String(subject || '').replace(/[ \t　]+/g, '');
     let actName = (subj.match(/[「『]([^「」『』]+)[」』]/) || [])[1] || '';
@@ -1667,10 +1681,10 @@
           const opener = tr.querySelector('#mainSpan') || tr.querySelector('#mainSpan p');
           if (!opener) { btn.textContent = '找不到這列的開啟公文連結'; return; }
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
-          const resolved = kcgReviewMode ? { text: t.text, hasUnresolved: false } : resolveKcgTemplateText(t.text, (meta && meta.subject) || '');
+          const resolved = kcgReviewMode ? { text: kcgFillDates(t.text), hasUnresolved: false } : resolveKcgTemplateText(t.text, (meta && meta.subject) || '');
           const finalAutoSend = kcgReviewMode || resolved.hasUnresolved ? false : autoSend;
           const pending = kcgReviewMode
-            ? { docNo, ts: Date.now(), label: t.label, text: t.text, reviewKind: t.kind || '', autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
+            ? { docNo, ts: Date.now(), label: t.label, text: kcgFillDates(t.text), reviewKind: t.kind || '', autoSend: finalAutoSend, source: 'kcg', mode: 'review' }
             : { docNo, ts: Date.now(), label: t.label, text: resolved.text, rawText: t.text, level: t.level, fileClass: c.cls, caseNo: c.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend: finalAutoSend, wantAutoSend: !!autoSend, hasUnresolvedPlaceholder: resolved.hasUnresolved, source: 'kcg', mode: 'sign' };
           try {
             await chrome.storage.local.set(kcgReviewMode ? { pendingSign: pending } : { signAutoSend: autoSend, pendingSign: pending });

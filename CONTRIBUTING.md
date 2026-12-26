@@ -43,7 +43,8 @@ python test/run-all.py --all
 node scripts/build-county.js kcg
 ```
 
-- **已發布的版本不直接修改**：從 `feat/kaohsiung` 開新分支，先把 `scripts/kcg-release.json` 的 `kcgRevision` 加 1，再在新分支修改、測試、驗收，沒問題才合併回去，再發布新版本。
+- **已發布的版本不直接修改**：從 `feat/kaohsiung` 開新分支，先把 `scripts/kcg-release.json` 的 `kcgRevision` 加 1、打包出 `dist/kcg-v新版本號`，再在新分支修改、測試、驗收，沒問題才合併回去，再發布新版本。
+- `dist/kcg` 只放最新發布的版本：發布後執行 `node scripts/build-county.js kcg --latest` 更新它。
 - 自動測試的打包產物放在系統暫存資料夾，不會動到 `dist/`。每個版本打包到自己的資料夾，發布用的壓縮檔另外用 `--zip` 產生；已發布過的版本號不能重新打包（步驟見 README「版本號與發布」）。
 - 測試清單集中在 `test/run-all.py`；高雄專用的測試登記在 `tools/counties.json` 的 `tests`（`test/kaohsiung-*.js`），會自動一起跑。
 - 本機示範環境（`sandbox/`）與私人資料（`private/`）不進版控。

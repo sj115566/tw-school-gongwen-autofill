@@ -9,7 +9,7 @@
 """
 import sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -20,6 +20,15 @@ results = []
 
 def check(name, ok, extra=''):
     results.append((ok, f"{'通過' if ok else '失敗'}：{name}{('（' + extra + '）') if extra else ''}"))
+
+
+def save_and_wait(page, expect='已儲存並套用'):
+    """按儲存後等畫面說「存好了」再往下：設定分兩筆寫入，只等固定時間的話，存檔慢一點就會在第二筆寫入前重新整理。"""
+    page.click('#save')
+    try:
+        page.wait_for_function("t => (document.querySelector('#msg').textContent || '').includes(t)", arg=expect, timeout=8000)
+    except PlaywrightTimeout:
+        pass  # 等不到就往下，讓後面的檢查印出實際內容
 
 
 with sync_playwright() as pw:
@@ -53,8 +62,7 @@ with sync_playwright() as pw:
     page.click('[data-role-preset="teaching"]')
     page.fill('#create-url', 'https://www.ltes.tyc.edu.tw')
     page.fill('#cls-list .cls-row input', '019')
-    page.click('#save')
-    page.wait_for_timeout(150)
+    save_and_wait(page)
 
     st2 = page.evaluate("""() => ({
       title: document.querySelector('#title').value,

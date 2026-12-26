@@ -129,13 +129,27 @@
   }
   // 抓不到時間時，把含 {時間} 的那一小句整句拿掉，不留下「會議時間為，」這種不通順的句子
   //   「…「{活動}」，會議時間為{時間}，已完成…」→「…「{活動}」，已完成…」
-  function fillWith(text, info) {
+  // 今天的民國日期，寫法和原專案相同：{今日}（115年12月26日）、{今日斜線}（115/12/26）、{民國年}（115）
+  function fillDates(text, now) {
+    const s = String(text || '');
+    if (!/\{(?:今日|今日斜線|民國年)\}/.test(s)) return s;
+    const dt = now && typeof now.getFullYear === 'function' ? now : new Date();
+    const rocY = String(dt.getFullYear() - 1911);
+    const m = dt.getMonth() + 1;
+    const d = dt.getDate();
+    return s
+      .replace(/\{今日\}/g, `${rocY}年${m}月${d}日`)
+      .replace(/\{今日斜線\}/g, `${rocY}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`)
+      .replace(/\{民國年\}/g, rocY);
+  }
+  function fillWith(text, info, now) {
+    info = info || { name: '', time: '' };
     if (!info.time) {
       text = text.replace(/[，,；;][^，,；;。\n]*\{時間\}/g, '')
         // 句首就是時間的（「1.會議時間為{時間}，已完成…」）：保留編號，拿掉到下一個逗號
         .replace(/^((?:\d+[.、]|[一二三四五六七八九十]+、|（[一二三四五六七八九十]+）)?)[^，,；;。\n]*\{時間\}[，,；;]?/gm, '$1');
     }
-    return text.replace(/\{活動\}/g, info.name).replace(/\{時間\}/g, info.time);
+    return fillDates(text.replace(/\{活動\}/g, info.name || '').replace(/\{時間\}/g, info.time || ''), now);
   }
 
   // 高雄第三代編輯器的「來文」是內嵌 pdf.js 檢視器（iframe.kd-pdf-frame → viewer.html），文字層每行之間有空行，
@@ -171,11 +185,12 @@
     }
     return '';
   }
+  // 只看要讀來文的 {活動}{時間}；日期變數不用讀來文，由 fillDates 直接換掉
   function hasVars(text) {
     return /\{活動\}|\{時間\}/.test(String(text || ''));
   }
 
-  root.GW_KCG_INCOMING = { parse: parseIncoming, fill: fillWith, readIncomingText, cleanPdfText, hasVars };
+  root.GW_KCG_INCOMING = { parse: parseIncoming, fill: fillWith, fillDates, readIncomingText, cleanPdfText, hasVars };
   root.__gwParseIncoming = parseIncoming; // 給 test/incoming-time.js 用
   root.__gwFillWith = fillWith; // 給 test/incoming-time.js 用
 })(typeof window !== 'undefined' ? window : globalThis);

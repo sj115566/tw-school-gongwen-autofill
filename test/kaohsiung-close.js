@@ -1101,7 +1101,7 @@ async function run() {
       kcgCloseBatch: {
         active: true, paused: false, ownerId: '', rev: 1,
         queue: [{ id: '991001', docNo: '1159900001' }, { id: '991002', docNo: '1159900002' }],
-        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now() - 13500,
+        done: [], skipped: [], current: '1159900001', submitted: '', reason: '', ts: Date.now(), stepTs: Date.now() - 11000,
       },
     });
     const m17 = mountPage(listHtml, 'https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1452', { storage: st17 });
@@ -1109,7 +1109,7 @@ async function run() {
     m17.dom.window.document.getElementById('native-close').addEventListener('click', () => { clicked17++; });
     await sleep(600);
     const early17 = st17.data.kcgCloseBatch.paused;
-    await waitUntil(() => st17.data.kcgCloseBatch.paused === true, 4000);
+    await waitUntil(() => st17.data.kcgCloseBatch.paused === true, 8000);
     check('確認頁沒開起來：滿 15 秒自動暫停，不重按「存查」、不跳到下一件',
       early17 === false && st17.data.kcgCloseBatch.paused === true && st17.data.kcgCloseBatch.reason.includes('逾時') &&
       clicked17 === 0 && st17.data.kcgCloseBatch.done.length === 0 && st17.data.kcgCloseBatch.queue.length === 2,

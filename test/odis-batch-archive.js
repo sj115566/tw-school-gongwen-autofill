@@ -147,6 +147,129 @@ async function start() {
     !t.st() && !t.store.pendingArchive && t.sent.join() === A,
     `sent=${t.sent.join()}, pending=${JSON.stringify(t.store.pendingArchive)}`);
 
+  // 共用小幫手：用既有 store 模擬「整頁重新載入」（原本頁面上的 setTimeout 計時器全數消失）
+  async function mountReloaded(sharedStore, startNow = 1800000020000) {
+    const row = (no) => `<tr><td onclick="OpenPopMenuUser(event,'a','${no}')">${no}<a onclick="EDOCWinOpen('1','g')">檢視</a></td><td>測試機關</td><td>測試主旨</td><td>存查</td><td><input type="button" value="傳送" onclick="GDMS_Message('${no}')"></td></tr>`;
+    const html = `<input type="button" value="查 詢"><table id="list"><tr><th>文號</th><th>機關</th><th>主旨</th><th>結案方式</th><th>動作</th></tr>${row(B)}</table>`;
+    const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://odis.tycg.gov.tw/USER/USER_LIST_WORK_Commit.aspx' });
+    const w = dom.window, d = w.document;
+    let now = startNow, seq = 0;
+    const timers = new Map();
+    w.Date.now = () => now;
+    w.setTimeout = (fn, ms = 0) => { timers.set(++seq, { fn, at: now + ms }); return seq; };
+    w.setInterval = (fn, ms) => { timers.set(++seq, { fn, at: now + ms, every: ms }); return seq; };
+    w.clearTimeout = w.clearInterval = (id) => { timers.delete(id); };
+    const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+    const wait = async (ms) => {
+      await flush();
+      const end = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, tm]) => tm.at <= end).sort((x, y) => x[1].at - y[1].at)[0];
+        if (!due) break;
+        const [id, tm] = due;
+        now = Math.max(now, tm.at);
+        if (tm.every) tm.at = now + tm.every; else timers.delete(id);
+        tm.fn();
+        await flush();
+      }
+      now = end;
+      await flush();
+    };
+    const copy = (v) => JSON.parse(JSON.stringify(v));
+    const subs = [];
+    const local = {
+      get: (k, cb) => { const o = {}; for (const x of [].concat(k)) if (x in sharedStore) o[x] = copy(sharedStore[x]); if (cb) cb(o); return Promise.resolve(o); },
+      set: (o) => { const ch = {}; for (const x in o) { ch[x] = { newValue: copy(o[x]) }; sharedStore[x] = copy(o[x]); } subs.forEach((f) => f(ch, 'local')); return Promise.resolve(); },
+      remove: (k) => { for (const x of [].concat(k)) delete sharedStore[x]; return Promise.resolve(); },
+    };
+    w.chrome = { storage: { local, onChanged: { addListener: (f) => subs.push(f) } }, runtime: { sendMessage() {} } };
+    Object.defineProperty(w.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
+    const sent = [];
+    for (const b of d.querySelectorAll('#list input')) b.addEventListener('click', () => sent.push(b.closest('tr').cells[0].firstChild.textContent));
+    for (const f of [`${ed}/edition.js`, `${ed}/sign-templates.js`, target]) w.eval(fs.readFileSync(f, 'utf8'));
+    await flush();
+    return { d, sent, wait, st: () => sharedStore.archiveBatch };
+  }
+
+  // 新情境 9（2026-12-26 實機 v1.9.82 5/35 案例）：第 1 件剛完成、第 2 件剛排入 2 秒延遲計時還沒點出，清單剛好被公文系統重整震掉計時器
+  // → 新頁面載入後應發現 dispatched===false 且尚未點出，立刻自動補點第 2 件，不再乾等 90 秒暫停！
+  t = await start();
+  await t.result(A, true);
+  await t.wait(2900); // tickArchiveBatch 已將 current 設為 B 並排入延遲計時，尚未點擊 B
+  check('排程等待期間尚未點出第二件且標記 dispatched===false',
+    t.sent.join() === A && t.st() && t.st().current === B && t.st().dispatched === false,
+    `sent=${t.sent.join()}, st=${JSON.stringify(t.st())}`);
+  const r9 = await mountReloaded(t.store);
+  await r9.wait(3000);
+  check('等待期間被公文系統重整震掉計時器 → 新頁面自動補點第二件並標記 dispatched===true',
+    r9.sent.join() === B && r9.st() && r9.st().dispatched === true && t.store.pendingArchive && t.store.pendingArchive.docNo === B,
+    `reloadedSent=${r9.sent.join()}, st=${JSON.stringify(r9.st())}`);
+
+  // 新情境 10：第 2 件實際已經點出（dispatched===true）後才發生頁面重整 → 絕不可重複點擊第二件！
+  const r10 = await mountReloaded(t.store, 1800000030000);
+  await r10.wait(10000);
+  check('第二件已實際點出後若頁面重整 → 絕不重複點擊第二件',
+    r10.sent.length === 0,
+    `reloadedSent=${r10.sent.join()}`);
+
+  // 新情境 11：2 秒等待期間公文系統用 UpdatePanel 局部換掉表格 DOM（原本抓到的按鈕已脫離畫面）→ 時間到時改抓新按鈕成功點出！
+  t = await start();
+  await t.result(A, true);
+  await t.wait(2900);
+  const newSent = [];
+  const oldTbl = t.d.querySelector('#list');
+  const freshTbl = t.d.createElement('table');
+  freshTbl.id = 'list';
+  freshTbl.innerHTML = `<tr><th>文號</th><th>機關</th><th>主旨</th><th>結案方式</th><th>動作</th></tr>`
+    + `<tr><td onclick="OpenPopMenuUser(event,'a','${B}')">${B}<a onclick="EDOCWinOpen('1','g')">檢視</a></td><td>測試機關</td><td>測試主旨</td><td>存查</td><td><input type="button" value="傳送" onclick="GDMS_Message('${B}')"></td></tr>`;
+  freshTbl.querySelector('input').addEventListener('click', () => newSent.push(B));
+  oldTbl.replaceWith(freshTbl);
+  await t.wait(3000);
+  check('等待期間表格局部換新 → 時間到時自動重抓最新按鈕點出第二件',
+    newSent.join() === B && t.sent.join() === A,
+    `oldSent=${t.sent.join()}, newSent=${newSent.join()}`);
+
+  // 新情境 12：進行中的進度條顯示預估剩餘時間（「約剩」）
+  t = await start();
+  check('進行中批次條顯示預估剩餘時間', /約剩/.test(t.bar()), t.bar());
+
+  // 新情境 13：歸檔失敗暫停時出現「🔁 重試這一件」，按下去重送同一件（不跳過、不列待確認）並順利完成整批
+  t = await start();
+  await t.result(A, false, '讀卡機暫時忙碌');
+  await t.wait(5000);
+  const retryBtn = t.d.querySelector('#gw-bb-retry');
+  check('暫停時顯示「重試這一件」按鈕', !!retryBtn && /重試這一件/.test(retryBtn.textContent), t.bar());
+  if (retryBtn) {
+    retryBtn.click();
+    await t.wait(2000);
+    check('點「重試這一件」→ 重新送出同一件 A，不跳過也不列待確認',
+      t.sent.join() === `${A},${A}` && t.st() && !t.st().paused && t.st().current === A && !(t.st().unsure || []).length,
+      `sent=${t.sent.join()}, st=${JSON.stringify(t.st())}`);
+    await t.result(A, true);
+    await t.wait(6000);
+    check('重試成功後順利推進第二件 B 且保留實測均速',
+      t.sent.join() === `${A},${A},${B}` && (t.st().done || []).join() === A,
+      `sent=${t.sent.join()}, st=${JSON.stringify(t.st())}`);
+  } else {
+    check('點「重試這一件」→ 重新送出同一件 A，不跳過也不列待確認', false, '沒有重試按鈕');
+    check('重試成功後順利推進第二件 B 且保留實測均速', false, '沒有重試按鈕');
+  }
+
+  // 新情境 14：暫停時該文號已不在清單上 → 點「重試這一件」不可誤送，維持暫停並提示
+  t = await start();
+  t.hide(A);
+  await t.wait(120000);
+  const retryBtn2 = t.d.querySelector('#gw-bb-retry');
+  if (retryBtn2) {
+    retryBtn2.click();
+    await t.wait(2000);
+    check('該文號已不在清單上時點「重試這一件」→ 不重送、維持暫停並提示',
+      t.sent.join() === A && t.st() && t.st().paused === true && /不在清單上/.test(t.bar()),
+      `sent=${t.sent.join()}, bar=${t.bar()}`);
+  } else {
+    check('該文號已不在清單上時點「重試這一件」→ 不重送、維持暫停並提示', false, '沒有重試按鈕');
+  }
+
   console.log(bad ? `✗ 共 ${bad} 項失敗` : '✓ 批次歸檔測試全部通過');
   process.exit(bad ? 1 : 0);
 })();

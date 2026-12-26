@@ -387,7 +387,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
           <ul>
             <li>「按鈕名稱」是選單上看到的字；「填入內容」是真正寫進便簽的字。</li>
             <li>內容可以分好幾行，公文系統會自動排成「一、二、」的項次。</li>
-            <li>寫 <code>{活動}</code>、<code>{時間}</code> 會自動從來文帶入活動名稱和時間；有好幾個場次會把日期都帶入，找不到時間就把含 <code>{時間}</code> 的那一小句拿掉，讓句子保持通順。</li>
+            <li>寫 <code>{活動}</code>、<code>{時間}</code> 會自動從來文帶入活動名稱和時間（找不到時間會自動拿掉那一小句）；寫 <code>{今日}</code>、<code>{民國年}</code>（或 <code>{今日斜線}</code>）會自動帶入今天民國日期，例如「職已於 <code>{今日}</code> 完成填報」。</li>
             <li>需要會辦時勾「要會辦」：會辦單位直接填單位名稱（例如：人事室）；會辦個人要填姓名和他所屬的單位。</li>
           </ul>
         </div>
@@ -399,8 +399,8 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
       </section>
 
       <section class="card" id="sec-rv" aria-labelledby="h-rv">
-        <h2 id="h-rv"><span class="no rv" aria-hidden="true">✍</span>我的會辦／核稿意見（處室主任用，選填）</h2>
-        <p class="hint">受會、會核公文列上紫色「✍ 會辦」選單裡的意見。跟上面的擬辦範本分開放，主任自己承辦的範本就不會混在一起。</p>
+        <h2 id="h-rv"><span class="no rv" aria-hidden="true">✍</span>我的會辦／核稿意見（選填）</h2>
+        <p class="hint">受會、會核公文列上紫色「✍ 會辦」選單裡的意見（承辦人收到受會公文或主任核稿都能用）。跟上面的擬辦範本分開放，自己承辦的範本就不會混在一起。</p>
         <label class="opt-chk">
           <input type="checkbox" id="review-on">
           <span><b>紫色「✍ 會辦」選單只顯示我在這一區設定的意見</b><small>打勾後會先帶出原本的四個意見，可以改、可以刪、可以加。「填好後自動傳送」一樣預設不勾，讓您看過再送</small></span>

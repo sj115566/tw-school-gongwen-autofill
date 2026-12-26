@@ -3,12 +3,14 @@
  *
  * 用法：
  *   node scripts/build-county.js [tycg|public|kcg|all] [--zip]   （預設 all）
+ *   node scripts/build-county.js kcg --latest                    發布後執行：dist/kcg 換成剛發布的版本
  *
  * 產出：
  *   dist/tycg    桃園市通用版（排除所有 kcg-*.js、移除高雄權限與選項腳本）
  *   dist/public  公開通用版（同 tycg，維持全桃園 *.tyc.edu.tw 相容）
  *   dist/kcg-v版本號  高雄市各校通用版（排除桃園 edms / school-news-fab、Word 轉 PDF 元件，只留高雄網域與版設定）。
- *                每個版本各自一個資料夾，例如 dist/kcg-v1.9.81-kcg.3；已發布過的版本號不能再打包
+ *                每個版本各自一個資料夾，例如 dist/kcg-v1.9.81-kcg.4；已發布過的版本號不能再打包
+ *   dist/kcg     最新發布的版本（--latest 從發布的壓縮檔解出來，平常使用就載入這個資料夾）
  *   測試時設環境變數 GW_DIST_DIR，產物會改放到那個資料夾，不會動到 dist/ 裡要發布的檔案。
  *   --zip        另外產生要放到 GitHub Releases 的兩個壓縮檔（版本號見 scripts/kcg-release.json）：
  *                  dist/kaohsiung-gongwen-autofill.zip               最新版（檔名固定，下載連結永遠不變）
@@ -168,6 +170,52 @@ function publishedTags() {
   return out.split(/\r?\n/).map((l) => l.replace(/^.*refs\/tags\//, '').replace(/\^\{\}$/, '').trim()).filter(Boolean);
 }
 
+// 發布後：dist/kcg 換成剛發布的版本（從帶版號的壓縮檔解出來，內容和 Release 上的一樣）
+function promoteKcgLatest(versionName, tags) {
+  if (!tags.includes(`v${versionName}`)) {
+    throw new Error(`v${versionName} 還沒發布，不能放進 dist/kcg（dist/kcg 只放已發布的最新版）`);
+  }
+  const zipPath = path.join(DIST, `${KCG_ZIP_BASE}-v${versionName}.zip`);
+  if (!fs.existsSync(zipPath)) throw new Error(`找不到 ${path.relative(ROOT, zipPath)}，請先從 Release 下載這個檔案放進 dist/`);
+  const latestDir = path.join(DIST, 'kcg');
+  const stage = path.join(DIST, 'kcg-latest-tmp');
+  fs.rmSync(stage, { recursive: true, force: true });
+  const pyCode = [
+    'import os, sys, zipfile',
+    'src, dst, mark = sys.argv[1:4]',
+    'with zipfile.ZipFile(src) as zf:',
+    '    for info in zf.infolist():',
+    '        if info.is_dir() or mark not in info.filename: continue',
+    '        rel = info.filename.split(mark, 1)[1]',
+    '        assert rel and ".." not in rel.split("/") and not rel.startswith("/"), rel',
+    '        out = os.path.join(dst, *rel.split("/"))',
+    '        os.makedirs(os.path.dirname(out), exist_ok=True)',
+    '        with open(out, "wb") as f: f.write(zf.read(info))',
+  ].join('\n');
+  execFileSync('python', ['-I', '-c', pyCode, zipPath, stage, `${KCG_EXT_DIR}/`], { stdio: 'pipe', encoding: 'utf8' });
+  const mf = JSON.parse(fs.readFileSync(path.join(stage, 'manifest.json'), 'utf8'));
+  if (mf.version_name !== versionName) {
+    fs.rmSync(stage, { recursive: true, force: true });
+    throw new Error(`壓縮檔裡的版本是 ${mf.version_name}，不是 ${versionName}`);
+  }
+  fs.rmSync(latestDir, { recursive: true, force: true });
+  fs.renameSync(stage, latestDir);
+  // 開發時用的同版本資料夾，內容一樣就收掉（不一樣就留著提醒）
+  const devDir = path.join(DIST, `kcg-v${versionName}`);
+  if (fs.existsSync(devDir)) {
+    const list = (dir) => {
+      const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name))]));
+      return walk(dir).sort();
+    };
+    const a = list(latestDir);
+    const b = list(devDir);
+    const same = a.length === b.length && a.every((f, i) => f === b[i] && fs.readFileSync(path.join(latestDir, f)).equals(fs.readFileSync(path.join(devDir, f))));
+    if (same) fs.rmSync(devDir, { recursive: true, force: true });
+    else console.warn(`⚠ ${path.relative(ROOT, devDir)} 和發布的內容不一樣，先留著，請自己確認`);
+  }
+  return latestDir;
+}
+
 function packKcgZips(outDir) {
   const mf = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
   if (!/-kcg\.\d+$/.test(mf.version_name || '')) throw new Error(`版本號不是正式版（${mf.version_name}），不能打包發布`);
@@ -304,12 +352,23 @@ function buildKcg(strictVersion) {
 function main() {
   const args = process.argv.slice(2);
   const wantZip = args.includes('--zip');
+  const wantLatest = args.includes('--latest');
   const targetArgs = args.filter((a) => !a.startsWith('-'));
   const arg = (targetArgs[0] || 'all').toLowerCase();
   const valid = new Set(['tycg', 'public', 'kcg', 'all']);
   if (!valid.has(arg)) {
     console.error(`未知的建置目標：${arg}（可用：tycg, public, kcg, all，可加 --zip）`);
     process.exit(1);
+  }
+  if (wantLatest) {
+    if (arg !== 'kcg' || wantZip) {
+      console.error('--latest 只能這樣用：node scripts/build-county.js kcg --latest');
+      process.exit(1);
+    }
+    const { version } = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
+    const name = kcgVersion(version, true).name;
+    console.log(`已更新：${path.relative(ROOT, promoteKcgLatest(name, publishedTags()))}（${name}）`);
+    return;
   }
   if (!process.env.GW_DIST_DIR && (arg === 'kcg' || arg === 'all')) {
     const { version } = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
@@ -332,4 +391,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, kcgVersion, kcgReferencedFiles, assertNotPublished };
+module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, kcgVersion, kcgReferencedFiles, assertNotPublished, promoteKcgLatest };

@@ -125,12 +125,15 @@ const fillCases = [
   [TPL, { name: '甲研習', time: '' }, '擬：\n1.職將報名參加「甲研習」，已完成線上報名登記，將於差勤系統以公(差)假出席會議\n2.敬會人事主任相關公(差)假登記事宜'],
   [TPL, { name: '甲研習', time: '115年12月1日' }, '擬：\n1.職將報名參加「甲研習」，會議時間為115年12月1日，已完成線上報名登記，將於差勤系統以公(差)假出席會議\n2.敬會人事主任相關公(差)假登記事宜'],
   ['1.會議時間為{時間}，已完成報名', { name: '', time: '' }, '1.已完成報名'],
+  ['職已於 {今日} 完成線上表單填報', { name: '', time: '' }, '職已於 115年12月26日 完成線上表單填報', new Date(2026, 11, 26)],
+  ['{民國年}年度業務，已於{今日}（{今日斜線}）辦理完成', { name: '', time: '' }, '115年度業務，已於115年1月5日（115/01/05）辦理完成', new Date(2026, 0, 5)],
+  ['已於{今日}報名「{活動}」', { name: '資安研習', time: '' }, '已於115年12月26日報名「資安研習」', new Date(2026, 11, 26)],
 ];
 
 const results = [];
-for (const [tpl, info, want] of fillCases) {
-  const got = fill(tpl, info);
-  results.push(got === want ? `通過：範本填入（時間${info.time ? '有' : '空白'}）` : `失敗：範本填入\n      得到 ${got}\n      應為 ${want}`);
+for (const [tpl, info, want, now] of fillCases) {
+  const got = fill(tpl, info, now);
+  results.push(got === want ? `通過：範本填入（${tpl.slice(0, 12)}）` : `失敗：範本填入\n      得到 ${got}\n      應為 ${want}`);
 }
 for (const c of cases) {
   const got = parse(c.txt);

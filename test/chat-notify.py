@@ -191,6 +191,62 @@ with tempfile.TemporaryDirectory() as t:
           code == 0 and len(w.sent) == 1 and 'sub/y' in w.sent[0] and 'sub/y' in w.saved()['forks'],
           f'{w.sent} | {w.saved()}')
 
+with tempfile.TemporaryDirectory() as t:
+    # 第三層曾孫代 Fork（如：桃園 → 台南學校 → 台南警局 → 其他分局）也要追蹤並標註來源
+    w = world(t, base={'forks': {'a/x': {'main': br('a1')}, 'sub/y': {'main': br('s1')}}, 'alerts': ['1']},
+              forks={'a/x': {'main': br('a1')}, 'sub/y': {'main': br('s1')}, 'sub2/z': {'main': br('z1', ahead=2)}},
+              alerts={'1': ALERT['1']})
+    def gh_depth3(path):
+        if path.startswith(f'repos/{w.m.REPO}/forks'):
+            return [{'full_name': 'a/x', 'forks_count': 1}]
+        if path.startswith('repos/a/x/forks'):
+            return [{'full_name': 'sub/y', 'forks_count': 1}]
+        if path.startswith('repos/sub/y/forks'):
+            return [{'full_name': 'sub2/z', 'forks_count': 0}]
+        return []
+    w.m.gh = gh_depth3
+    code = w.run(lambda m: m.watch())
+    check('第三層曾孫代 Fork 也會追蹤並標註上層來源',
+          code == 0 and len(w.sent) == 1 and 'sub2/z' in w.sent[0] and 'sub/y' in w.sent[0] and 'sub2/z' in w.saved()['forks'],
+          f'{w.sent} | {w.saved()}')
+
+with tempfile.TemporaryDirectory() as t:
+    # 新出現的衍生 Fork 即使還沒推任何 commit，也會通知出現新衍生複製
+    w = world(t, base={'forks': {'a/x': {'main': br('a1')}}, 'alerts': ['1']},
+              forks={'a/x': {'main': br('a1')}, 'sub/new': {}},
+              alerts={'1': ALERT['1']})
+    def gh_new_sub(path):
+        if path.startswith(f'repos/{w.m.REPO}/forks'):
+            return [{'full_name': 'a/x', 'forks_count': 1}]
+        if path.startswith('repos/a/x/forks'):
+            return [{'full_name': 'sub/new', 'forks_count': 0}]
+        return []
+    w.m.gh = gh_new_sub
+    code = w.run(lambda m: m.watch())
+    check('新出現的孫代 Fork 還沒推修改時也會通知並標示複製來源',
+          code == 0 and len(w.sent) == 1 and 'sub/new' in w.sent[0] and 'a/x' in w.sent[0],
+          f'{w.sent} | {w.saved()}')
+
+with tempfile.TemporaryDirectory() as t:
+    # 縣市版發布新 GitHub Release 時推播新版通知，且下次不重複送
+    w = world(t, base={'forks': {'a/x': {'main': br('a1')}}, 'alerts': ['1']},
+              forks={'a/x': {'main': br('a1')}},
+              alerts={'1': ALERT['1']})
+    def gh_rel(path):
+        if path.startswith(f'repos/{w.m.REPO}/forks'):
+            return [{'full_name': 'a/x', 'forks_count': 0}]
+        if path.startswith('repos/a/x/releases'):
+            return [{'tag_name': 'v1.9.81-kcg.2', 'name': '高雄版 1.9.81-kcg.2', 'html_url': 'https://github.com/a/x/releases/tag/v1.9.81-kcg.2', 'draft': False}]
+        return []
+    w.m.gh = gh_rel
+    code = w.run(lambda m: m.watch())
+    check('縣市版發布新 Release 會推送通知並記下版本',
+          code == 0 and len(w.sent) == 1 and 'v1.9.81-kcg.2' in w.sent[0] and (w.saved().get('releases') or {}).get('a/x') == 'v1.9.81-kcg.2',
+          f'{w.sent} | {w.saved()}')
+    n = len(w.sent)
+    code = w.run(lambda m: m.watch())
+    check('同一個 Release 下次巡邏不重複通知', code == 0 and len(w.sent) == n and not w.changed(), w.sent)
+
 flow = (ROOT / '.github' / 'workflows' / 'notify-chat.yml').read_text('utf-8')
 save = flow[flow.index('存下這次的比對結果'):]
 check('流程：通知失敗時仍會存下已送出的紀錄', '!cancelled()' in save and "steps.run.outputs.changed == 'true'" in save)

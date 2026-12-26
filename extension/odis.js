@@ -121,6 +121,9 @@
       .gw-note-pill.none { background: #f1f5f9; color: #475569; }
       .gw-batch-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 8px; padding: 10px 14px; background: #eff6ff; border: 2px solid #2563eb; border-radius: 8px; font: 13.5px/1.5 "Microsoft JhengHei", sans-serif; color: #1e3a8a; text-align: left; }
       .gw-batch-bar.paused { background: #fffbeb; border-color: #d97706; color: #78350f; }
+      .gw-batch-expand { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 10px; padding: 9px 12px; background: #eff6ff; border: 1.5px solid #3b82f6; border-radius: 8px; font-size: 13px; color: #1e3a8a; }
+      .gw-batch-expand.info { background: #f8fafc; border-color: #94a3b8; color: #334155; }
+      .gw-batch-expand.ok { background: #dcfce7; border-color: #16a34a; color: #14532d; }
       .gw-email-field { width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: 14px/1.4 "Microsoft JhengHei", sans-serif; box-sizing: border-box; margin: 4px 0 10px; }
       .gw-email-preview { white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 13px; max-height: 220px; overflow-y: auto; line-height: 1.6; }
       .gw-email-att { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 5px; font-size: 13px; }
@@ -166,8 +169,13 @@
       .gw-odis-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
         margin: 0 0 8px; padding: 9px 14px; background: #dcfce7; border: 2px solid #16a34a; border-radius: 8px;
         font: 13.5px/1.5 "Microsoft JhengHei", sans-serif; color: #14532d; text-align: left; }
+      .gw-odis-done.followup { background: #eff6ff; border-color: #2563eb; color: #1e3a8a; }
+      .gw-odis-done .gw-done-act { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
       .gw-odis-done button { font: inherit; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; cursor: pointer;
         border: 1px solid #15803d; background: #fff; color: #15803d; }
+      .gw-odis-done.followup button { border-color: #1d4ed8; color: #1d4ed8; padding: 4px 12px; }
+      .gw-odis-done.followup button.pri { background: #1d4ed8; color: #fff; }
+      .gw-odis-done.followup button:hover { filter: brightness(1.06); }
       .gw-opt-btn { font: 12px/1.4 "Microsoft JhengHei", sans-serif; border-radius: 999px; padding: 2px 9px; margin-left: 6px;
         cursor: pointer; border: 1px solid #8a4b08; background: #fdf6ec; color: #6b4a1c; white-space: nowrap; vertical-align: middle; }
       .gw-opt-btn:hover { background: #f6e6cf; }
@@ -586,7 +594,7 @@
     bar.id = 'gw-odis-updated';
     bar.className = 'gw-odis-updated';
     bar.setAttribute('role', 'status');
-    bar.innerHTML = `<div>🎉 <b>「公文自動填入小幫手」已成功更新至最新版 v${ver}！</b><br><span style="font-size:12.5px">近期亮點：存檔資料夾可自選「發文日期在前／完整主旨」、窄螢幕「▤ 精簡模式」、決行「🗄 批次歸檔核對」、純本機「✉ 轉寄 Email」、本月省時小統計。</span></div>
+    bar.innerHTML = `<div>🎉 <b>「公文自動填入小幫手」已成功更新至最新版 v${ver}！</b><br><span style="font-size:12.5px">近期亮點：決行「🗄 批次歸檔」支援一鍵展開最大筆數與續批提示（並修正憑證簽章中提前關窗）、存檔資料夾自選日期在前、窄螢幕「▤ 精簡模式」、純本機「✉ 轉寄 Email」。</span></div>
       <button type="button" aria-label="關閉更新通知">知道了 ✕</button>`;
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
     bar.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); bar.remove(); });
@@ -607,6 +615,7 @@
   function showDoneBanner(info) {
     if (!info || !info.ok || !info.ts || !document.body) return;
     const old = document.getElementById('gw-odis-done');
+    if (old && old.classList.contains('followup')) return;
     if (old && !info.warn) return;
     if (old) old.remove();
     if (Date.now() - Number(info.ts) > 25000) return;
@@ -873,9 +882,234 @@
     releaseFocus = trapFocus(back, triggerEl);
   }
 
-  // ---------- 決行公文：批次一鍵歸檔（含主管批示核對、預設全不勾選、可暫停續送） ----------
+  // ---------- 決行公文：批次一鍵歸檔（含主管批示核對、預設全不勾選、可暫停續送、分頁自動展開與續批提示） ----------
   const BATCH_KEY = 'archiveBatch';
+  const BATCH_EXPAND_KEY = 'batchExpandReopen';
+  const BATCH_FOLLOWUP_KEY = 'batchFollowup';
   const BATCH_NO_RESULT_MS = 90 * 1000; // 送出後這麼久都沒收到編輯視窗回報，就暫停請老師看（之後才收到成功會自動繼續）
+  const BATCH_EXPAND_MAX_AGE = 30 * 1000;
+  const BATCH_FOLLOWUP_MAX_AGE = 10 * 60 * 1000;
+  let expandingState = null;
+  let expandReopenChecking = false;
+  let followupChecking = false;
+  let followupCheckedOnLoad = false;
+  let pendingReloadForFollowup = false;
+  let batchReloadTimer = 0;
+  function clearBatchReloadTimer() {
+    if (batchReloadTimer) { clearTimeout(batchReloadTimer); batchReloadTimer = 0; }
+  }
+  function refreshCommitList() {
+    try {
+      // 優先用 GET 重新載入，避免剛切過「每頁顯示」POST 後觸發瀏覽器「確認重新提交表單」
+      const u = location.origin + location.pathname + location.search;
+      if (u && /^https?:/i.test(u)) location.assign(u);
+      else location.reload();
+    } catch (e) { /* ignore */ }
+  }
+  function getPaginationInfo(doc) {
+    const ownSel = '#gw-batch-modal, #gw-batch-bar, #gw-odis-done, .gw-top-tools';
+    const infoEl = [...doc.querySelectorAll('td, div, p, span')]
+      .filter((e) => !e.closest(ownSel) && /目前資料共\s*\d+\s*筆/.test(e.textContent || '') && !e.querySelector('table'))
+      .sort((a, b) => a.textContent.length - b.textContent.length)[0];
+    const infoText = (infoEl && infoEl.textContent) || '';
+    const totalM = infoText.match(/目前資料共\s*(\d+)\s*筆/);
+    const pageM = infoText.match(/目前資料位置\s*(\d+)\s*\/\s*(\d+)\s*頁/);
+    const total = totalM ? Number(totalM[1]) : 0;
+    const curPage = pageM ? Number(pageM[1]) : 0;
+    const totalPages = pageM ? Number(pageM[2]) : 0;
+
+    let picked = null;
+    let bestLen = Infinity;
+    for (const sel of doc.querySelectorAll('select')) {
+      if (sel.closest(ownSel)) continue;
+      const opts = [...sel.options].map((o, idx) => {
+        const txt = (o.textContent || '').trim();
+        const val = (o.value || '').trim();
+        const num = /^\d+$/.test(txt) ? Number(txt) : (/^\d+$/.test(val) ? Number(val) : 0);
+        return { idx, num, val: o.value };
+      }).filter((x) => x.num > 0);
+      if (opts.length < 2) continue;
+      const aria = sel.getAttribute('aria-label') || '';
+      const parent = sel.parentElement;
+      const grand = parent && parent.parentElement;
+      const ctxEl = /每頁/.test(aria) ? sel
+        : (parent && /每頁/.test(parent.textContent || '') ? parent
+          : (grand && !grand.querySelector('table') && /每頁/.test(grand.textContent || '') ? grand : null));
+      if (!ctxEl) continue;
+      const len = (ctxEl.textContent || '').length;
+      if (len < bestLen) {
+        bestLen = len;
+        const curOpt = sel.options[sel.selectedIndex];
+        const curTxt = curOpt ? (curOpt.textContent || '').trim() : '';
+        const curVal = curOpt ? (curOpt.value || '').trim() : (sel.value || '').trim();
+        const curSize = /^\d+$/.test(curTxt) ? Number(curTxt) : (/^\d+$/.test(curVal) ? Number(curVal) : 0);
+        const maxItem = opts.reduce((a, b) => (b.num > a.num ? b : a), opts[0]);
+        picked = { el: sel, curSize, maxSize: maxItem.num, maxIdx: maxItem.idx, maxValue: maxItem.val };
+      }
+    }
+
+    const hasMorePages = (totalPages > 1) || (total > 0 && picked && picked.curSize > 0 && total > picked.curSize);
+    const canExpand = !!(picked && picked.maxSize > picked.curSize && hasMorePages);
+    return {
+      total,
+      curPage,
+      totalPages,
+      select: picked ? picked.el : null,
+      curSize: picked ? picked.curSize : 0,
+      maxSize: picked ? picked.maxSize : 0,
+      maxIdx: picked ? picked.maxIdx : -1,
+      maxValue: picked ? picked.maxValue : '',
+      hasMorePages: !!hasMorePages,
+      canExpand,
+    };
+  }
+  async function triggerPageSizeExpand(doc, pageInfo, opts = {}) {
+    if (!pageInfo || !pageInfo.select || pageInfo.maxIdx < 0) return false;
+    const reopen = opts.reopen !== false;
+    const cands = getArchiveCandidates(doc);
+    const table = cands[0] && cands[0].tr.closest('table');
+    if (reopen) {
+      expandingState = {
+        prevCount: cands.length,
+        prevPages: pageInfo.totalPages,
+        prevTable: table || null,
+        targetSize: pageInfo.maxSize,
+        ts: Date.now(),
+      };
+      try {
+        await chrome.storage.local.set({
+          [BATCH_EXPAND_KEY]: {
+            ts: Date.now(),
+            targetSize: pageInfo.maxSize,
+            prevCount: cands.length,
+            prevPages: pageInfo.totalPages,
+          },
+        });
+      } catch (e) { /* ignore */ }
+    }
+    const sel = pageInfo.select;
+    sel.selectedIndex = pageInfo.maxIdx;
+    sel.value = pageInfo.maxValue;
+    sel.dispatchEvent(new Event('input', { bubbles: true }));
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }
+  async function maybeReopenAfterExpand(doc) {
+    if (!isCommitList() || expandReopenChecking || doc.getElementById('gw-batch-modal')) return;
+    expandReopenChecking = true;
+    try {
+      const r = await chrome.storage.local.get([BATCH_EXPAND_KEY, BATCH_KEY]);
+      if (r && r[BATCH_KEY] && r[BATCH_KEY].active) return;
+      const req = r && r[BATCH_EXPAND_KEY];
+      if (!req) return;
+      if (Date.now() - Number(req.ts || 0) > BATCH_EXPAND_MAX_AGE) {
+        expandingState = null;
+        await chrome.storage.local.remove(BATCH_EXPAND_KEY);
+        return;
+      }
+      const cands = getArchiveCandidates(doc);
+      if (!cands.length) return;
+      const pageInfo = getPaginationInfo(doc);
+      if (expandingState) {
+        // 還在同一次頁面執行環境（例如 ASP.NET UpdatePanel 局部更新或整頁導覽剛送出）：等表格真正換新再重開
+        const curTable = cands[0] && cands[0].tr.closest('table');
+        const domUpdated = (expandingState.prevTable && !expandingState.prevTable.isConnected)
+          || (curTable && expandingState.prevTable && curTable !== expandingState.prevTable)
+          || cands.length !== expandingState.prevCount
+          || (pageInfo.totalPages > 0 && pageInfo.totalPages !== expandingState.prevPages);
+        if (!domUpdated) return;
+      }
+      expandingState = null;
+      await chrome.storage.local.remove(BATCH_EXPAND_KEY);
+      openBatchArchiveModal(doc, { expandedTo: pageInfo.curSize || req.targetSize });
+    } catch (e) { /* ignore */ } finally { expandReopenChecking = false; }
+  }
+  function formatBatchTail(unsureList, skippedList) {
+    return (unsureList.length ? `，另有 ${unsureList.length} 件請到公文系統確認是否已歸檔：${unsureList.join('、')}` : '')
+      + (skippedList.length ? `，略過 ${skippedList.length} 件（清單上找不到，沒有送出）：${skippedList.join('、')}` : '');
+  }
+  function renderFollowupBanner(doc, bf) {
+    if (!bf || !doc.body) return;
+    const old = doc.getElementById('gw-odis-done');
+    if (old) old.remove();
+    const cands = getArchiveCandidates(doc);
+    const pageInfo = getPaginationInfo(doc);
+    const unsureList = Array.isArray(bf.unsure) ? bf.unsure : [];
+    const skippedList = Array.isArray(bf.skipped) ? bf.skipped : [];
+    const tail = formatBatchTail(unsureList, skippedList);
+    if (!cands.length) {
+      showDoneBanner({
+        ok: true,
+        warn: !!tail,
+        docNo: '',
+        msg: `${tail ? '批次歸檔結束：' : '批次歸檔完成！'}共送出 ${Number(bf.done) || 0} 件存查公文${tail}，已無其他存查公文！`,
+        ts: Date.now(),
+      });
+      return;
+    }
+    const bar = doc.createElement('div');
+    bar.id = 'gw-odis-done';
+    bar.className = 'gw-odis-done followup';
+    bar.setAttribute('role', 'status');
+    const remDesc = (pageInfo.hasMorePages && pageInfo.total > cands.length)
+      ? `本頁 ${cands.length} 件（全部共 ${pageInfo.total} 筆）`
+      : `${cands.length} 件`;
+    const txt = doc.createElement('div');
+    txt.textContent = `✓ 上一批已送出 ${Number(bf.done) || 0} 件存查公文${tail}，清單上還有 ${remDesc}待歸檔！`;
+    const act = doc.createElement('div');
+    act.className = 'gw-done-act';
+    if (pageInfo.canExpand) {
+      const expBtn = doc.createElement('button');
+      expBtn.type = 'button';
+      expBtn.id = 'gw-fu-expand';
+      expBtn.className = 'pri';
+      expBtn.textContent = `⚡ 展開每頁 ${pageInfo.maxSize} 筆並續批`;
+      expBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        expBtn.disabled = true;
+        expBtn.textContent = `⏳ 展開每頁 ${pageInfo.maxSize} 筆中…`;
+        bar.remove();
+        await triggerPageSizeExpand(doc, pageInfo);
+      });
+      act.appendChild(expBtn);
+    }
+    const nextBtn = doc.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.id = 'gw-fu-next';
+    if (!pageInfo.canExpand) nextBtn.className = 'pri';
+    nextBtn.textContent = pageInfo.canExpand ? `🗄 續批本頁 (${cands.length})` : `🗄 繼續下一批核對 (${cands.length})`;
+    nextBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      bar.remove();
+      openBatchArchiveModal(doc);
+    });
+    const closeBtn = doc.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'gw-fu-close';
+    closeBtn.textContent = '知道了 ✕';
+    closeBtn.addEventListener('click', (e) => { e.stopPropagation(); bar.remove(); });
+    act.append(nextBtn, closeBtn);
+    for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
+    bar.append(txt, act);
+    doc.body.insertBefore(bar, doc.body.firstChild);
+  }
+  async function checkBatchFollowup(doc) {
+    if (!isCommitList() || followupCheckedOnLoad || followupChecking || pendingReloadForFollowup || !isCommitTableLoaded(doc)) return;
+    followupChecking = true;
+    try {
+      const r = await chrome.storage.local.get([BATCH_FOLLOWUP_KEY, BATCH_KEY]);
+      followupCheckedOnLoad = true;
+      if (r && r[BATCH_KEY] && r[BATCH_KEY].active) return;
+      const bf = r && r[BATCH_FOLLOWUP_KEY];
+      if (!bf) return;
+      if (Date.now() - Number(bf.ts || 0) > BATCH_FOLLOWUP_MAX_AGE) {
+        await chrome.storage.local.remove(BATCH_FOLLOWUP_KEY);
+        return;
+      }
+      await chrome.storage.local.remove(BATCH_FOLLOWUP_KEY);
+      renderFollowupBanner(doc, bf);
+    } catch (e) { /* ignore */ } finally { followupChecking = false; }
+  }
   function readSupervisorNote(tr) {
     const table = tr.closest('table');
     const isNoteHead = (h) => /(?:批示|意見|核稿)/.test(h) && !/日期|時間|限辦|收創|收文|發文|單位|長官|人員|層級|方式|狀態/.test(h);
@@ -994,18 +1228,32 @@
     if (/目前資料共\s*\d+\s*筆/.test((doc.body && doc.body.textContent) || '')) return true;
     return [...doc.querySelectorAll('th, td')].some((c) => /^結案方式$/.test((c.textContent || '').trim()));
   }
-  async function startArchiveItem(item, doc) {
-    // 執行前再次確認批次仍在進行（避免使用者剛按「停止批次」仍被延遲計時器送出下一件）
+  async function startArchiveItem(docNo, doc) {
+    // 執行前再次確認批次仍在進行且尚未實際點出（避免停止後漏送，或頁面重整重複送出）
+    let st = null;
     try {
       const r = await chrome.storage.local.get(BATCH_KEY);
-      const st = r && r[BATCH_KEY];
-      if (!st || !st.active || st.paused || st.current !== item.docNo) return;
+      st = r && r[BATCH_KEY];
+      if (!st || !st.active || st.paused || st.current !== docNo || st.dispatched) return;
     } catch (e) { return; }
+    // 每次點出前重新從最新 DOM 抓取按鈕，避免等待期間公文系統局部更新（UpdatePanel）造成舊按鈕失效
+    const item = getArchiveCandidates(doc).find((c) => c.docNo === docNo);
+    if (!item || !item.send || !item.send.isConnected) {
+      setTimeout(() => tickArchiveBatch(doc), 400);
+      return;
+    }
+    const now = Date.now();
+    st.dispatched = true;
+    st.dispatchedTs = now;
+    st.ts = now;
+    await chrome.storage.local.set({
+      [BATCH_KEY]: st,
+      pendingArchive: { docNo: item.docNo, subject: item.subject || '', ts: now },
+    });
     const b = item.tr && item.tr.querySelector('.gw-btn.archive');
     if (b) { b.disabled = true; b.textContent = '🗄 歸檔中…'; }
     const msg = item.tr && item.tr.querySelector('.gw-msg');
     if (msg) msg.textContent = `🗄 ${item.docNo} 批次歸檔中…`;
-    await chrome.storage.local.set({ pendingArchive: { docNo: item.docNo, subject: item.subject || '', ts: Date.now() } });
     item.send.click();
   }
   async function stopArchiveBatch(doc) {
@@ -1014,6 +1262,20 @@
     await chrome.storage.local.remove([BATCH_KEY, 'archiveSubmitted', 'pendingArchive']);
     const bar = doc.getElementById('gw-batch-bar');
     if (bar) bar.remove();
+  }
+  function formatBatchEta(state) {
+    if (!state || !state.active || state.paused) return '';
+    const rem = (state.queue || []).length;
+    if (rem <= 0) return '';
+    const perMs = (Number(state.timedCount) >= 1 && Number(state.avgMs) > 0)
+      ? Math.max(5000, Number(state.avgMs) + 2000)
+      : 10000;
+    const sec = Math.max(5, Math.round((rem * perMs) / 1000));
+    if (sec < 60) return `約剩 ${sec} 秒`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (m >= 10 || s < 10) return `約剩 ${m} 分鐘`;
+    return `約剩 ${m} 分 ${s} 秒`;
   }
   function renderBatchBar(doc, state) {
     let bar = doc.getElementById('gw-batch-bar');
@@ -1029,16 +1291,62 @@
     const unsureN = (state.unsure || []).length;
     const total = doneN + unsureN + (state.queue || []).length;
     const progress = `已完成 ${doneN}/${total} 件${unsureN ? `，待確認 ${unsureN} 件` : ''}`;
+    const eta = formatBatchEta(state);
     const msg = state.paused
       ? `⏸ 批次歸檔已暫停（${progress}）${state.reason ? '：' + state.reason : ''}`
-      : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}`;
-    bar.innerHTML = `<div><b>${esc(msg)}</b></div><div style="display:flex;gap:6px;">
+      : `🗄 批次歸檔進行中：${progress}${state.current ? '，正在處理 ' + state.current : ''}${eta ? `（${eta}）` : ''}`;
+    const retryHtml = state.paused && state.current
+      ? '<button type="button" class="gw-mbtn" id="gw-bb-retry" title="確認這一件還沒歸檔、讀卡機正常後，重新送出目前這一件">🔁 重試這一件</button>'
+      : '';
+    bar.innerHTML = `<div><b>${esc(msg)}</b></div><div style="display:flex;gap:6px;flex-wrap:wrap;">
+      ${retryHtml}
       <button type="button" class="gw-mbtn pri" id="gw-bb-resume" title="${state.paused ? '這一件會列入「待確認」，不會重送' : '重新檢查進度並續送下一件'}">${state.paused ? '▶ 看過了，繼續下一件' : '▶ 檢查並續送'}</button>
       <button type="button" class="gw-mbtn danger" id="gw-bb-stop">停止批次</button>
     </div>`;
     if (state.paused && globalThis.GW_DIAG) bar.lastElementChild.append(GW_DIAG.button(doc, { place: 'batch', code: state.diag }, 'gw-mbtn'));
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
-    bar.querySelector('#gw-bb-stop').addEventListener('click', () => stopArchiveBatch(doc));
+    bar.querySelector('#gw-bb-stop').addEventListener('click', async () => {
+      clearBatchReloadTimer();
+      pendingReloadForFollowup = false;
+      try { await chrome.storage.local.remove([BATCH_FOLLOWUP_KEY, BATCH_EXPAND_KEY]); } catch (e) { /* ignore */ }
+      stopArchiveBatch(doc);
+    });
+    const retry = bar.querySelector('#gw-bb-retry');
+    if (retry) {
+      retry.addEventListener('click', async () => {
+        if (!state.paused || !state.current) return;
+        const candsNow = getArchiveCandidates(doc);
+        const liveHit = candsNow.find((c) => c.docNo === state.current);
+        const pageInfoNow = getPaginationInfo(doc);
+        if (!liveHit && !pageInfoNow.canExpand && isCommitTableLoaded(doc)) {
+          const updated = {
+            ...state,
+            reason: `文號 ${state.current} 已不在清單上，無法重試（若已歸檔完成，請點「▶ 看過了，繼續下一件」）`,
+            ts: Date.now(),
+          };
+          await chrome.storage.local.set({ [BATCH_KEY]: updated });
+          renderBatchBar(doc, updated);
+          return;
+        }
+        clearBatchNextTimer();
+        await chrome.storage.local.remove(['archiveSubmitted', 'pendingArchive']);
+        const next = {
+          ...state,
+          paused: false,
+          reason: '',
+          diag: '',
+          letGo: '',
+          reloadedFor: '',
+          reExpandedFor: '',
+          dispatched: false,
+          dispatchedTs: 0,
+          stepTs: Date.now(),
+          ts: Date.now(),
+        };
+        await chrome.storage.local.set({ [BATCH_KEY]: next });
+        tickArchiveBatch(doc);
+      });
+    }
     const resume = bar.querySelector('#gw-bb-resume');
     if (resume) {
       resume.addEventListener('click', async () => {
@@ -1094,6 +1402,7 @@
       if (!st || !st.active) { stopBatchPoll(); renderBatchBar(doc, null); return; }
       if (Date.now() - (st.ts || 0) > 30 * 60 * 1000) { stopBatchPoll(); await stopArchiveBatch(doc); return; }
       const cands = getArchiveCandidates(doc);
+      const pageInfo = getPaginationInfo(doc);
       // 確認方式有兩種（兩種都不會因清單載入中或換頁誤判）：
       //   1. 編輯視窗直接回報 lastArchive { ok: true }
       //   2. 編輯視窗已按下核對過的歸檔「確定」（archiveSubmitted）、隨後編輯視窗關閉／離開，且決行清單已重新載入並移除該文號
@@ -1103,12 +1412,29 @@
       const subMatched = !!(st.current && sub && sub.docNo === st.current && Number(sub.ts) >= Number(st.stepTs || 0));
       const listed = cands.some((c) => c.docNo === st.current);
       const tableLoaded = isCommitTableLoaded(doc);
-      const confirmedByExit = !!(subMatched && sub.closed && tableLoaded && !listed);
-      let nextDelay = 1200;
+      // 若清單重整時被公文系統打回每頁 10 筆，先切回最大筆數再確認文號是否真的已消失，避免把第 2 頁文號誤當完成
+      if (subMatched && sub.closed && tableLoaded && !listed && pageInfo.canExpand && st.reExpandedFor !== st.current) {
+        st.reExpandedFor = st.current;
+        st.ts = Date.now();
+        await chrome.storage.local.set({ [BATCH_KEY]: st });
+        await triggerPageSizeExpand(doc, pageInfo, { reopen: false });
+        return;
+      }
+      const confirmedByExit = !!(subMatched && sub.closed && tableLoaded && !listed && !pageInfo.canExpand);
+      let nextDelay = (st.done || []).length ? 2000 : 1200;
       const settle = async (key) => {
+        if (key === 'done') {
+          const dur = Date.now() - Number(st.dispatchedTs || st.stepTs || 0);
+          if (dur >= 1000 && dur <= 120000) {
+            const prevN = Number(st.timedCount) || 0;
+            const prevAvg = Number(st.avgMs) || 0;
+            st.timedCount = prevN + 1;
+            st.avgMs = Math.round((prevAvg * prevN + dur) / st.timedCount);
+          }
+        }
         st[key] = [...new Set([...(st[key] || []), st.current])];
         st.queue = (st.queue || []).filter((q) => q.docNo !== st.current);
-        Object.assign(st, { current: '', paused: false, reason: '', diag: '', letGo: '', reloadedFor: '', ts: Date.now() });
+        Object.assign(st, { current: '', dispatched: false, dispatchedTs: 0, paused: false, reason: '', diag: '', letGo: '', reloadedFor: '', reExpandedFor: '', ts: Date.now() });
         await chrome.storage.local.set({ [BATCH_KEY]: st });
       };
       if ((result && result.ok) || confirmedByExit) {
@@ -1118,7 +1444,7 @@
         } else {
           // 剛收到 lastArchive 時，上一個編輯視窗還有 2.2 秒的自動關窗計時，延後開下一件以免誤關新視窗
           const age = Date.now() - Number(result.ts || 0);
-          if (age < 2800) nextDelay = Math.max(1200, 2800 - age);
+          if (age < 2800) nextDelay = Math.max(nextDelay, 2800 - age);
         }
         await settle('done');
       } else if (st.current && st.letGo === st.current) {
@@ -1130,7 +1456,7 @@
           st.reloadedFor = st.current;
           st.ts = Date.now();
           await chrome.storage.local.set({ [BATCH_KEY]: st });
-          try { location.reload(); } catch (e) { /* ignore */ }
+          refreshCommitList();
           return;
         }
         stopBatchPoll();
@@ -1141,7 +1467,7 @@
         await chrome.storage.local.set({ [BATCH_KEY]: st });
         renderBatchBar(doc, st);
         return;
-      } else if (st.current && !st.paused && (result || Date.now() - Number(st.stepTs || 0) >= BATCH_NO_RESULT_MS)) {
+      } else if (st.current && !st.paused && (result || Date.now() - Number(st.dispatchedTs || st.stepTs || 0) >= BATCH_NO_RESULT_MS)) {
         stopBatchPoll();
         st.paused = true;
         st.diag = globalThis.GW_DIAG ? GW_DIAG.classify(result ? result.msg : '沒收到歸檔結果') : ''; // 只存代碼
@@ -1156,29 +1482,84 @@
       if (!st.queue || !st.queue.length) {
         const n = (st.done || []).length;
         const skippedList = Array.isArray(st.skipped) ? st.skipped : [];
+        const unsureList = Array.isArray(st.unsure) ? st.unsure : [];
+        const processed = new Set([...(st.done || []), ...unsureList, ...skippedList]);
+        const unselectedCount = cands.filter((c) => !processed.has(c.docNo)).length;
+        const hasRemaining = !!(st.hadMorePages || pageInfo.hasMorePages || unselectedCount > 0);
         stopBatchPoll();
         await stopArchiveBatch(doc);
-        const unsureList = st.unsure || [];
-        const tail = (unsureList.length ? `，另有 ${unsureList.length} 件請到公文系統確認是否已歸檔：${unsureList.join('、')}` : '')
-          + (skippedList.length ? `，略過 ${skippedList.length} 件（清單上找不到，沒有送出）：${skippedList.join('、')}` : '');
+        const tail = formatBatchTail(unsureList, skippedList);
+        if (hasRemaining) {
+          const followup = { done: n, unsure: unsureList, skipped: skippedList, hadMorePages: !!(st.hadMorePages || pageInfo.hasMorePages), ts: Date.now() };
+          pendingReloadForFollowup = true;
+          await chrome.storage.local.set({ [BATCH_FOLLOWUP_KEY]: followup });
+          showDoneBanner({
+            ok: true,
+            warn: true,
+            docNo: '',
+            msg: `${tail ? '批次歸檔結束：' : '批次歸檔完成！'}共送出 ${n} 件存查公文${tail}，還有剩餘公文，正在重新整理清單準備續批…`,
+            ts: Date.now(),
+          });
+          clearBatchReloadTimer();
+          batchReloadTimer = setTimeout(() => { batchReloadTimer = 0; refreshCommitList(); }, 1500);
+          return;
+        }
         showDoneBanner({ ok: true, warn: !!tail, docNo: '', msg: `${tail ? '批次歸檔結束：' : '批次歸檔完成！'}共送出 ${n} 件存查公文${tail}`, ts: Date.now() });
         return;
       }
       renderBatchBar(doc, st);
       if (st.paused) { stopBatchPoll(); return; }
-      if (st.current) { ensureBatchPoll(doc); return; }
-      // 找下一件；若已不在畫面上（可能已手動送出）就自動標記略過繼續
+      if (st.current) {
+        // 2026-12-26 實機案例：排入延遲計時（dispatched===false）還沒點下去時若公文系統剛好重整清單，
+        // 舊頁面的 setTimeout 會消失；新頁面載入後發現尚未實際點出且無計時器，立刻自動補點，不再乾等 90 秒暫停
+        if (st.dispatched === false && !batchNextTimer) {
+          const liveHit = cands.find((c) => c.docNo === st.current);
+          if (liveHit) {
+            ensureBatchPoll(doc);
+            batchNextTimer = setTimeout(() => { batchNextTimer = 0; startArchiveItem(st.current, doc); }, 800);
+            return;
+          }
+          if (pageInfo.canExpand && st.reExpandedFor !== st.current) {
+            st.reExpandedFor = st.current;
+            st.ts = Date.now();
+            await chrome.storage.local.set({ [BATCH_KEY]: st });
+            await triggerPageSizeExpand(doc, pageInfo, { reopen: false });
+            return;
+          }
+          if (tableLoaded) {
+            st.skipped = [...new Set([...(st.skipped || []), st.current])];
+            st.queue = (st.queue || []).filter((q) => q.docNo !== st.current);
+            Object.assign(st, { current: '', dispatched: false, reExpandedFor: '', ts: Date.now() });
+            await chrome.storage.local.set({ [BATCH_KEY]: st });
+            setTimeout(() => tickArchiveBatch(doc), 300);
+            return;
+          }
+        }
+        ensureBatchPoll(doc);
+        return;
+      }
+      // 找下一件；若公文系統中途把「每頁顯示」打回 10 筆導致下一件在第 2 頁，先自動展開回最大筆數，絕不誤略過！
       const next = st.queue[0];
       const hit = cands.find((c) => c.docNo === next.docNo);
       if (!hit) {
+        if (pageInfo.canExpand && st.reExpandedFor !== next.docNo) {
+          st.reExpandedFor = next.docNo;
+          st.ts = Date.now();
+          await chrome.storage.local.set({ [BATCH_KEY]: st });
+          await triggerPageSizeExpand(doc, pageInfo, { reopen: false });
+          return;
+        }
         st.skipped = [...new Set([...(st.skipped || []), next.docNo])];
         st.queue = st.queue.slice(1);
+        st.reExpandedFor = '';
         st.ts = Date.now();
         await chrome.storage.local.set({ [BATCH_KEY]: st });
         setTimeout(() => tickArchiveBatch(doc), 300);
         return;
       }
       st.current = next.docNo;
+      st.dispatched = false;
+      st.dispatchedTs = 0;
       st.stepTs = Date.now();
       st.ts = Date.now();
       await chrome.storage.local.remove('archiveSubmitted');
@@ -1186,14 +1567,15 @@
       renderBatchBar(doc, st);
       ensureBatchPoll(doc);
       clearBatchNextTimer();
-      batchNextTimer = setTimeout(() => { batchNextTimer = 0; startArchiveItem(hit, doc); }, nextDelay);
+      batchNextTimer = setTimeout(() => { batchNextTimer = 0; startArchiveItem(next.docNo, doc); }, nextDelay);
     } catch (e) { /* ignore */ } finally { batchTicking = false; }
   }
-  function openBatchArchiveModal(doc) {
+  function openBatchArchiveModal(doc, opts = {}) {
     const prev = doc.getElementById('gw-batch-modal');
     if (prev) prev.remove();
     const cands = getArchiveCandidates(doc);
     if (!cands.length) return;
+    const pageInfo = getPaginationInfo(doc);
     const esc = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const back = doc.createElement('div');
     back.id = 'gw-batch-modal';
@@ -1206,9 +1588,18 @@
     const onlyOkTitle = hasRuNi
       ? '只勾選批示整句就是「如擬」的可見公文（帶條件或否定的批示不會勾）'
       : (hasAnyNote ? '本頁沒有批示整句是「如擬」的公文' : '本頁清單未顯示批示欄，請核對主旨後勾選或按「全選」');
+    const pagePosText = pageInfo.totalPages > 1 ? `，第 ${pageInfo.curPage}/${pageInfo.totalPages} 頁` : '';
+    const expandBoxHtml = opts.expandedTo
+      ? `<div class="gw-batch-expand ok" id="gw-bm-expand-box"><div>✓ 已展開至每頁 <b>${esc(opts.expandedTo)}</b> 筆${pageInfo.hasMorePages ? `（全部共 <b>${pageInfo.total}</b> 筆${pagePosText}，這批跑完後會自動重整並提示續批剩餘公文！）` : `，本頁已列出全部 <b>${cands.length}</b> 件存查公文，核對後即可一次全選送出！`}</div></div>`
+      : pageInfo.canExpand
+        ? `<div class="gw-batch-expand" id="gw-bm-expand-box"><div>📄 本頁只顯示 <b>${cands.length}</b> 件存查公文（全部共 <b>${pageInfo.total}</b> 筆${pagePosText}）</div><button type="button" class="gw-mbtn pri" id="gw-bm-expand">⚡ 一鍵展開每頁 ${pageInfo.maxSize} 筆</button></div>`
+        : pageInfo.hasMorePages
+          ? `<div class="gw-batch-expand info" id="gw-bm-expand-box"><div>📄 已切換至單頁最大 <b>${pageInfo.curSize || cands.length}</b> 筆（全部共 <b>${pageInfo.total}</b> 筆${pagePosText}），這批跑完後會自動重整並提示續批剩餘公文！</div></div>`
+          : '';
     back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="決行存查批次歸檔核對">
       <div class="gw-modal-h"><span>🗄 決行存查・批次歸檔核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
       <div class="gw-modal-b">
+        ${expandBoxHtml}
         <p style="margin:0 0 10px;font-size:13px;color:#334155;">${introHtml}</p>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
           <input type="text" id="gw-bm-search" placeholder="🔍 篩選文號／主旨／機關／時間…" style="flex:1;min-width:160px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;">
@@ -1279,6 +1670,15 @@
       boxes.forEach((cb) => { cb.checked = false; });
       refresh();
     });
+    const expBtn = back.querySelector('#gw-bm-expand');
+    if (expBtn && pageInfo.canExpand) {
+      expBtn.addEventListener('click', async () => {
+        expBtn.disabled = true;
+        expBtn.textContent = `⏳ 展開每頁 ${pageInfo.maxSize} 筆中…`;
+        close();
+        await triggerPageSizeExpand(doc, pageInfo);
+      });
+    }
     back.querySelector('.gw-modal-x').addEventListener('click', close);
     back.querySelector('#gw-bm-cancel').addEventListener('click', close);
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
@@ -1289,7 +1689,12 @@
       });
       if (!queue.length) return;
       close();
-      await chrome.storage.local.set({ [BATCH_KEY]: { active: true, paused: false, queue, done: [], current: '', reason: '', ts: Date.now(), stepTs: 0 } });
+      clearBatchReloadTimer();
+      pendingReloadForFollowup = false;
+      const oldDone = doc.getElementById('gw-odis-done');
+      if (oldDone) oldDone.remove();
+      try { await chrome.storage.local.remove([BATCH_FOLLOWUP_KEY, BATCH_EXPAND_KEY]); } catch (e) { /* ignore */ }
+      await chrome.storage.local.set({ [BATCH_KEY]: { active: true, paused: false, hadMorePages: !!pageInfo.hasMorePages, queue, done: [], current: '', dispatched: false, reason: '', ts: Date.now(), stepTs: 0 } });
       tickArchiveBatch(doc);
     });
     doc.body.appendChild(back);
@@ -1306,11 +1711,11 @@
     }
     const anchor = doc.querySelector('.gw-opt-btn') || doc.querySelector('.gw-toggle');
     if (!anchor) return;
+    const pageInfo = getPaginationInfo(doc);
     if (!btn) {
       btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = 'gw-btn batch-archive';
-      btn.title = '一次核對並批次歸檔本頁勾選的決行存查公文';
       for (const ev of ['mousedown', 'mouseup', 'dblclick']) btn.addEventListener(ev, (e) => e.stopPropagation());
       btn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -1319,7 +1724,15 @@
       });
       anchor.insertAdjacentElement('afterend', btn);
     }
-    btn.textContent = `🗄 批次歸檔 (${cands.length})`;
+    const showTotal = pageInfo.hasMorePages && pageInfo.total > cands.length;
+    const nextText = showTotal ? `🗄 批次歸檔 (${cands.length}／共${pageInfo.total})` : `🗄 批次歸檔 (${cands.length})`;
+    if (btn.textContent !== nextText) btn.textContent = nextText;
+    const nextTitle = pageInfo.canExpand
+      ? `目前只顯示本頁 ${cands.length} 件（全部共 ${pageInfo.total} 筆），點開可一鍵展開每頁 ${pageInfo.maxSize} 筆一次核對歸檔`
+      : (showTotal
+        ? `一次核對並批次歸檔本頁勾選的決行存查公文（全部共 ${pageInfo.total} 筆，跑完會自動提示續批下一頁）`
+        : '一次核對並批次歸檔本頁勾選的決行存查公文');
+    if (btn.title !== nextTitle) btn.title = nextTitle;
   }
 
   // ---------- 主辦公文：✍ 簽辦（選範本 → 打開公文製作 → 自動填便簽） ----------
@@ -1366,7 +1779,7 @@
     m.setAttribute('aria-label', `${docNo} ${isReview ? '會辦意見' : '簽辦範本'}`);
     // 會辦對象是個人（有所屬單位）時，選單只顯示單位，不把姓名直接寫在畫面上（2026-11-15 使用者要求）
     const coTag = (t) => (globalThis.GW_CO_SUMMARY ? globalThis.GW_CO_SUMMARY(t) : (t.coUnit ? '＋會辦' + (t.coUnitParent || t.coUnit) : ''));
-    const headerText = adSpec ? adSpec.headerText : (isReview ? '會辦／會核意見（處室主管常用）' : '簽辦（自動填便簽）');
+    const headerText = adSpec ? adSpec.headerText : (isReview ? '會辦／核稿意見' : '簽辦（自動填便簽）');
     const autoText = adSpec ? adSpec.autoText : `填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}）`;
     const hideCls = !!(adSpec && adSpec.hideClassRadios);
     const itemSub = (t) => (adSpec && adSpec.itemSubText ? adSpec.itemSubText(t, coTag) : `${t.level}${coTag(t)}`);
@@ -1555,6 +1968,10 @@
     placeToggle(doc);
     placeBatchArchiveBtn(doc);
     placeOdisGuide(doc);
+    if (commitList) {
+      maybeReopenAfterExpand(doc);
+      checkBatchFollowup(doc);
+    }
   }
 
   // ---------- B. 「電子檔(文號)」視窗 ----------
@@ -1598,7 +2015,7 @@
               // 等上一個編輯視窗在 2.2 秒安全關閉完成後再啟動下一件，避免關窗計時器誤關新開視窗
               setTimeout(() => tickArchiveBatch(document), 2800);
             } else if (r.ok) {
-              setTimeout(() => location.reload(), 2500);
+              setTimeout(() => refreshCommitList(), 2500);
             }
           });
         }
@@ -1640,8 +2057,10 @@
     decorateList(document);
     // 全部常數與函式都已初始化後才檢查剛重整完的歸檔／傳送成功橫幅，避免 TDZ
     try {
-      chrome.storage.local.get(['lastArchive', 'lastSign'], (r) => {
+      chrome.storage.local.get(['lastArchive', 'lastSign', BATCH_FOLLOWUP_KEY], (r) => {
         if (!r) return;
+        const hasFollowup = !!(r[BATCH_FOLLOWUP_KEY] && Date.now() - Number(r[BATCH_FOLLOWUP_KEY].ts || 0) <= BATCH_FOLLOWUP_MAX_AGE);
+        if (isCommitList() && (hasFollowup || document.querySelector('#gw-odis-done.followup'))) return;
         if (isCommitList() && r.lastArchive && r.lastArchive.ok) showDoneBanner(r.lastArchive);
         else if (!isCommitList() && r.lastSign && r.lastSign.ok && r.lastSign.sent) showDoneBanner(r.lastSign);
       });

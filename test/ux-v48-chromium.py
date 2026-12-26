@@ -333,6 +333,61 @@ def main():
                 assert commit2.is_disabled("#gw-bm-only-ok"), "only-ok should be disabled when table has no 批示 column"
                 print("通過：決行公文正確抓主旨與「決行 時間」副標、不誤判日期／單位／長官，並智慧停用「只勾如擬」")
 
+                # Regression v1.9.82: 多頁決行公文一鍵展開每頁 100 筆（跨 ISOLATED→MAIN 觸發 inline onchange）、重載後自動重開核對窗，以及跑完有剩提示續批
+                commit_pg = ctx.new_page()
+                commit_pg.on("pageerror", lambda e: errors.append(str(e)))
+                pg_state = {"size": 10}
+                def handle_commit_pg(route):
+                    sz = pg_state["size"]
+                    if "ps=100" in route.request.url:
+                        sz = 100
+                        pg_state["size"] = 100
+                    rows = ["1150009001", "1150009002", "1150009003"] if sz == 100 else ["1150009001", "1150009002"]
+                    pages_txt = "1/1" if sz == 100 else "1/5"
+                    trs = "".join(f"""<tr>
+                        <td onclick="OpenPopMenuUser(event,'a','{no}')">{no}<a onclick="EDOCWinOpen('1','g')">檢視</a></td>
+                        <td>測試機關</td><td>分頁測試主旨{no}</td><td>存查</td>
+                        <td><input type="button" onclick="GDMS_Message('{no}')"></td>
+                    </tr>""" for no in rows)
+                    sel10 = " selected" if sz == 10 else ""
+                    sel100 = " selected" if sz == 100 else ""
+                    route.fulfill(
+                        content_type="text/html; charset=utf-8",
+                        body=f"""<!doctype html><html><head><script>
+                        window.GDMS_Message = function(){{}};
+                        window.doChangePageSize = function(el){{ location.href = 'https://odis.tycg.gov.tw/USER/USER_LIST_WORK_Commit.aspx?ps=' + el.value; }};
+                        </script></head><body>
+                        <table><tr><td></td><td>
+                          目前資料共43 筆 | 目前資料位置 {pages_txt} 頁<br>
+                          每頁顯示 <select id="ddlSize" onchange="doChangePageSize(this)"><option value="10"{sel10}>10</option><option value="100"{sel100}>100</option></select> 筆 友善列印
+                        </td></tr></table>
+                        <table><tr><th>文號</th><th>機關</th><th>主旨</th><th>結案方式</th><th>動作</th></tr>{trs}</table>
+                        </body></html>"""
+                    )
+                commit_pg.route("https://odis.tycg.gov.tw/USER/USER_LIST_WORK_Commit.aspx*", handle_commit_pg)
+                commit_pg.goto("https://odis.tycg.gov.tw/USER/USER_LIST_WORK_Commit.aspx?ps=10", wait_until="domcontentloaded")
+                commit_pg.wait_for_selector(".gw-btn.batch-archive")
+                assert "2／共43" in (commit_pg.text_content(".gw-btn.batch-archive") or "")
+                commit_pg.click(".gw-btn.batch-archive")
+                commit_pg.wait_for_selector("#gw-bm-expand")
+                commit_pg.click("#gw-bm-expand")
+                commit_pg.wait_for_url("**/USER_LIST_WORK_Commit.aspx?ps=100", timeout=8000)
+                commit_pg.wait_for_selector("#gw-batch-modal", timeout=8000)
+                exp_cnt = commit_pg.evaluate("document.querySelectorAll('#gw-bm-list input[type=checkbox]').length")
+                assert exp_cnt == 3, f"expected 3 items after expanding to 100, got {exp_cnt}"
+                assert "已展開至每頁 100 筆" in (commit_pg.text_content("#gw-bm-expand-box") or "")
+                commit_pg.click("#gw-bm-cancel")
+                commit_pg.wait_for_timeout(180)
+                # 模擬剛跑完一批後重載出現常駐續批條
+                page.evaluate("() => chrome.storage.local.set({ batchFollowup: { done: 10, unsure: [], skipped: [], ts: Date.now() } })")
+                commit_pg.goto("https://odis.tycg.gov.tw/USER/USER_LIST_WORK_Commit.aspx?ps=100", wait_until="domcontentloaded")
+                commit_pg.wait_for_selector("#gw-fu-next", timeout=8000)
+                assert "上一批已送出 10 件" in (commit_pg.text_content("#gw-odis-done") or "")
+                commit_pg.click("#gw-fu-next")
+                commit_pg.wait_for_selector("#gw-batch-modal", timeout=5000)
+                commit_pg.close()
+                print("通過：Chromium 實測多頁決行公文一鍵展開 100 筆（跨世界觸發 onchange＋自動重開彈窗）與跑完續批條正常")
+
                 # Check 受會公文 主辦單位 metadata in 複製清單 / modal fallback
                 sup = ctx.new_page()
                 sup.on("pageerror", lambda e: errors.append(str(e)))

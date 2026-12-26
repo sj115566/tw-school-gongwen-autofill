@@ -1006,6 +1006,7 @@ async function testTemplateVarsAndReviewFilter() {
         { label: '研習報名', text: '擬報名「{活動}」，時間為{時間}，敬會人事。', level: '第一層決行', coUnits: [{ unit: '人事室', parent: '' }], coMethod: '1' },
         { label: '含未知變數', text: '擬請於{自訂截止}前辦理。', level: '第二層決行' },
         { label: '一般存參', text: '擬存參。', level: '第二層決行' },
+        { label: '填報完成', text: '職已於{今日}完成{民國年}年度填報（{今日斜線}）。', level: '第二層決行' },
       ],
     });
     w.eval(fs.readFileSync('extension/kcg-odis.js', 'utf8'));
@@ -1043,6 +1044,22 @@ async function testTemplateVarsAndReviewFilter() {
     stored.pendingSign && stored.pendingSign.autoSend === false && stored.pendingSign.hasUnresolvedPlaceholder === true,
     JSON.stringify(stored.pendingSign)
   );
+
+  // 日期變數：清單上就換成今天的民國日期，不算未替換變數，自動送陳/會照常
+  w.document.querySelector('.gw-btn.sign').click();
+  await sleep(40);
+  w.document.querySelectorAll('.gw-signmenu .gw-sm-tpl')[3].click();
+  await sleep(50);
+  {
+    const now = new Date();
+    const y = now.getFullYear() - 1911;
+    const mm = now.getMonth() + 1;
+    const dd = now.getDate();
+    const want = `職已於${y}年${mm}月${dd}日完成${y}年度填報（${y}/${String(mm).padStart(2, '0')}/${String(dd).padStart(2, '0')}）。`;
+    check('清單選範本：{今日}{民國年}{今日斜線} 換成今天的民國日期，不算未替換變數',
+      stored.pendingSign && stored.pendingSign.text === want && stored.pendingSign.hasUnresolvedPlaceholder === false,
+      JSON.stringify({ want, got: stored.pendingSign }));
+  }
 
   // (b) 主管意見選單過濾含變數或 coUnits 的承辦人範本
   const rev = makeListDom('https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/AOSDA006F_s02.jsp?id=1453', '陳核測試', true);
@@ -1497,6 +1514,18 @@ async function testDuplicateInstallAndTemplateVars() {
       && job.hasUnresolvedPlaceholder === false,
     JSON.stringify(job)
   );
+  // 日期變數：固定日期驗算格式，單位數月日補零只用在斜線寫法
+  {
+    const I = w.GW_KCG_INCOMING;
+    const t = '職已於{今日}完成{民國年}年度填報（{今日斜線}）';
+    const a = I.fillDates(t, new Date(2026, 11, 26));
+    const b = I.fillDates(t, new Date(2027, 0, 5));
+    const c = I.fill('「{活動}」於{今日}報名', { name: '虛構研習', time: '' }, new Date(2026, 11, 26));
+    check('高雄編輯器的 {今日}{民國年}{今日斜線} 依原專案寫法換成民國日期',
+      a === '職已於115年12月26日完成115年度填報（115/12/26）' && b === '職已於116年1月5日完成116年度填報（116/01/05）'
+        && c === '「虛構研習」於115年12月26日報名' && !I.hasVars('{今日}{民國年}'),
+      JSON.stringify({ a, b, c }));
+  }
   w.postMessage({ type: 'GW_KCG_TRUSTED_REQ', reqId: 'otherJob', targetKind: 'draftCanvas', action: 'type', jobId: 'job_of_other_copy' }, w.location.origin);
   await sleep(50);
   check('別份擴充功能的工作（jobId 不符）送來的模擬輸入請求不回應',

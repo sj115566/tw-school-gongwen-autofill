@@ -129,6 +129,24 @@ def read_fork(full):
     return res
 
 
+def read_release(full):
+    """讀取該 Fork 最新一筆正式發布（GitHub Release，排除草稿）。"""
+    items = gh(f'repos/{full}/releases?per_page=3')
+    if not isinstance(items, list):
+        return None
+    for rel in items:
+        if not isinstance(rel, dict) or rel.get('draft'):
+            continue
+        tag = str(rel.get('tag_name') or '').strip()
+        if tag:
+            return {
+                'tag': tag,
+                'name': plain(rel.get('name') or tag, 100),
+                'url': str(rel.get('html_url') or f'https://github.com/{full}/releases'),
+            }
+    return {}
+
+
 def read_alerts():
     """未解決的 Dependabot 警報，含 GitHub 自動略過的：pdf.js 列在開發套件會被略過，但它有打包進外掛。
     狀態檔只記編號，公開的執行紀錄也不印內容。"""
@@ -145,11 +163,11 @@ def attempt(fn, *a):
         return None
 
 
-def collect_forks(root_repo=REPO, max_depth=2):
-    """抓直接 Fork 與從縣市版再分出去的孫代 Fork（最多兩層），避免漏掉衍生版本。"""
+def collect_forks(root_repo=REPO, max_depth=3, max_repos=100):
+    """抓直接 Fork 與衍生出來的孫代／曾孫代 Fork（最多三層），保留上層來源避免漏追。"""
     seen, out = {root_repo}, []
     queue = [(root_repo, 1)]
-    while queue:
+    while queue and len(out) < max_repos:
         repo, depth = queue.pop(0)
         items = attempt(gh, f'repos/{repo}/forks?per_page=100') or []
         for f in items:
@@ -157,7 +175,9 @@ def collect_forks(root_repo=REPO, max_depth=2):
             if not full or full in seen:
                 continue
             seen.add(full)
-            out.append(f)
+            out.append({**f, '_parent': repo, '_depth': depth})
+            if len(out) >= max_repos:
+                break
             if depth < max_depth and (f.get('forks_count') or 0) > 0:
                 queue.append((full, depth + 1))
     return out
@@ -167,19 +187,39 @@ def watch():
     old = json.loads(STATE.read_text('utf-8')) if STATE.exists() else None
     with cf.ThreadPoolExecutor(6) as ex:
         alert_job = ex.submit(attempt, read_alerts)
-        forks = collect_forks(REPO, max_depth=2)
+        forks = collect_forks(REPO, max_depth=3)
+        fork_meta = {f['full_name']: (f.get('_parent', REPO), int(f.get('_depth', 1))) for f in forks}
         fork_jobs = {f['full_name']: ex.submit(attempt, read_fork, f['full_name']) for f in forks}
+        rel_jobs = {f['full_name']: ex.submit(attempt, read_release, f['full_name']) for f in forks}
         alerts = alert_job.result()
         now = {k: j.result() for k, j in fork_jobs.items()}
+        rel_now = {k: j.result() for k, j in rel_jobs.items()}
     prev = old or {'forks': {}, 'alerts': None}
+    prev_rel = prev.get('releases') or {}
+    new_rel = dict(prev_rel)
+    for k, v in rel_now.items():
+        if v is None:
+            continue
+        if v.get('tag'):
+            new_rel[k] = v['tag']
     new = {'forks': {**prev['forks'], **{k: v for k, v in now.items() if v is not None}},
            'alerts': sorted(alerts) if alerts is not None else prev.get('alerts')}
+    if new_rel or 'releases' in prev:
+        new['releases'] = new_rel
 
     # 要通知的先從紀錄裡留白，送出一則才補上一則；中途失敗時下次只補送剩下的，不會重複也不會漏
     done = json.loads(json.dumps(new))
     todo = []
     if old:
         for name, branches in new['forks'].items():
+            parent, depth = fork_meta.get(name, (REPO, 1))
+            src_row = [('來源', f'自 {parent} 衍生（第 {depth} 代）')] if depth >= 2 else []
+            if not branches and depth >= 2 and name not in prev['forks']:
+                del done['forks'][name]
+                todo.append((
+                    (f'🌱 出現第 {depth} 代衍生複製', [('專案', name), ('複製自', parent)], f'https://github.com/{name}'),
+                    lambda name=name: done['forks'].setdefault(name, {}),
+                ))
             for b, v in branches.items():
                 before = prev['forks'].get(name, {}).get(b)
                 if (before or {}).get('sha') != v['sha']:
@@ -187,8 +227,26 @@ def watch():
                         done['forks'][name][b] = before
                     else:
                         del done['forks'][name][b]
-                    todo.append((('🗺️ 縣市版本有新修改', [('專案', name), ('分支', b), ('最新一筆', v['last']), ('累計修改', f"{v['ahead']} 次")],
-                                  f'https://github.com/{name}/commits/{b}'), lambda name=name, b=b, v=v: done['forks'][name].update({b: v})))
+                    rows = [('專案', name), *src_row, ('分支', b), ('最新一筆', v['last']), ('累計修改', f"{v['ahead']} 次")]
+                    todo.append((('🗺️ 縣市版本有新修改', rows, f'https://github.com/{name}/commits/{b}'),
+                                 lambda name=name, b=b, v=v: done['forks'][name].update({b: v})))
+        for name, rel in rel_now.items():
+            if not rel or not rel.get('tag'):
+                continue
+            tag = rel['tag']
+            before_tag = prev_rel.get(name)
+            if before_tag != tag:
+                if before_tag:
+                    done['releases'][name] = before_tag
+                else:
+                    done['releases'].pop(name, None)
+                parent, depth = fork_meta.get(name, (REPO, 1))
+                src_row = [('來源', f'自 {parent} 衍生（第 {depth} 代）')] if depth >= 2 else []
+                ver_text = f"{rel['name']}（{tag}）" if rel['name'] and tag not in rel['name'] else (rel['name'] or tag)
+                todo.append((
+                    ('📦 縣市版本發布新版', [('專案', name), *src_row, ('版本', ver_text)], rel['url'], '下載／查看'),
+                    lambda name=name, tag=tag: done.setdefault('releases', {}).update({name: tag}),
+                ))
         if alerts is not None and prev.get('alerts') is not None:
             for n in sorted(set(alerts) - set(prev['alerts']), key=int):
                 done['alerts'].remove(n)

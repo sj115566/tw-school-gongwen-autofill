@@ -165,6 +165,25 @@ for (const target of ['tycg', 'public']) {
     blocked(['v1.9.81-kcg.1', 'v1.9.81-kcg.2']) && !blocked(['v1.9.81-kcg.1', 'v1.9.81-kcg.20']));
 }
 
+// 4d. 發布後才能把版本放進 dist/kcg，放進去的內容就是發布的壓縮檔
+{
+  const { promoteKcgLatest } = require('../scripts/build-county.js');
+  const name = JSON.parse(fs.readFileSync(path.join(DIST, 'kcg', 'manifest.json'), 'utf8')).version_name;
+  let refused = false;
+  try { promoteKcgLatest(name, []); } catch (e) { refused = /還沒發布/.test(e.message); }
+  // 4b 打包時 dist/kcg 是建置資料夾：先改名成開發資料夾，模擬「發布後把開發資料夾併進 dist/kcg」
+  const devDir = path.join(DIST, `kcg-v${name}`);
+  fs.renameSync(path.join(DIST, 'kcg'), devDir);
+  let promoted = false;
+  let detail = '';
+  try {
+    const out = promoteKcgLatest(name, [`v${name}`]);
+    const mf = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8'));
+    promoted = mf.version_name === name && fs.existsSync(path.join(out, 'kcg-odis.js')) && !fs.existsSync(devDir);
+  } catch (e) { detail = e.message; }
+  check('沒發布的版本不能放進 dist/kcg；發布後放進去的就是發布的壓縮檔，開發資料夾一樣就收掉', refused && promoted, detail);
+}
+
 // 5. 全專案（排除 vendor/、node_modules/、.git/）掃描敏感字串（含本測試檔案自身須避開直接寫出完整字面值外，已先定義 RegExp，故掃描時排除自身此行或改用動態組合）
 {
   const textExts = new Set(['.js', '.json', '.html', '.py', '.md', '.txt', '.css', '.bat', '.ps1']);

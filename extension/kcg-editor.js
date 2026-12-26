@@ -378,7 +378,7 @@
   // 抓不到活動名稱時保留 {活動}，讓「尚有未替換變數」的保護（不自動送陳/會）生效
   function resolveTemplateVars(raw, info) {
     const I = globalThis.GW_KCG_INCOMING;
-    const text = String(raw || '');
+    const text = I ? I.fillDates(String(raw || '')) : String(raw || '');
     if (!I || !I.hasVars(text) || !info) return text;
     return I.fill(text, { name: info.name || '{活動}', time: info.time || '' });
   }
@@ -672,6 +672,7 @@
               resolvingVars = false;
             }
           }
+          if (globalThis.GW_KCG_INCOMING) tplText = globalThis.GW_KCG_INCOMING.fillDates(tplText);
           // 擬辦要連同「一、二、」子項一起比（範本的 1. 2. 編號會被系統改掉，比對時忽略）
           const existingText = isReview
             ? String((document.querySelector('#suggestionText textarea[name="fieldNote"], textarea[name="fieldNote"]') || {}).value || '').trim()
@@ -688,7 +689,7 @@
           const autoSend = hasUnresolvedPlaceholder || t.kind === 'co' ? false : !!(autoCb && autoCb.checked);
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
           runKcgSign(isReview
-            ? { docNo: doSno, label: t.label, text: t.text, reviewKind: t.kind || '', autoSend, mode: 'review' }
+            ? { docNo: doSno, label: t.label, text: tplText, reviewKind: t.kind || '', autoSend, mode: 'review' }
             : { docNo: doSno, label: t.label, text: tplText, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend, hasUnresolvedPlaceholder, mode: 'sign' });
         });
         tplBox.append(btn);

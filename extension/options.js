@@ -436,6 +436,8 @@
           el('span', { text: '點一下插入自動帶入：' }),
           el('button', { type: 'button', class: 'var-chip', text: '＋{活動}', onclick: () => insertVar('{活動}') }),
           el('button', { type: 'button', class: 'var-chip', text: '＋{時間}', onclick: () => insertVar('{時間}') }),
+          el('button', { type: 'button', class: 'var-chip', text: '＋{今日}', title: '自動帶入今天民國日期（例：115年12月26日）', onclick: () => insertVar('{今日}') }),
+          el('button', { type: 'button', class: 'var-chip', text: '＋{民國年}', title: '自動帶入今年民國年（例：115）', onclick: () => insertVar('{民國年}') }),
         ]),
         co,
       ]));

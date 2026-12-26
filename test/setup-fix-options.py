@@ -5,7 +5,7 @@
 import sys
 import tempfile
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -18,6 +18,15 @@ results = []
 
 def check(name, ok, extra=''):
     results.append(f"{'通過' if ok else '失敗'}：{name}{'' if ok or not extra else f'（{extra}）'}")
+
+
+def save_and_wait(page, expect='已儲存並套用'):
+    """按儲存後等畫面說「存好了」再往下：設定分兩筆寫入，只等固定時間的話，存檔慢一點就會在第二筆寫入前重新整理。"""
+    page.click('#save')
+    try:
+        page.wait_for_function("t => (document.querySelector('#msg').textContent || '').includes(t)", arg=expect, timeout=8000)
+    except PlaywrightTimeout:
+        pass  # 等不到就往下，讓後面的檢查印出實際內容
 
 
 CFG = """() => chrome.storage.local.set({ gwConfig: {
@@ -84,8 +93,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     # 改好存檔 → 告訴老師下一步
     page.keyboard.press('Control+a')
     page.keyboard.type('王小明')
-    page.click('#save')
-    page.wait_for_timeout(600)
+    save_and_wait(page, '再按一次「出差研習」')
     s = page.evaluate("""() => ({ msg: document.querySelector('#msg').textContent, tip: !!document.querySelector('.fix-tip'), bad: document.querySelectorAll('.bad').length })""")
     check('存檔後提示回公文頁再按一次範本，紅框消失', '再按一次「出差研習」' in s['msg'] and not s['tip'] and s['bad'] == 0, str(s))
 
@@ -97,8 +105,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     check('設定頁開著時也會跳到所屬單位那一格', s['value'] == '人事室' and s['bad'] and '所屬單位' in s['label'] and s['inView'] and s['card'] == '範本 3', str(s))
 
     # 沒改就按存檔 → 提醒那格還沒改
-    page.click('#save')
-    page.wait_for_timeout(600)
+    save_and_wait(page, '還沒改')
     s = page.evaluate("""() => ({ msg: document.querySelector('#msg').textContent, tip: !!document.querySelector('.fix-tip') })""")
     check('沒改就存檔會提醒紅框還沒改', '還沒改' in s['msg'] and s['tip'], str(s))
 

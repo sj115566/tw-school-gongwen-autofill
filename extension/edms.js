@@ -1058,25 +1058,31 @@
     say(msg, !ev.data.ok, ev.data.ok ? 12000 : 0, ev.data.ok ? null : [...diagActions({ place: 'archive', msg: ev.data.msg }), WISH_ACTION]);
     try { chrome.runtime.sendMessage({ type: 'GW_ARCHIVE_CLEAR_SUBMITTED' }); } catch (e) { /* ignore */ }
     try { chrome.storage.local.set({ lastArchive: { docNo: jobDocNo || pageDocNo() || activeBatchDocNo, ok: !!ev.data.ok, msg, ts: lastArchiveDoneTs } }); } catch (e) { /* ignore */ }
-    if (ev.data.ok) { bumpStat('archive'); closeEditorSoon(); }
+    if (ev.data.ok) { bumpStat('archive'); closeEditorSoon('archive'); }
   });
   setInterval(tryArchive, 1000);
 
   // 自動送出成功後關掉公文製作視窗（使用者 2026-11-06 要求）：只關公文系統開出來的彈出視窗（名稱 EDMS_Frame），
-  // 自己在分頁開的不關；等 2.2 秒讓結果訊息看得到、清單那一列先收到結果；若已有下一筆批次歸檔啟動則不誤關
-  function closeEditorSoon() {
+  // 自己在分頁開的不關；等 2.2 秒讓結果訊息看得到、清單那一列先收到結果；若已有下一筆批次歸檔啟動、或「傳送歸檔」選單仍在（可能還在簽章）則絕不誤關
+  function closeEditorSoon(kind = '') {
     if (window.name !== 'EDMS_Frame' && !window.opener) return;
     cancelCloseEditor();
     const doneTs = lastArchiveDoneTs;
-    closeEditorTimer = setTimeout(async () => {
+    let tries = 0;
+    const attempt = async () => {
       closeEditorTimer = 0;
       if (archiving || running) return;
       try {
         const r = await chrome.storage.local.get('pendingArchive');
         if (r && r.pendingArchive && Number(r.pendingArchive.ts) > doneTs) return;
       } catch (e) { /* ignore */ }
+      if (kind === 'archive' && hasArchiveMenu()) {
+        if (++tries < 20) closeEditorTimer = setTimeout(attempt, 1000);
+        return;
+      }
       try { chrome.runtime.sendMessage({ type: 'GW_CLOSE_EDITOR' }); } catch (e) { try { window.close(); } catch (e2) { /* ignore */ } }
-    }, 2200);
+    };
+    closeEditorTimer = setTimeout(attempt, 2200);
   }
 
   // 若剛按完歸檔確定後公文系統把本視窗導回空白首頁（無「傳送歸檔」按鈕），通知背景這份已離開編輯頁
