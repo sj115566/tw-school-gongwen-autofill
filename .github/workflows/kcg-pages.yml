@@ -1,0 +1,84 @@
+name: 部署高雄版線上練習場（GitHub Pages）
+
+# 高雄版專用：只發布 docs/simulator（高雄版練習場）。
+# 原專案的 pages.yml（桃園官網）維持原樣不改，避免日後合併原專案時衝突；
+# 高雄倉請在 Actions 頁面停用 pages.yml，只留這一份部署。
+# 網址：https://sj115566.github.io/tw-school-gongwen-autofill/simulator/
+
+on:
+  push:
+    branches: [feat/kaohsiung]
+    paths:
+      - 'docs/simulator/**'
+      - '.github/workflows/kcg-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 只在公開倉發布，私人倉推送時不執行
+    if: ${{ !github.event.repository.private }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 簽出程式碼
+        uses: actions/checkout@v4
+
+      - name: 組裝白名單靜態網站資料夾
+        run: |
+          rm -rf _site
+          mkdir -p _site/simulator
+          cp docs/simulator/index.html _site/simulator/index.html
+          cp extension/icons/icon128.png _site/icon128.png
+          cat > _site/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="zh-Hant">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>公文自動填入練習場・高雄市學校版</title>
+          <meta name="description" content="公文自動填入小幫手（高雄版）免安裝線上練習場：在模擬的高雄市公文系統、SWeb 校網與公文編輯器畫面中練習完整流程。">
+          <link rel="canonical" href="https://sj115566.github.io/tw-school-gongwen-autofill/simulator/">
+          <link rel="icon" type="image/png" href="icon128.png">
+          <meta http-equiv="refresh" content="0; url=simulator/">
+          <style>
+          body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; background: #eef2f6; color: #1f2d3d; }
+          main { text-align: center; padding: 24px; }
+          h1 { font-size: 1.5rem; margin: 12px 0; }
+          a.btn { display: inline-block; margin-top: 12px; padding: 10px 20px; border-radius: 8px; background: #1d4f91; color: #fff; text-decoration: none; font-weight: 700; }
+          a.btn:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+          </style>
+          </head>
+          <body>
+          <main>
+          <img src="icon128.png" width="64" height="64" alt="">
+          <h1>公文自動填入練習場・高雄市學校版</h1>
+          <p>正在前往練習場，若沒有自動跳轉，請按下方按鈕。</p>
+          <a class="btn" href="simulator/">進入線上練習場</a>
+          <p><a href="https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/docs/KAOHSIUNG-INSTALL.md">高雄版安裝與使用說明</a></p>
+          </main>
+          </body>
+          </html>
+          HTML
+
+      - name: 設定 Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上傳網站成品
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: 發布至 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
