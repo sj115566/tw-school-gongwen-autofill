@@ -20,7 +20,7 @@ const oldFile = (p) => {
   return f;
 };
 
-const pdfjsLib = require(path.join(ROOT, 'node_modules/pdfjs-dist/legacy/build/pdf.js'));
+const { pathToFileURL } = require('url');
 const OLD = require(oldFile('extension/parser.js'));
 const NEW = require(path.join(ROOT, 'extension/parser.js'));
 
@@ -42,10 +42,17 @@ const diffLines = (a, b) => {
 };
 
 (async () => {
+  const pdfjsLib = await import(pathToFileURL(path.join(ROOT, 'node_modules/pdfjs-dist/legacy/build/pdf.mjs')).href);
   const quiet = console.warn;
   console.warn = () => {};
   const read = async (f, opts) => {
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(fs.readFileSync(f)), verbosity: 0 }).promise;
+    const doc = await pdfjsLib.getDocument({
+      data: new Uint8Array(fs.readFileSync(f)),
+      disableFontFace: true,
+      isEvalSupported: false,
+      useSystemFonts: false,
+      verbosity: 0,
+    }).promise;
     const out = { numPages: doc.numPages, pages: [] };
     for (let p = 1; p <= Math.min(doc.numPages, (opts && opts.maxPages) || 99); p++) {
       const pg = await doc.getPage(p);

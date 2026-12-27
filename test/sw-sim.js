@@ -9,12 +9,19 @@ const downloads = [];
 const listeners = [];
 const ctx = {
   console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, structuredClone,
-  atob, btoa, TextDecoder, TextEncoder, URL, Blob, ReadableStream, MessageChannel, AbortController,
+  atob, btoa, TextDecoder, TextEncoder, URL, URLSearchParams, Blob, Response, Request, Headers,
+  DOMException, ReadableStream, WritableStream, TransformStream, MessageChannel, AbortController,
+  AbortSignal, performance, crypto, navigator: { userAgent: 'Chrome/131', language: 'zh-TW' },
   fetch: undefined,
   chrome: {
     storage: { local: { get: async () => ({ saveCopy: true }), set: async () => {}, remove: async () => {} } },
     downloads: { download: async (o) => { downloads.push(o.filename); return downloads.length; } },
-    runtime: { onMessage: { addListener: (fn) => listeners.push(fn) } },
+    runtime: {
+      onMessage: { addListener: (fn) => listeners.push(fn) },
+      onInstalled: { addListener: () => {} },
+      openOptionsPage: async () => {},
+    },
+    action: { onClicked: { addListener: () => {} } },
     tabs: { create: async () => {} },
   },
 };

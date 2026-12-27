@@ -1,0 +1,66 @@
+# 公文自動填入小幫手｜台灣學校公文自動化 Chrome 擴充功能（MIT 開源）
+
+> 專為台灣國中小學行政人員（資訊／教學／生教／事務／輔導組長、六處室主任與幹事）打造的 MIT 開源 Chrome 擴充功能。目前以桃園市公文整合資訊系統（ODIS／EDMS）與 XOOPS／NSS（New SiteServer）雙校網為完整實戰版本，並將公文 PDF 解析與 WCAG 2.2 無障礙 HTML 轉檔模組化供全台各縣市自由改裝；100% 本機運行、不接外部 AI、絕不碰自然人憑證 PIN 碼
+
+## 快速入口
+
+- [官方介紹頁](https://cagoooo.github.io/tw-school-gongwen-autofill/)
+- [Chrome 線上應用程式商店（桃園各校開箱即用）](https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe)
+- [免安裝線上互動練習場](https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/)
+- [GitHub MIT 開源原始碼](https://github.com/cagoooo/tw-school-gongwen-autofill)
+- [外縣市公文系統改造實戰手冊](https://github.com/cagoooo/tw-school-gongwen-autofill/blob/main/docs/ADAPTATION-GUIDE.md)
+- [阿凱專區工具介紹（#156）](https://cagoooo.github.io/Akai/tool/156/)
+- [完整設計與外縣市改造教學長文](https://cagoooo.github.io/Akai/blog/gongwen-autofill-156-tw-school-open-source/)
+- [第一集：5 步驟完整教學影片（YouTube）](https://youtu.be/HjLUcOu5ylQ)
+- [第二集：六個更省時的新功能（YouTube）](https://youtu.be/OOhAHfDaQBc)
+- [隱私權政策](https://cagoooo.github.io/tw-school-gongwen-autofill/privacy-policy.html)
+
+## 作者與授權
+
+- 作者：阿凱老師（桃園市龍潭區石門國民小學資訊組長）
+- 專區入口：https://cagoooo.github.io/Akai/
+- 授權：MIT License（Chrome Manifest V3，v1.9.89）
+
+## 核心功能
+
+- 主辦公文一鍵簽辦：內建 5 組長與 6 處室主任一鍵範例、純本機關鍵字推薦範本，自動填檔號、案次號、決行層級、平行會辦與便簽（含 `{活動}`、`{時間}`、`{今日}`、`{民國年}` 變數）；便簽已有不同內容先問再改，遇 306 未立案立即停下
+- 受會／會核快速會辦與自訂意見：支援自訂會辦與核稿意見，核稿可選自動傳送、決行預設關閉、退回永遠禁止自動送出
+- 決行存查一鍵歸檔＋批次歸檔核對：批次視窗預設全不勾選，支援關鍵字搜尋、只勾如擬、分頁自動展開、憑證視窗自動暫停與回報確認機制
+- 一鍵送校網＋WCAG 2.2 無障礙轉檔：支援桃園 XOOPS 與 NSS 雙校網，免下載解析函文、寬字距主旨、開會通知單與附件 QR Code，自動辨識附件 PDF 第 1 至 2 頁標題避開「附件1／附件2」；其他校網可用「複製無障礙 HTML」貼到任意 CMS，絕不自動按儲存發布
+- 純本機轉寄 Email 與 Google 日曆：支援 Alt+Shift+E 記憶體直抓附件轉寄、自動標註速別、限辦日期紅橘黃提醒、存檔資料夾多種命名、零 API 加入 Google 日曆與選用本機 LibreOffice 轉 PDF 元件
+
+## 各縣市社群版本（由各縣市維護者獨立開發）
+
+- 桃園市：本專案（Chrome 商店 `mgngigfchifffeiajgekeeadcoglcfbe`）
+- 新北市（公務雲 SPEED 簽辦、會辦與 RPage 校網）：https://github.com/waibaba-fifi/ntpc-gongwen-autofill（@waibaba-fifi）
+- 高雄市：https://github.com/sj115566/tw-school-gongwen-autofill/tree/feat/kaohsiung（@sj115566）
+- 臺南市（SPEED30 簽辦與批次歸檔）：https://github.com/imshikar/tn-school-gongwen-autofill（@imshikar）
+- 臺南市（公文與教育公告送校網）：https://github.com/IceGGininder/tw-school-gongwen-autofill/tree/tainan（@IceGGininder）
+
+## 公文自動填入小幫手免費嗎？哪些學校可以直接從 Chrome 商店安裝？
+
+完全免費且採 MIT 開源授權。Chrome 線上應用程式商店版本針對桃園市公文整合資訊系統（ODIS／EDMS）以及桃園各校 XOOPS、NSS（New SiteServer）雙校網實測調校，桃園市各級學校行政組長、主任與幹事安裝後就能直接設定使用
+
+## 公文外掛會把公文傳給外部 AI 或雲端伺服器嗎？會不會偷讀自然人憑證 PIN 碼？
+
+不會。所有 PDF 解析、關鍵字範本推薦、無障礙 HTML 轉換、轉寄草稿與個人設定 100% 在自己的 Chrome 瀏覽器本機運行，完全不呼叫外部 AI 模型，也不將公文上傳至任何第三方伺服器；擴充功能永遠不讀取、不儲存、不代填自然人憑證 PIN 碼或密碼
+
+## 點「送校網」會不會不小心直接把內部公文公開發布出去？
+
+絕不會自動按儲存或發布。送校網只負責把解析後的標題、符合 WCAG 2.2 無障礙規範的內文與語意命名附件帶進貴校新增公告草稿，且活動日期過期會先提醒、榮譽榜永不自動勾選，最後一律由承辦人逐項核對無誤後親自按下發布
+
+## 桃園以外的縣市（如高雄、臺南、新北、臺中、臺北）可以用嗎？
+
+各縣市公文系統網址與表單欄位不同，不能直接套用桃園版；但本專案將超過 60% 的核心模組（台灣公文 PDF 解析、WCAG 2.2 無障礙轉檔、設定頁與轉寄）設計成全台通用，並附外縣市改造實戰手冊。目前社群夥伴已各自維護新北版、高雄版與兩套臺南版，其他縣市資訊組長可直接 Fork 並依手冊改裝
+
+## 我們學校不是 XOOPS 或 NSS 校網，也能用無障礙轉檔嗎？
+
+可以。面板內建「複製無障礙 HTML」與「複製內文」按鈕，自動把條列清單整理成無障礙結構、不放裸網址、辨識附件 PDF 第 1 至 2 頁真實標題避開「附件1／附件2」，複製後可直接貼到任何縣市校網編輯器
+
+## 怎麼把設定分享給同校其他處室的組長與主任？會不會連我的轉寄信箱一起送出去？
+
+設定頁內建 5 位組長與 6 位處室主任一鍵範例，並支援匯出與匯入 JSON 設定檔。資訊組長設定好貴校校網網址與通用範本後即可匯出給同事一鍵套用，且匯出時預設自動移除個人轉寄信箱清單以保護隱私
+
+## 還沒正式安裝之前，可以先在安全環境試用操作流程嗎？
+
+可以，直接開啟本網站的免安裝線上互動練習場（https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/），裡面用完全虛構的公文與模擬系統畫面，帶你一步步走完一鍵簽辦、決行歸檔與送校網流程，不會動到任何真實公文

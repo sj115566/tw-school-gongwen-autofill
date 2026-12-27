@@ -19,6 +19,7 @@
       disableFontFace: true,
       isEvalSupported: false,
       useSystemFonts: false,
+      verbosity: 0,
     }).promise;
     const pages = [];
     const n = Math.min(doc.numPages, maxPages);

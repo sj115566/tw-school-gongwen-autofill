@@ -25,6 +25,11 @@ REPO = os.environ.get('GITHUB_REPOSITORY', 'cagoooo/tw-school-gongwen-autofill')
 OWNER = REPO.split('/')[0]
 REPO_URL = f'https://github.com/{REPO}'
 STATE = pathlib.Path(os.environ.get('STATE_FILE', 'chat-watch-state.json'))
+# 縣市夥伴自己開的獨立專案（不是 Fork，forks API 抓不到），一併定時追蹤提交與 Release
+EXTRA_REPOS = (
+    'mickey811teaching/tainan-gongwen',
+    'waibaba-fifi/ntpc-gongwen-autofill',
+)
 GAP = 1.5  # Google Chat 同一個聊天室每秒大約只收 1 則，每則之間要停一下
 RETRY_WAITS = (2, 4, 8, 16)  # 被擋或對方暫時出錯時，等幾秒再試
 last_try = None
@@ -129,6 +134,17 @@ def read_fork(full):
     return res
 
 
+def read_standalone(full):
+    """讀取獨立專案（非 Fork）各分支最新一筆提交。"""
+    res = {}
+    for b in gh(f'repos/{full}/branches?per_page=50'):
+        sha = b['commit']['sha']
+        cs = gh(f'repos/{full}/commits?sha={sha}&per_page=1')
+        msg = cs[0]['commit']['message'].split('\n')[0] if isinstance(cs, list) and cs else ''
+        res[b['name']] = {'sha': sha, 'last': plain(msg, 120)}
+    return res
+
+
 def read_release(full):
     """讀取該 Fork 最新一筆正式發布（GitHub Release，排除草稿）。"""
     items = gh(f'repos/{full}/releases?per_page=3')
@@ -190,22 +206,29 @@ def watch():
         forks = collect_forks(REPO, max_depth=3)
         fork_meta = {f['full_name']: (f.get('_parent', REPO), int(f.get('_depth', 1))) for f in forks}
         fork_jobs = {f['full_name']: ex.submit(attempt, read_fork, f['full_name']) for f in forks}
-        rel_jobs = {f['full_name']: ex.submit(attempt, read_release, f['full_name']) for f in forks}
+        standalone_jobs = {name: ex.submit(attempt, read_standalone, name) for name in EXTRA_REPOS}
+        rel_targets = [f['full_name'] for f in forks] + list(EXTRA_REPOS)
+        rel_jobs = {name: ex.submit(attempt, read_release, name) for name in rel_targets}
         alerts = alert_job.result()
         now = {k: j.result() for k, j in fork_jobs.items()}
+        st_now = {k: j.result() for k, j in standalone_jobs.items()}
         rel_now = {k: j.result() for k, j in rel_jobs.items()}
     prev = old or {'forks': {}, 'alerts': None}
     prev_rel = prev.get('releases') or {}
+    prev_st = prev.get('standalone') or {}
     new_rel = dict(prev_rel)
     for k, v in rel_now.items():
         if v is None:
             continue
         if v.get('tag'):
             new_rel[k] = v['tag']
+    new_st = {**prev_st, **{k: v for k, v in st_now.items() if v is not None}}
     new = {'forks': {**prev['forks'], **{k: v for k, v in now.items() if v is not None}},
            'alerts': sorted(alerts) if alerts is not None else prev.get('alerts')}
     if new_rel or 'releases' in prev:
         new['releases'] = new_rel
+    if EXTRA_REPOS or 'standalone' in prev:
+        new['standalone'] = new_st
 
     # 要通知的先從紀錄裡留白，送出一則才補上一則；中途失敗時下次只補送剩下的，不會重複也不會漏
     done = json.loads(json.dumps(new))
@@ -230,9 +253,24 @@ def watch():
                     rows = [('專案', name), *src_row, ('分支', b), ('最新一筆', v['last']), ('累計修改', f"{v['ahead']} 次")]
                     todo.append((('🗺️ 縣市版本有新修改', rows, f'https://github.com/{name}/commits/{b}'),
                                  lambda name=name, b=b, v=v: done['forks'][name].update({b: v})))
+        for name, branches in (new.get('standalone') or {}).items():
+            if name not in prev_st:
+                continue  # 新加入的獨立專案第一次只記起點，之後有新提交才通知
+            for b, v in branches.items():
+                before = prev_st.get(name, {}).get(b)
+                if (before or {}).get('sha') != v['sha']:
+                    if before:
+                        done['standalone'][name][b] = before
+                    else:
+                        del done['standalone'][name][b]
+                    rows = [('專案', name), ('來源', '獨立專案（非 Fork）'), ('分支', b), ('最新一筆', v['last'] or '（無說明）')]
+                    todo.append((('🗺️ 縣市版本有新修改', rows, f'https://github.com/{name}/commits/{b}'),
+                                 lambda name=name, b=b, v=v: done['standalone'][name].update({b: v})))
         for name, rel in rel_now.items():
             if not rel or not rel.get('tag'):
                 continue
+            if name in EXTRA_REPOS and name not in prev_st:
+                continue  # 新加入的獨立專案既有 Release 只記起點
             tag = rel['tag']
             before_tag = prev_rel.get(name)
             if before_tag != tag:
@@ -240,8 +278,11 @@ def watch():
                     done['releases'][name] = before_tag
                 else:
                     done['releases'].pop(name, None)
-                parent, depth = fork_meta.get(name, (REPO, 1))
-                src_row = [('來源', f'自 {parent} 衍生（第 {depth} 代）')] if depth >= 2 else []
+                if name in EXTRA_REPOS:
+                    src_row = [('來源', '獨立專案（非 Fork）')]
+                else:
+                    parent, depth = fork_meta.get(name, (REPO, 1))
+                    src_row = [('來源', f'自 {parent} 衍生（第 {depth} 代）')] if depth >= 2 else []
                 ver_text = f"{rel['name']}（{tag}）" if rel['name'] and tag not in rel['name'] else (rel['name'] or tag)
                 todo.append((
                     ('📦 縣市版本發布新版', [('專案', name), *src_row, ('版本', ver_text)], rel['url'], '下載／查看'),

@@ -40,8 +40,9 @@ def load():
 class World:
     """answer(第幾次送, 訊息文字) 回傳 200 或錯誤代碼；也可回傳 (代碼, Retry-After 秒數)。"""
 
-    def __init__(self, tmp, forks=None, alerts=None, answer=None):
+    def __init__(self, tmp, forks=None, alerts=None, answer=None, standalone=None):
         self.forks, self.alerts, self.answer = forks or {}, alerts or {}, answer or (lambda n, t: 200)
+        self.standalone = standalone
         self.clock, self.sent, self.tries, self.sleeps = 1000.0, [], [], []
         self.state, self.output = Path(tmp) / 'state.json', Path(tmp) / 'out.txt'
         self.m = m = load()
@@ -50,6 +51,11 @@ class World:
         m.gh = lambda path: [{'full_name': k} for k in self.forks]
         m.read_fork = lambda full: self.forks[full]
         m.read_alerts = lambda: self.alerts
+        if standalone is None:
+            m.EXTRA_REPOS = ()
+        else:
+            m.EXTRA_REPOS = tuple(standalone.keys())
+            m.read_standalone = lambda full: self.standalone[full]
 
     def sleep(self, sec):
         self.sleeps.append(sec)
@@ -246,6 +252,24 @@ with tempfile.TemporaryDirectory() as t:
     n = len(w.sent)
     code = w.run(lambda m: m.watch())
     check('同一個 Release 下次巡邏不重複通知', code == 0 and len(w.sent) == n and not w.changed(), w.sent)
+
+with tempfile.TemporaryDirectory() as t:
+    # 獨立專案（如新北版、台南獨立版）：新加入時第一次只記起點，之後有新提交才通知
+    w = world(t, base={'forks': {'a/x': {'main': br('a1')}}, 'alerts': ['1']},
+              forks={'a/x': {'main': br('a1')}},
+              standalone={'ntpc/app': {'main': {'sha': 'n1', 'last': '初版'}}},
+              alerts={'1': ALERT['1']})
+    code = w.run(lambda m: m.watch())
+    check('新加入的獨立專案第一次只記起點不重複打擾',
+          code == 0 and not w.sent and (w.saved().get('standalone') or {}).get('ntpc/app', {}).get('main', {}).get('sha') == 'n1',
+          f'{w.sent} | {w.saved()}')
+    w.standalone['ntpc/app'] = {'main': {'sha': 'n2', 'last': '新北版修正'}}
+    code = w.run(lambda m: m.watch())
+    check('獨立專案有新提交時推送通知並標註來源',
+          code == 0 and len(w.sent) == 1 and 'ntpc/app' in w.sent[0] and '獨立專案' in w.sent[0] and '新北版修正' in w.sent[0],
+          w.sent)
+    check('預設追蹤清單包含新北版與台南獨立版',
+          'waibaba-fifi/ntpc-gongwen-autofill' in load().EXTRA_REPOS and 'mickey811teaching/tainan-gongwen' in load().EXTRA_REPOS)
 
 flow = (ROOT / '.github' / 'workflows' / 'notify-chat.yml').read_text('utf-8')
 save = flow[flow.index('存下這次的比對結果'):]

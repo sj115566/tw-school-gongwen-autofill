@@ -647,6 +647,35 @@
     return head.join('<br>') + `<ol class="rootlist" contenteditable="true" item-level="1" unselectable="off">${lis}</ol>`;
   }
 
+  // 便簽上已經寫了什麼：空白便簽只有一個 &nbsp;；按 Enter 會多出沒有 id 的同名段落，要一起看（2026-11 實機）
+  const squash = (s) => String(s || '').replace(/[\s\u00a0\u200b-\u200d\ufeff]+/g, '');
+  function signParas() {
+    try {
+      const first = window.CKEDITOR.instances.editor1.editable().$.querySelector('[id="不分段有項次"]');
+      // 只看同一份便簽裡可以編輯的段落，畫面上別人寫的意見不算、也不能動到
+      return [...first.parentElement.children].filter((p) => p === first || (p.getAttribute('prngroup') === '不分段有項次' && p.getAttribute('contenteditable') === 'true'));
+    } catch (e) { return []; }
+  }
+  const signText = () => squash(signParas().map((p) => p.textContent).join(''));
+  // 範本填好後的樣子：項次「一、」有時是樣式畫出來的、有時存成文字，兩種都算同一份
+  function templateLooks(text) {
+    if (!text.includes('\n')) return [squash(text)];
+    const box = new DOMParser().parseFromString(contentHtml(text), 'text/html').body;
+    const plain = squash(box.textContent);
+    for (const li of box.querySelectorAll('li[data-bullet]')) li.prepend(li.getAttribute('data-bullet'));
+    return [plain, squash(box.textContent)];
+  }
+  let lastFilled = ''; // 這一頁最後一次由範本填的內容；老師沒改過就換範本，不用再問
+  // 便簽已經有不一樣的內容就先問；approved 是這次已經同意換掉的內容，沒有變就不重複問
+  function confirmOverwrite(job, approved, steps) {
+    const old = signText();
+    if (!old || old === lastFilled || old === approved || templateLooks(fillPlaceholders(job.text || '')).includes(old)) return approved;
+    const yes = window.confirm('這份公文的便簽已經寫了內容：\n「' + (old.length > 60 ? old.slice(0, 60) + '…' : old) + '」\n\n確定要用範本「' + (job.label || '範本') + '」換掉嗎？'
+      + (job.autoSend ? '\n換掉後會接著自動傳送' : '') + '\n\n按「取消」會保留原本的內容，也不會送出');
+    if (yes) return old;
+    throw Object.assign(new Error('已取消：便簽原本的內容沒有改動，也沒有送出' + (steps.includes('檔號') ? '（檔號和決行層級已經換成範本的設定，請核對）' : '')), { gwCancelled: true });
+  }
+
   // 4. 內容：便簽的「不分段有項次」段落
   async function setContent(text) {
     const e = window.CKEDITOR && window.CKEDITOR.instances && window.CKEDITOR.instances.editor1;
@@ -655,6 +684,8 @@
     if (!el) throw new Error('便簽沒有內容欄位');
     e.focus();
     e.fire('saveSnapshot');
+    // 換掉整份內容：換行多出來的段落也要清掉，不然會和範本混在一起
+    for (const p of signParas()) if (p.id !== '不分段有項次' && squash(p.textContent)) p.remove();
     if (text.includes('\n')) {
       el.setHtml(contentHtml(text));
     } else {
@@ -669,6 +700,7 @@
     // 左側「內容」打勾是公文系統綁在這個欄位 blur 事件上的檢查（DocPromptControl），直接觸發它
     e.focusManager.blur(true);
     if (window.jQuery) window.jQuery(el.$).triggerHandler('blur');
+    lastFilled = signText();
   }
 
   // ---------- 存查歸檔（決行模式的「傳送歸檔」） ----------
@@ -1096,7 +1128,7 @@
     busy = true;
     const job = ev.data.job || {};
     const steps = [];
-    const reply = (ok, msg, fix) => window.postMessage({ type: 'GW_SIGN_DONE', ok, msg, steps, fix }, '*');
+    const reply = (ok, msg, fix, cancelled) => window.postMessage({ type: 'GW_SIGN_DONE', ok, msg, steps, fix, cancelled: !!cancelled }, '*');
     try {
       preflightGuard();
       await waitFor(() => window.CKEDITOR && document.readyState === 'complete', 20000);
@@ -1106,8 +1138,12 @@
       } else {
         await ensureSign(); steps.push('便簽');
         if (!job.fileClass) throw needFix('還沒設定檔號：請到擴充功能「我的設定」填寫', 'cls');
+        // 先問再動手：按「取消」時連檔號、決行層級都不會被改到
+        await waitFor(() => signParas().length, 5000);
+        const approved = confirmOverwrite(job, '', steps);
         await setFileNo(job.fileClass, job.caseNo || '01'); steps.push('檔號');
         await setLevel(job.level || '第二層決行'); steps.push('決行層級');
+        confirmOverwrite(job, approved, steps); // 草稿比較晚載入，或這段時間老師又打了字
         await setContent(fillPlaceholders(job.text || '')); steps.push('內容');
         const coList = (Array.isArray(job.coUnits) && job.coUnits.length)
           ? job.coUnits
@@ -1120,7 +1156,7 @@
         reply(true, to);
       } else reply(true, '');
     } catch (err) {
-      reply(false, String(err && err.message || err), err && err.gwFix);
+      reply(false, String(err && err.message || err), err && err.gwFix, err && err.gwCancelled);
     } finally {
       busy = false;
     }

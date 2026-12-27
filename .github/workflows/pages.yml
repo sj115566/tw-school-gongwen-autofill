@@ -1,0 +1,51 @@
+name: 部署官方介紹頁與線上練習場（GitHub Pages）
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # 只在公開開源倉發布官網，私人倉推送時不執行
+    if: '!github.event.repository.private'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 簽出程式碼
+        uses: actions/checkout@v4
+
+      - name: 組裝白名單靜態網站資料夾
+        run: |
+          rm -rf _site
+          mkdir -p _site/simulator _site/store
+          cp docs/site/index.html _site/index.html
+          cp docs/site/llms.txt _site/llms.txt
+          cp docs/site/sitemap.xml _site/sitemap.xml
+          cp docs/simulator/index.html _site/simulator/index.html
+          cp docs/store/privacy-policy.html _site/privacy-policy.html
+          cp docs/store/*.png _site/store/
+          cp extension/icons/icon128.png _site/icon128.png
+
+      - name: 設定 Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上傳網站成品
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: 發布至 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -2,11 +2,11 @@
 
 發布時把下面「---」之間的內容貼到 GitHub Release 的說明欄。
 
-- **Tag**：`v1.9.85-kcg.1`（目標分支 `feat/kaohsiung`）
-- **標題**：`高雄版 1.9.85-kcg.1`
+- **Tag**：`v1.9.89-kcg.1`（目標分支 `feat/kaohsiung`）
+- **標題**：`高雄版 1.9.89-kcg.1`
 - **附加檔案**：上傳 `dist/` 裡的兩個 zip
   - `kaohsiung-gongwen-autofill.zip`：固定檔名，`releases/latest/download/...` 永久連結指向它
-  - `kaohsiung-gongwen-autofill-v1.9.85-kcg.1.zip`：帶版號，留存用
+  - `kaohsiung-gongwen-autofill-v1.9.89-kcg.1.zip`：帶版號，留存用
 - 產生方式：`node scripts/build-county.js kcg --zip`（不要執行 `release/release.ps1`）
 - 發布後：`node scripts/build-county.js kcg --latest`，`dist/kcg` 換成剛發布的版本
 - 下一版：只改 `scripts/kcg-release.json`（對齊新的原專案版本就改 `upstreamVersion` 並把 `kcgRevision` 歸 1；只有高雄版修改就把 `kcgRevision` +1）
@@ -33,9 +33,13 @@
 
 ### 這一版
 
-- 版本 `1.9.85-kcg.1`：對齊原專案（桃園版）v1.9.85。
+- 版本 `1.9.89-kcg.1`：對齊原專案（桃園版）v1.9.89。
 
-**這次新增**（從 `1.9.81-kcg.3` 更新）
+**這次更新**（從 `1.9.85-kcg.1` 更新）
+
+- 🔒 內建的 PDF 解析元件（pdf.js）升級到 6.5.438，修正舊版的安全性漏洞。讀公文 PDF（送校網、存檔中文檔名、轉寄）的方式不變，如果發現 PDF 讀不出來，請回報。
+
+**上一版 `1.9.85-kcg.1` 的新增**（從 `1.9.81-kcg.3` 更新）
 
 - 擬辦範本可以寫 `{今日}`、`{民國年}`、`{今日斜線}`，會自動帶入今天的民國日期。例如「職已於 `{今日}` 完成填報」會變成「職已於115年12月26日完成填報」，`{今日斜線}` 是「115/12/26」，`{民國年}` 是「115」。
 - 「⚙ 我的設定」編輯擬辦範本時，可以按「＋{今日}」「＋{民國年}」直接插入。

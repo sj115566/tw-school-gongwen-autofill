@@ -1,10 +1,10 @@
 // 用 Node 測試公文解析：node test/test-parser.js <公文_print.pdf> [附件...]
 const fs = require('fs');
 const path = require('path');
-const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
 const P = require('../extension/parser.js');
 
 (async () => {
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const files = process.argv.slice(2);
   if (!files.length) {
     console.error('用法：node test/test-parser.js <公文_print.pdf> [附件...]');

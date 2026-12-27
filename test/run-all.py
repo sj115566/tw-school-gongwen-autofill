@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 BASIC = [
     ['node', 'test/edition-defaults.js'],
+    ['node', 'test/pdfjs-vendor.js'],
     ['node', 'test/unit.js'],
     ['node', 'test/nss-unit.js'],
     ['node', 'test/school-news-fab.js', 'extension'],
@@ -40,10 +41,14 @@ BASIC = [
     ['node', 'test/setup-fix.js', 'extension'],
     ['node', 'test/review-templates.js', 'extension'],
     ['node', 'test/diag-copy.js', 'extension'],
+    ['node', 'test/seo-geo.js'],
     [PY, 'test/county-pack.py'],
     [PY, 'test/chat-notify.py'],
     [PY, 'tools/county_pack.py', 'check'],
 ]
+# 公開示範包的打包工具只放在私人倉，公開倉沒有就不跑
+if (ROOT / 'tools' / 'build-public.py').exists():
+    BASIC.append([PY, 'tools/build-public.py', '--check'])
 BROWSER = [
     [PY, 'test/load-in-chromium.py', 'extension'],
     [PY, 'test/multi-school-options.py'],
@@ -51,6 +56,7 @@ BROWSER = [
     [PY, 'test/setup-fix-options.py'],
     [PY, 'test/review-templates-options.py'],
     [PY, 'test/edms-fab-guide.py'],
+    [PY, 'test/edms-overwrite-chromium.py'],
     [PY, 'test/diag-copy-chromium.py'],
     [PY, 'test/ux-v48-chromium.py'],
     [PY, 'test/kaohsiung-dist-chromium.py'],  # 高雄版打包產物（dist/kcg）

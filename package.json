@@ -1,18 +1,15 @@
 {
-    "version":  "1.0.0",
-    "name":  "gongwen-autofill",
-    "description":  "公文自動填入小幫手：公文系統與學校網站自動填入的 Chrome 擴充功能（開發與測試用設定）",
-    "scripts":  {
-                    "test":  "node test/test-parser.js samples/376439638X_1150008525_print.pdf samples/376439638X_1150008525_ATTACH1.pdf",
-                    "test:a11y":  "node test/a11y-axe.js samples/376439638X_1150008525_print.pdf samples/376439638X_1150008525_ATTACH1.pdf"
-                },
-    "devDependencies":  {
-                            "axe-core":  "^4.10.2",
-                            "jsdom":  "^29.1.1",
-                            "pdfjs-dist":  "3.11.174"
-                        },
-    "overrides":  {
-                    "tar":  "^8.0.0"
-                },
-    "private":  true
+  "version": "1.0.0",
+  "name": "gongwen-autofill",
+  "description": "公文自動填入小幫手：公文系統與學校網站自動填入的 Chrome 擴充功能（開發與測試用設定）",
+  "scripts": {
+    "test": "node test/test-parser.js samples/376439638X_1150008525_print.pdf samples/376439638X_1150008525_ATTACH1.pdf",
+    "test:a11y": "node test/a11y-axe.js samples/376439638X_1150008525_print.pdf samples/376439638X_1150008525_ATTACH1.pdf"
+  },
+  "devDependencies": {
+    "axe-core": "^4.10.2",
+    "jsdom": "^29.1.1",
+    "pdfjs-dist": "6.5.438"
+  },
+  "private": true
 }

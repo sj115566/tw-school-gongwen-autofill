@@ -1,5 +1,11 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>公文自動填入小幫手隱私權政策</title>
-<meta name="description" content="Chrome 擴充功能「公文自動填入小幫手（桃園市公文系統）」的隱私權政策：所有資料只留在使用者自己的電腦。">
+<meta name="description" content="Chrome 擴充功能「公文自動填入小幫手」的隱私權政策：所有公文解析與設定 100% 留在使用者自己的電腦，不呼叫外部 AI、絕不讀取自然人憑證 PIN 碼。">
+<link rel="canonical" href="https://cagoooo.github.io/tw-school-gongwen-autofill/privacy-policy.html">
 <style>
 :root { --paper: #f7f5ef; --ink: #1f2a24; --ink-2: #4f5d55; --line: #ddd6c6; --accent: #2f6f3e; --card: #fffdf8; color-scheme: light; }
 @media (prefers-color-scheme: dark) {
@@ -18,21 +24,23 @@ code { font-size: 0.9em; }
 footer { color: var(--ink-2); font-size: 0.95rem; text-align: center; margin-top: 28px; }
 footer a { color: inherit; }
 </style>
+</head>
+<body>
 <main>
   <h1>公文自動填入小幫手（桃園市公文系統）隱私權政策</h1>
-  <p class="meta">最後更新：2026 年 11 月 12 日</p>
+  <p class="meta">最後更新：2026 年 12 月 27 日 ｜ <a href="./">回到官方介紹頁</a></p>
 
   <section>
     <h2>一句話說明</h2>
-    <p>本擴充功能處理的公文內容與個人設定，<b>全部只留在您自己的電腦</b>，不會傳送到開發者或任何第三方的伺服器。</p>
+    <p>本擴充功能處理的公文內容與個人設定，<b>100% 只留在您自己的電腦</b>，不會傳送到開發者、外部 AI 模型或任何第三方的伺服器。</p>
   </section>
 
   <section>
     <h2>會讀取哪些資料</h2>
     <ul>
-      <li>在桃園市公文系統（odis.tycg.gov.tw、edms.tycg.gov.tw）頁面上，讀取您正在處理的公文文號、主旨與附件，用來自動填寫便簽與歸檔。</li>
-      <li>您在「我的設定」填寫的處室、職稱、檔號與擬辦範本。</li>
-      <li>使用石門國小校網一鍵公告時，讀取公文附件內容，整理成公告草稿。</li>
+      <li>在桃園市公文系統（<code>odis.tycg.gov.tw</code>、<code>edms.tycg.gov.tw</code>）頁面上，讀取您正在處理的公文文號、主旨與附件，用來自動填寫便簽、批次歸檔與純本機轉寄草稿。</li>
+      <li>您在「我的設定」填寫的處室、職稱、檔號、擬辦與會辦／核稿範本。</li>
+      <li>使用校網一鍵公告時，在桃園市各校 XOOPS／NSS 校網（<code>*.tyc.edu.tw</code>）的新增公告頁填入公文解析後的無障礙公告草稿。</li>
     </ul>
   </section>
 
@@ -48,10 +56,11 @@ footer a { color: inherit; }
   <section>
     <h2>權限用途</h2>
     <ul>
-      <li><b>儲存空間</b>：記住您的設定與上一次的選擇。</li>
-      <li><b>下載</b>：把公文本文與附件存到「下載」資料夾。</li>
-      <li><b>偵錯工具</b>：公文系統的憑證簽章「確定」按鈕只接受真人點擊。擴充功能核對傳送方式、傳送對象後，僅在這一步送出一次點擊，用完立即停止。<b>憑證 PIN 碼一律由使用者自己輸入，擴充功能不會讀取或填寫 PIN。</b></li>
-      <li><b>網站存取</b>：只在桃園市公文系統與石門國小校網的網址上運作。</li>
+      <li><b>儲存空間（storage）</b>：記住您的個人設定與上一次的選擇。</li>
+      <li><b>下載（downloads）</b>：把公文本文與附件存到「下載」資料夾。</li>
+      <li><b>偵錯工具（debugger）</b>：公文系統的憑證簽章「確定」按鈕只接受真人點擊。擴充功能核對傳送方式、傳送對象後，僅在這一步送出一次點擊，用完立即中斷連線。<b>憑證 PIN 碼一律由使用者自己輸入，擴充功能不會讀取、儲存或填寫 PIN。</b></li>
+      <li><b>原生訊息（nativeMessaging）</b>：僅於使用者自行安裝選用本機轉檔元件時，呼叫本機 LibreOffice 將 Office 附件轉為 PDF。</li>
+      <li><b>網站存取</b>：只在桃園市公文系統（<code>odis.tycg.gov.tw</code>、<code>edms.tycg.gov.tw</code>）與桃園各校校網（<code>*.tyc.edu.tw</code>）的網址上運作。</li>
     </ul>
   </section>
 
@@ -59,7 +68,7 @@ footer a { color: inherit; }
     <h2>不會做的事</h2>
     <ul>
       <li>不蒐集、不出售、不分享任何個人資料或公文內容。</li>
-      <li>不追蹤瀏覽紀錄，不放廣告，不使用分析工具。</li>
+      <li>不呼叫任何外部 AI API，也不追蹤瀏覽紀錄、不放廣告、不使用分析工具。</li>
       <li>不從遠端載入或執行程式碼。</li>
     </ul>
   </section>
@@ -71,8 +80,10 @@ footer a { color: inherit; }
 
   <section>
     <h2>聯絡我們</h2>
-    <p>開發者：桃園市龍潭區石門國民小學 資訊組。對本政策有疑問，請透過 Chrome 線上應用程式商店本擴充功能頁面的「支援」聯絡。</p>
+    <p>開發者：桃園市龍潭區石門國民小學 資訊組。對本政策有疑問，請透過 Chrome 線上應用程式商店本擴充功能頁面的「支援」或 <a href="https://github.com/cagoooo/tw-school-gongwen-autofill/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a> 聯絡。</p>
   </section>
 
   <footer>Made with ❤️ by <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer">阿凱老師</a>・桃園市龍潭區石門國民小學</footer>
 </main>
+</body>
+</html>

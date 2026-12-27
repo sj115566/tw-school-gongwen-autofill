@@ -114,7 +114,7 @@
 
 ## 🛠️ 開發者
 
-前置需求：Node.js 24（或 20.19+、22.13+）、Python 3.10+（選用 Playwright）。
+前置需求：Node.js 24（或 22.13+）、Python 3.10+（選用 Playwright）。
 
 ```bash
 npm install

@@ -4,10 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
 const P = require('../extension/parser.js');
 
 (async () => {
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const files = process.argv.slice(2);
   const quiet = console.warn;
   console.warn = () => {};

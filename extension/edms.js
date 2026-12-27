@@ -848,6 +848,12 @@
     signSending = false;
     clickAllowed = false;
     try { chrome.storage.local.remove('pendingSendOnly'); } catch (e) { /* ignore */ }
+    if (ev.data.cancelled) { // 老師在「要不要換掉原本內容」按了取消：不是出錯，也沒有送出
+      const note = `↩ ${ev.data.msg}`;
+      say(note, false, 12000, [{ label: '✍ 重新選範本', onClick: () => { toast.classList.remove('show'); setPanelOpen(true); } }]);
+      try { chrome.storage.local.set({ lastSign: { docNo: jobDocNo || pageDocNo(), ok: false, sent: false, msg: note, ts: Date.now() } }); } catch (e) { /* ignore */ }
+      return;
+    }
     const stoppedAt = ev.data.steps.includes('內容') ? '傳送' : ['便簽', '檔號', '決行層級', '內容', '會辦單位'][ev.data.steps.length] || '';
     const msg = ev.data.ok
       ? ev.data.steps.includes('傳送')
