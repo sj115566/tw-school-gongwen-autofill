@@ -27,7 +27,7 @@
     }
   }
   // 設定填錯造成的錯誤：附上「要改哪一格」，讓擴充功能帶老師過去
-  const needFix = (message, field, unit) => Object.assign(new Error(message), { gwFix: { field, unit: unit || '', msg: message } });
+  const needFix = (message, field, unit, extra) => Object.assign(new Error(message), { gwFix: { field, unit: unit || '', msg: message, ...(extra || {}) } });
   const byText = (root, sel, re) => [...root.querySelectorAll(sel)].find((e) => re.test((e.textContent || e.value || '').trim()));
   // 2026-12-23：垂直分割檢視（左右並排）在一般螢幕寬度或展開文稿總管時，公文系統會把 #DocPromptArea 設成 .docPrompt-hide（display:none），
   // 但開啟便簽後裡面的 .contentFormat 已移除 contentNone 並切為 textButtonMode，呼叫 .click() 仍可正常開出「檔號設定」與「決行層級」。
@@ -74,6 +74,26 @@
     } catch (e) { return false; }
   }
 
+  // 偵測公文系統載入成「全灰空白編輯區」（上方有選單／工具列／文稿總管，但主頁與所有同源框架都沒有來文也沒有便簽）
+  function isBlankEditorScreen() {
+    if (hasSignReady() || hasTopMenu('傳送歸檔')) return false;
+    const docs = [document];
+    for (let i = 0; i < window.frames.length; i++) {
+      try { docs.push(window.frames[i].document); } catch (e) { /* 跨網域略過 */ }
+    }
+    const CONTENT_RE = /主\s*旨\s*[：:]|受\s*文\s*者\s*[：:]|發\s*文\s*字\s*號\s*[：:]|擬\s*辦|便\s*簽|開會通知單/;
+    for (const d of docs) {
+      const t = String((d.body && (d.body.innerText || d.body.textContent)) || '');
+      if (CONTENT_RE.test(t)) return false;
+    }
+    const topText = String((document.body && (document.body.innerText || document.body.textContent)) || '');
+    const hasShell = !!(document.querySelector('.RadMenu, #ctl00_MainContent_RadToolBar_Editor')
+      || /文稿總管/.test(topText)
+      || (hasTopMenu('簽稿') || hasTopMenu('檔案') || hasTopMenu('檢視')));
+    return hasShell;
+  }
+  window.__gwIsBlankEditorScreen = isBlankEditorScreen; // 給測試用
+
   // 1. 便簽：還沒有就按右下角的「簽」
   async function ensureSign() {
     if (hasSignReady()) return true;
@@ -81,6 +101,9 @@
       .find((e) => e.children.length === 0 && e.textContent.trim() === '簽' && visible(e)), 10000);
     if (!sign) {
       if (hasTopMenu('傳送歸檔')) throw new Error('這份公文已經在「決行」階段，不能再簽辦（請改點左下角藍色「🗄 一鍵歸檔」）');
+      if (isBlankEditorScreen()) {
+        throw new Error('這份公文的編輯畫面整個空白（沒有載入來文也沒有便簽，常見於前次存檔中斷或公文系統後端暫存卡檔）');
+      }
       throw new Error('找不到右下角的「簽」按鈕（請確認這份是否為主辦公文，受會／決行／唯讀公文沒有新增便簽按鈕）');
     }
     sign.click();
@@ -673,7 +696,7 @@
     const yes = window.confirm('這份公文的便簽已經寫了內容：\n「' + (old.length > 60 ? old.slice(0, 60) + '…' : old) + '」\n\n確定要用範本「' + (job.label || '範本') + '」換掉嗎？'
       + (job.autoSend ? '\n換掉後會接著自動傳送' : '') + '\n\n按「取消」會保留原本的內容，也不會送出');
     if (yes) return old;
-    throw Object.assign(new Error('已取消：便簽原本的內容沒有改動，也沒有送出' + (steps.includes('檔號') ? '（檔號和決行層級已經換成範本的設定，請核對）' : '')), { gwCancelled: true });
+    throw Object.assign(new Error('已取消：便簽原本的內容沒有改動，也沒有送出' + (steps.includes('決行層級') ? `（${steps.includes('檔號') ? '檔號和' : ''}決行層級已經換成範本的設定，請核對）` : '')), { gwCancelled: true });
   }
 
   // 4. 內容：便簽的「不分段有項次」段落
@@ -936,21 +959,72 @@
     }
     return false;
   }
-  // 優先透過畫面上真正的「儲存」選單項目存檔（完整走完公文系統前端驗證）；若畫面上沒有才退回 docFileManage.saveDoc(1)
+  // 檢查或觸發藍色工具列（ctl00_MainContent_RadToolBar_Editor）上的頂層按鈕（如磁片鈕 value="Doc_Save"）或子按鈕
+  function findToolbarButton(value) {
+    try {
+      const tb = window.$find && window.$find('ctl00_MainContent_RadToolBar_Editor');
+      if (!tb || !tb.get_items) return null;
+      const col = tb.get_items();
+      for (let i = 0; i < col.get_count(); i++) {
+        const it = col.getItem(i);
+        if (!it) continue;
+        if (it.get_value && it.get_value() === value && (!it.get_visible || it.get_visible() !== false) && (!it.get_enabled || it.get_enabled() !== false)) {
+          return it;
+        }
+        if (it.get_buttons) {
+          const bc = it.get_buttons();
+          for (let j = 0; j < bc.get_count(); j++) {
+            const b = bc.getItem(j);
+            if (b && b.get_value && b.get_value() === value && (!b.get_visible || b.get_visible() !== false) && (!b.get_enabled || b.get_enabled() !== false)) {
+              return b;
+            }
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  function clickToolbarButton(value) {
+    const b = findToolbarButton(value);
+    if (!b) return false;
+    if (b.click) { b.click(); return true; }
+    const el = b.get_element && b.get_element();
+    if (el) { el.click(); return true; }
+    return false;
+  }
+  // 2026-12-28 DevTools 實機驗證：藍色工具列磁片鈕與上方「簽稿→儲存」（value="Doc_Save"）底層皆直接呼叫 docFileManage.saveDoc(1)。
+  // 若直接 click 選單並立刻 resolve，當畫面上本來就有「傳送」時會不等 api/DocService/saveDoc 回傳就搶按「傳送」，造成併發存檔競態。
+  // 因此有 docFileManage.saveDoc + jQuery.Deferred 時，先確認處於可編輯狀態（非 ReadOnly 且 Doc_Save 已啟用或無工具列），
+  // 並傳入 Deferred 精準等待 API 完成或失敗（rejected 絕不誤判為成功）；沒有 saveDoc API 時才依序點藍色工具列磁片鈕 → 上方選單「儲存」。
   function saveDocNow() {
-    if (hasTopMenuReady('儲存') && clickTopMenu('儲存')) {
-      return Promise.resolve(true);
-    }
     const fm = window.docFileManage;
     const $j = window.jQuery;
-    if (fm && fm.saveDoc && $j && $j.Deferred) {
+    if (fm && fm.Edit_Mode === 'ReadOnly' && fm.Open_Mode !== 'ReSend') {
+      return Promise.resolve({ ok: false, readonly: true });
+    }
+    if (fm && typeof fm.saveDoc === 'function' && $j && typeof $j.Deferred === 'function') {
       return new Promise((resolve) => {
-        const d = $j.Deferred((x) => fm.saveDoc(1, x));
-        $j.when(d).then(() => resolve(true), () => resolve(false));
-        setTimeout(() => resolve(false), 30000);
+        let settled = false;
+        const finish = (res) => { if (!settled) { settled = true; resolve(res); } };
+        try {
+          const d = $j.Deferred((x) => fm.saveDoc(1, x));
+          $j.when(d).then(
+            () => finish({ ok: true, via: 'saveDoc' }),
+            () => finish({ ok: false, rejected: true, via: 'saveDoc' }),
+          );
+        } catch (e) {
+          finish({ ok: false, rejected: true, via: 'saveDoc' });
+        }
+        setTimeout(() => finish({ ok: false, timeout: true, via: 'saveDoc' }), 30000);
       });
     }
-    return Promise.resolve(clickTopMenu('儲存'));
+    if (clickToolbarButton('Doc_Save')) {
+      return Promise.resolve({ ok: true, via: 'toolbar' });
+    }
+    if (hasTopMenuReady('儲存') && clickTopMenu('儲存')) {
+      return Promise.resolve({ ok: true, via: 'menu' });
+    }
+    return Promise.resolve({ ok: !!clickTopMenu('儲存'), via: 'menu' });
   }
 
   // 畫面健康檢查：開工前若公文系統已跳 404／Token 失效／錯誤警告，立刻安全停手，絕不硬點或硬存檔
@@ -1027,7 +1101,9 @@
         throw needFix(
           '公文系統說「' + text + '」：分類號 ' + ((job && job.fileClass) || '') + hint +
           '在貴校今年可能尚未立案或案次號位數不同。為保護公文不重複存檔，已安全暫停！請到「⚙ 我的設定」調整案次號或改用貴校已立案檔號後再試',
-          'cls'
+          'cls',
+          '',
+          { fileClass: String((job && job.fileClass) || '').trim(), caseNo: String(curCaseNo || '').trim(), altCaseNo: alt }
         );
       }
       if (err.fatal || err.alertText) {
@@ -1037,7 +1113,7 @@
       await sleep(600);
       await waitFor(() => !inPostBack(window), 8000);
       if (retried || !job || !job.fileClass) {
-        throw new Error(where + '時系統說「' + text + '」：請自己按「檔號」點一下分類號 ' + ((job && job.fileClass) || '') + '，按確定後再按「儲存」「傳送」');
+        throw new Error(where + '時系統說「' + text + '」：請自己按「檔號」點一下分類號 ' + ((job && job.fileClass) || '（選貴校已立案的）') + '，按確定後再按「儲存」「傳送」');
       }
       retried = true;
       await setFileNo(job.fileClass, curCaseNo, true);
@@ -1050,15 +1126,25 @@
       await waitFor(() => !inPostBack(window), 8000);
       preflightGuard();
       await sleep(800);
-      await saveDocNow();
+      const saveRes = await saveDocNow();
+      if (saveRes && saveRes.readonly) {
+        throw new Error('這份公文目前是唯讀模式（不能存檔），已安全暫停');
+      }
       await waitFor(() => !inPostBack(window), 10000);
+      // 若 saveDoc API 明確回報失敗（rejected，如 306／406），絕不可因畫面上原本就有「傳送」按鈕而誤判成功並搶按傳送！
+      const saveRejected = !!(saveRes && (saveRes.rejected || saveRes.timeout));
       // 錯誤訊息會晚一點才跳；「傳送」本來就在時也要等一下看有沒有訊息（含任何系統訊息彈窗）
-      const done = await waitFor(() => fileNoError() || anySystemAlert() || (hasTopMenu('傳送') && 'ok'), 20000, 300);
+      const done = saveRejected
+        ? await waitFor(() => fileNoError() || anySystemAlert(), 8000, 200)
+        : await waitFor(() => fileNoError() || anySystemAlert() || (hasTopMenu('傳送') && 'ok'), 20000, 300);
       const late = done === 'ok' ? await waitFor(() => fileNoError() || anySystemAlert(), 2000, 250) : null;
       const err = (done && done !== 'ok' && done) || late || fileNoError() || anySystemAlert();
       if (err) {
         await fixFileNo(err, '存檔');
         continue;
+      }
+      if (saveRejected) {
+        throw new Error('存檔未成功（公文系統回報錯誤或逾時），為避免草稿異常已安全暫停，請手動確認畫面後再存');
       }
       if (!done) throw new Error('存檔後還沒有出現「傳送」按鈕（內容都已幫您填好，請切到「便簽」分頁確認有無系統提示窗，或手動按上方「儲存」→「傳送」）');
       await waitFor(() => !inPostBack(window), 8000);
@@ -1137,11 +1223,13 @@
         steps.push('便簽', '檔號', '決行層級', '內容'); // 頁面存檔後重新載入，接著只做傳送
       } else {
         await ensureSign(); steps.push('便簽');
-        if (!job.fileClass) throw needFix('還沒設定檔號：請到擴充功能「我的設定」填寫', 'cls');
+        // 會辦／核稿只填意見，沒設定常用檔號也能用（不去動檔號）；主辦簽辦一定要有
+        if (!job.fileClass && !job.review) throw needFix('還沒設定檔號：請到擴充功能「我的設定」填寫', 'cls');
         // 先問再動手：按「取消」時連檔號、決行層級都不會被改到
         await waitFor(() => signParas().length, 5000);
         const approved = confirmOverwrite(job, '', steps);
-        await setFileNo(job.fileClass, job.caseNo || '01'); steps.push('檔號');
+        if (job.fileClass) { await setFileNo(job.fileClass, job.caseNo || '01'); steps.push('檔號'); }
+        else steps.push(keepYear() ? '檔號未更動' : '檔號未填');
         await setLevel(job.level || '第二層決行'); steps.push('決行層級');
         confirmOverwrite(job, approved, steps); // 草稿比較晚載入，或這段時間老師又打了字
         await setContent(fillPlaceholders(job.text || '')); steps.push('內容');
@@ -1150,7 +1238,8 @@
           : (job.coUnit ? [{ unit: job.coUnit, parent: job.coUnitParent || '' }] : []);
         if (coList.length) { await setCoUnits(coList); steps.push('會辦單位'); }
       }
-      if (job.autoSend) {
+      // 沒有檔號時公文系統不讓存檔（406），停在填好就好，不去撞
+      if (job.autoSend && !steps.includes('檔號未填')) {
         await sleep(800);
         const to = await sendSign(job); steps.push('傳送');
         reply(true, to);

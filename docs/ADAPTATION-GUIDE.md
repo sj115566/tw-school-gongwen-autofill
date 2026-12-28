@@ -87,7 +87,13 @@
 
 ---
 
-## 四、歡迎把貴縣市的經驗回饋回來
+## 四、改好後想上架 Chrome 線上應用程式商店？
+
+當貴縣市版本實測穩定，打算上架 Chrome 線上應用程式商店讓全縣市老師一鍵安裝時，歡迎先看我們整理好的 **[Chrome 商店上架實戰避雷指南（docs/CHROME-WEBSTORE-GUIDE.md）](CHROME-WEBSTORE-GUIDE.md)**，裡面收錄了桃園版親身踩過的 `Yellow Argon`（關鍵字堆疊）、`Blue Argon`（遠端代管程式碼）、權限鎖定防老師端停用，以及「不公開 → 公開」與「取消審查」等後台實戰眉角，能幫您少走很多冤枉路！
+
+---
+
+## 五、歡迎把貴縣市的經驗回饋回來
 
 如果您成功改出了其他縣市的版本，非常歡迎：
 1. 到本專案開一個 [新縣市適配討論 Issue](https://github.com/cagoooo/tw-school-gongwen-autofill/issues/new?template=new-county-adaptation.yml)，分享貴縣市系統的架構差異與心得（請務必去識別化，勿上傳真實公文或人名）。

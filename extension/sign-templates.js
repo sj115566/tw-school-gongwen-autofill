@@ -149,6 +149,80 @@
     return best ? { index: best.index, label: best.label, reason: best.reason } : null;
   };
 
+  // 各校案次號格式工具（純本機：只記樣式 padded=01 / unpadded=1，絕不存文號、分類號或公文文字）
+  function detectCaseStyle(caseNo) {
+    const s = String(caseNo || '').trim();
+    if (/^0\d+$/.test(s)) return 'padded';
+    if (/^[1-9]$/.test(s)) return 'unpadded';
+    return '';
+  }
+  function convertCaseNo(caseNo, targetStyle) {
+    const s = String(caseNo || '').trim();
+    if (targetStyle === 'unpadded' && /^0\d+$/.test(s)) return s.replace(/^0+/, '') || '1';
+    if (targetStyle === 'padded' && /^[1-9]$/.test(s)) return '0' + s;
+    return s;
+  }
+  function findCaseStyleMismatches(list, style) {
+    if (!style || !Array.isArray(list)) return [];
+    return list.filter((c) => {
+      if (!c || !String(c.cls || '').trim()) return false;
+      const cur = String(c.caseNo || '01').trim() || '01';
+      return convertCaseNo(cur, style) !== cur;
+    });
+  }
+  function applyCaseStyleToClasses(list, style) {
+    if (!style || !Array.isArray(list)) return Array.isArray(list) ? list.map((c) => ({ ...c })) : [];
+    return list.map((c) => {
+      const cur = String((c && c.caseNo) || '01').trim() || '01';
+      return { ...c, caseNo: convertCaseNo(cur, style) };
+    });
+  }
+  // 只看「便簽」上已帶出保存年限的檔號（略過來文正文，避免誤拿發文機關的案次號格式）
+  function extractCaseStyleFromDocs(docs) {
+    for (const d of docs || []) {
+      if (!d) continue;
+      let clsText = '';
+      let keepText = '';
+      try {
+        const liCls = d.querySelector && d.querySelector('ol#檔號 li[data-bullet*="檔"]');
+        const liKeep = d.querySelector && d.querySelector('ol#檔號 li[data-bullet*="保存年限"]');
+        if (liCls) clsText = (liCls.textContent || '').trim();
+        if (liKeep) keepText = (liKeep.textContent || '').trim();
+      } catch (e) { /* ignore */ }
+      if (clsText && keepText) {
+        const m = clsText.match(/\d{2,3}\s*\/\s*\d{1,6}\s*\/\s*(\d{1,4})/);
+        const style = m ? detectCaseStyle(m[1]) : '';
+        if (style) return { style, sample: style === 'unpadded' ? '1' : '01' };
+      }
+      const txt = String((d.body && (d.body.innerText || d.body.textContent)) || '');
+      if (!txt || /受\s*文\s*者|發\s*文\s*字\s*號/.test(txt)) continue;
+      if (!/便\s*簽|擬\s*辦/.test(txt)) continue;
+      if (!/保存年限\s*[：:]\s*\S+/.test(txt)) continue;
+      const m = txt.match(/檔\s*號\s*[：:]\s*\d{2,3}\s*\/\s*\d{1,6}\s*\/\s*(\d{1,4})/);
+      const style = m ? detectCaseStyle(m[1]) : '';
+      if (style) return { style, sample: style === 'unpadded' ? '1' : '01' };
+    }
+    return null;
+  }
+  root.GW_CASE_STYLE = {
+    detectStyle: detectCaseStyle,
+    convertCaseNo,
+    findMismatches: findCaseStyleMismatches,
+    applyToClasses: applyCaseStyleToClasses,
+    extractFromDocs: extractCaseStyleFromDocs,
+    sampleOf: (style) => (style === 'unpadded' ? '1' : style === 'padded' ? '01' : ''),
+    labelOf: (style) => (style === 'unpadded' ? '單碼（例如 1）' : style === 'padded' ? '補零（例如 01）' : ''),
+  };
+
+  // 新校「第 1 份試跑安全帶」：僅對從未簽辦過、且未手動切過自動傳送開關的新手生效；老用戶不受影響
+  root.GW_FIRST_SIGN_GUARD = (st) => {
+    const s = st || {};
+    if (typeof s.signAutoSend === 'boolean') return false;
+    if (Number(s.gwSignSuccessCount) > 0) return false;
+    if (s.gwStats && Number(s.gwStats.sign) > 0) return false;
+    return true;
+  };
+
   // 套用使用者存的設定；設定不完整就維持預設（資訊組長版的預設本來就能用）
   function apply(cfg) {
     if (cfg && cfg.uiButtons) root.GW_UI_BUTTONS = normUiButtons(cfg.uiButtons);
@@ -156,7 +230,11 @@
     if (cfg && typeof cfg.allowDecisionSend === 'boolean') root.GW_ALLOW_DECISION_SEND = cfg.allowDecisionSend;
     if (cfg) root.GW_REVIEW_TEMPLATES = normReviewTemplates(cfg.reviewTemplates);
     const ok = !!(cfg && Array.isArray(cfg.templates) && cfg.templates.length && Array.isArray(cfg.classes) && cfg.classes.length);
-    if (!ok) return;
+    if (!ok) {
+      // 只收受會公文的老師可以只存會辦意見、不填檔號；原本有填、後來刪光的，也不能繼續用舊檔號
+      if (cfg && Array.isArray(cfg.classes) && !cfg.classes.length) { classes.length = 0; root.GW_CONFIGURED = false; }
+      return;
+    }
     root.GW_PROFILE = { office: cfg.office || '', title: cfg.title || '' };
     templates.splice(0, templates.length, ...cfg.templates.map((t) => normTemplate(t)).filter((t) => t.label && t.text));
     classes.splice(0, classes.length, ...cfg.classes.map((c) => ({

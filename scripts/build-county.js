@@ -16,7 +16,7 @@
  *                  dist/kaohsiung-gongwen-autofill.zip               最新版（檔名固定，下載連結永遠不變）
  *                  dist/kaohsiung-gongwen-autofill-v1.9.81-kcg.1.zip 有版本號的同一份內容（保存各版本）
  *                版本已經發布過（有同名 tag）就會停下來，不會重新打包，避免蓋掉發布檔。
- *                壓縮檔最外層是跟檔名同名的資料夾，裡面只有「【先看我】安裝說明.html」和「擴充功能（安裝時選這個資料夾）」。
+ *                壓縮檔最外層是跟檔名同名的資料夾，裡面只有「【先看我】安裝說明.html」、「擴充功能（安裝時選這個資料夾）」和 MIT 授權聲明 LICENSE。
  */
 'use strict';
 
@@ -56,10 +56,10 @@ function buildTaoyuan(targetName) {
   fs.rmSync(outDir, { recursive: true, force: true });
   copyTree(SRC, outDir, (name) => /^kcg-.*\.js$/i.test(name));
 
-  // 移除 options.html 中的 <script src="kcg-file-classes.js"></script> 整行
+  // 移除 options.html 中所有 <script src="kcg-*.js"></script> 整行（kcg-file-classes.js、kcg-savedir.js、kcg-options.js…）
   const optHtmlPath = path.join(outDir, 'options.html');
   const optHtml = fs.readFileSync(optHtmlPath, 'utf8')
-    .replace(/^[ \t]*<script\s+src=["']kcg-file-classes\.js["']\s*><\/script>[ \t]*\r?\n?/gim, '');
+    .replace(/^[ \t]*<script\s+src=["']kcg-[\w.-]+\.js["']\s*><\/script>[ \t]*\r?\n?/gim, '');
   fs.writeFileSync(optHtmlPath, optHtml, 'utf8');
 
   // 清理 manifest.json 中高雄網域的 host_permissions 與 content_scripts
@@ -123,6 +123,7 @@ const KCG_ZIP_BASE = 'kaohsiung-gongwen-autofill';
 const KCG_EXT_DIR = '擴充功能（安裝時選這個資料夾）';
 const KCG_GUIDE_NAME = '【先看我】安裝說明.html';
 const KCG_GUIDE_SRC = path.join(ROOT, 'docs', 'kcg', 'install-guide.html');
+const KCG_LICENSE_SRC = path.join(ROOT, 'LICENSE'); // MIT 授權聲明：散布時要附上
 
 // 高雄版版本號：原專案版本＋高雄修改次數。Chrome 的 version 只能是數字，所以另存 version_name 給人看。
 //   version      1.9.81.1       （Chrome 比對新舊用）
@@ -224,15 +225,17 @@ function packKcgZips(outDir) {
   fs.mkdirSync(stage, { recursive: true });
   const guidePath = path.join(stage, KCG_GUIDE_NAME);
   fs.writeFileSync(guidePath, buildKcgGuide(mf.version_name), 'utf8');
+  if (!fs.existsSync(KCG_LICENSE_SRC) || !/MIT License/.test(fs.readFileSync(KCG_LICENSE_SRC, 'utf8'))) throw new Error('找不到專案的 MIT 授權聲明 LICENSE');
   const out = [];
   for (const top of [KCG_ZIP_BASE, `${KCG_ZIP_BASE}-v${mf.version_name}`]) {
     const zipPath = path.join(DIST, `${top}.zip`);
     fs.rmSync(zipPath, { force: true });
     const pyCode = [
       'import os, sys, zipfile',
-      'src, guide, dst, top, extdir, guidename = sys.argv[1:7]',
+      'src, guide, dst, top, extdir, guidename, lic = sys.argv[1:8]',
       'with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:',
       '    zf.write(guide, top + "/" + guidename)',
+      '    zf.write(lic, top + "/LICENSE")',
       '    for root, _, files in os.walk(src):',
       '        for fn in sorted(files):',
       '            fp = os.path.join(root, fn)',
@@ -242,11 +245,12 @@ function packKcgZips(outDir) {
       '    names = zf.namelist()',
       '    assert all(n.startswith(top + "/") for n in names), "everything must be inside the top folder"',
       '    assert top + "/" + extdir + "/manifest.json" in names, "missing manifest.json"',
+      '    assert top + "/LICENSE" in names and b"MIT License" in zf.read(top + "/LICENSE"), "missing LICENSE"',
       '    assert all("\\\\" not in n for n in names), "backslash in zip path"',
       '    assert not any(n.endswith(("/edms.js", ".ps1", ".bat", ".cmd", ".exe")) for n in names), "unexpected file"',
       '    assert not any("/native/" in n for n in names), "converter leaked"',
     ].join('\n');
-    execFileSync('python', ['-c', pyCode, outDir, guidePath, zipPath, top, KCG_EXT_DIR, KCG_GUIDE_NAME], { stdio: 'pipe', encoding: 'utf8' });
+    execFileSync('python', ['-c', pyCode, outDir, guidePath, zipPath, top, KCG_EXT_DIR, KCG_GUIDE_NAME, KCG_LICENSE_SRC], { stdio: 'pipe', encoding: 'utf8' });
     out.push(zipPath);
   }
   fs.rmSync(stage, { recursive: true, force: true });

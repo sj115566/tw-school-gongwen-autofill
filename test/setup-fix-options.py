@@ -31,7 +31,10 @@ def save_and_wait(page, expect='已儲存並套用'):
 
 CFG = """() => chrome.storage.local.set({ gwConfig: {
   version: 1, office: '教務處', title: '資訊組長', createUrl: '',
-  classes: [{ cls: '019', name: '綜合業務', caseNo: '01' }],
+  classes: [
+    { cls: '019', name: '綜合業務', caseNo: '01' },
+    { cls: '129', name: '教學業務', caseNo: '01' },
+  ],
   templates: [
     { label: '擬存參', text: '擬存參', level: '第二層決行' },
     { label: '會辦總務', text: '敬會總務處', level: '第一層決行', coUnits: [{ unit: '總務處', parent: '' }] },
@@ -109,11 +112,81 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     s = page.evaluate("""() => ({ msg: document.querySelector('#msg').textContent, tip: !!document.querySelector('.fix-tip') })""")
     check('沒改就存檔會提醒紅框還沒改', '還沒改' in s['msg'] and s['tip'], str(s))
 
-    # 情境三：檔號
+    # 情境三：檔號（一般未設定）
     send_fix(page, {'field': 'cls', 'msg': '還沒設定檔號'})
     page.wait_for_timeout(1500)
     s = page.evaluate(STATE)
     check('檔號問題會停在第一個檔號', s['value'] == '019' and s['bad'] and s['inView'], str(s))
+    check('一般未設定檔號不顯示一鍵改案次號按鈕', not page.locator('#quick-fix-caseno').count())
+
+    # 情境四：306 分類號未立案（第 2 個檔號 129 案次號 01 → 建議改為 1）
+    send_fix(page, {
+        'field': 'cls',
+        'tpl': '擬存參',
+        'fileClass': '129',
+        'caseNo': '01',
+        'altCaseNo': '1',
+        'msg': '公文系統說「儲存失敗！分類號未立案，狀態碼：306」：分類號 129（目前案次號 01，貴校立案格式可能是 1）在貴校今年可能尚未立案或案次號位數不同',
+    })
+    page.wait_for_timeout(1500)
+    s306 = page.evaluate("""() => {
+      const a = document.activeElement;
+      const btn = document.querySelector('#quick-fix-caseno');
+      const r = a.getBoundingClientRect();
+      return {
+        value: a.value, role: a.getAttribute('data-role') || '', label: a.getAttribute('aria-label') || '',
+        bad: a.classList.contains('bad'), inView: r.top >= 0 && r.bottom <= innerHeight,
+        btnText: btn ? btn.textContent.trim() : '',
+      };
+    }""")
+    check('306 帶入報錯檔號 129 時，精準框紅第 2 列的案次號 01',
+          s306['value'] == '01' and s306['role'] == 'case-no' and '第 2 個案次號' in s306['label'] and s306['bad'] and s306['inView'],
+          str(s306))
+    check('306 紅框內顯示「✨ 一鍵把案次號改為 1 並儲存」按鈕', s306['btnText'] == '✨ 一鍵把案次號改為 1 並儲存', str(s306))
+    page.screenshot(path=str(OUT / 'setup-fix-306.png'))
+
+    # 沒改就直接按底部儲存 → 應提醒紅框那一格還沒改到且保留按鈕
+    save_and_wait(page, '還沒改')
+    s_unchanged = page.evaluate("""() => ({ msg: document.querySelector('#msg').textContent, hasBtn: !!document.querySelector('#quick-fix-caseno') })""")
+    check('306 案次號沒改就按儲存會提醒還沒改到並保留一鍵鈕', '還沒改' in s_unchanged['msg'] and s_unchanged['hasBtn'], str(s_unchanged))
+
+    # 點下「✨ 一鍵把案次號改為 1 並儲存」→ 自動只改 129 成 1 並儲存，不影響 019，紅框消失
+    page.click('#quick-fix-caseno')
+    page.wait_for_function("() => (document.querySelector('#msg').textContent || '').includes('改為 1 並儲存')", timeout=8000)
+    after_quick = page.evaluate("""async () => {
+      const stored = (await chrome.storage.local.get('gwConfig')).gwConfig;
+      const rows = [...document.querySelectorAll('#cls-list .cls-row')].map(r => ({
+        cls: r.querySelector('[data-role="cls"]').value,
+        caseNo: r.querySelector('[data-role="case-no"]').value,
+      }));
+      return {
+        msg: document.querySelector('#msg').textContent,
+        tip: !!document.querySelector('.fix-tip'),
+        bad: document.querySelectorAll('.bad').length,
+        rows,
+        storedClasses: stored.classes,
+      };
+    }""")
+    check('點一鍵鈕後：129 案次號改為 1 且已寫入設定，019 維持 01，紅框消失',
+          '改為 1 並儲存' in after_quick['msg']
+          and not after_quick['tip'] and after_quick['bad'] == 0
+          and after_quick['rows'] == [{'cls': '019', 'caseNo': '01'}, {'cls': '129', 'caseNo': '1'}]
+          and [c['caseNo'] for c in after_quick['storedClasses']] == ['01', '1'],
+          str(after_quick))
+
+    # 情境五：反向 306（只傳舊格式 msg，沒有結構化 altCaseNo：129 案次號 1 → 01）
+    send_fix(page, {
+        'field': 'cls',
+        'msg': '公文系統說「狀態碼：306」：分類號 129（目前案次號 1，貴校立案格式可能是 01）',
+    })
+    page.wait_for_timeout(1200)
+    btn_rev = page.evaluate("() => (document.querySelector('#quick-fix-caseno') || {}).textContent || ''")
+    check('反向 1 → 01（含純文字 fallback）會顯示「✨ 一鍵把案次號改為 01 並儲存」', btn_rev.strip() == '✨ 一鍵把案次號改為 01 並儲存', btn_rev)
+    page.click('#quick-fix-caseno')
+    page.wait_for_function("() => (document.querySelector('#msg').textContent || '').includes('改為 01 並儲存')", timeout=8000)
+    rev_stored = page.evaluate("async () => (await chrome.storage.local.get('gwConfig')).gwConfig.classes.map(c => c.cls + '/' + c.caseNo)")
+    check('反向點一鍵鈕後 129 案次號存回 01', rev_stored == ['019/01', '129/01'], str(rev_stored))
+
     left = page.evaluate("() => chrome.storage.local.get('gwFix')")
     check('提示只用一次，不會下次開設定又跳', not left.get('gwFix'), str(left))
     check('設定頁沒有程式錯誤', not errors, str(errors))

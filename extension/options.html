@@ -101,7 +101,13 @@ input[type=text], select, textarea { font: inherit; font-size: var(--fs-base); c
 textarea { min-height: 92px; resize: vertical; line-height: 1.65; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .bad { border-color: var(--red) !important; background: var(--red-soft) !important; }
-.fix-tip { margin: 0; padding: 10px 14px; border: 2px solid var(--red); border-radius: 10px; background: var(--red-soft); color: var(--ink); font-weight: 700; font-size: var(--fs-sm); }
+.fix-tip { margin: 0; padding: 12px 14px; border: 2px solid var(--red); border-radius: 10px; background: var(--red-soft); color: var(--ink); font-weight: 700; font-size: var(--fs-sm); display: grid; gap: 10px; }
+.fix-tip-text { margin: 0; }
+.fix-tip-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fix-tip-btn { font-weight: 700; }
+.school-style-tip { margin: 0; padding: 12px 14px; border: 2px solid var(--brown); border-radius: 10px; background: var(--brown-soft); color: var(--ink); font-size: var(--fs-sm); display: grid; gap: 10px; }
+.school-style-tip[hidden] { display: none; }
+.school-style-tip p { margin: 0; font-weight: 700; }
 button { font: inherit; cursor: pointer; }
 .btn { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); border-radius: 10px; padding: 9px 16px; min-height: 44px; font-size: var(--fs-sm); }
 .btn:hover { border-color: var(--ink-2); }
@@ -354,7 +360,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
 
       <section class="card" id="sec-cls" aria-labelledby="h-cls">
         <h2 id="h-cls"><span class="no">2</span>我的檔號</h2>
-        <p class="hint"><b>第一個是簽辦預設檔號</b>，可用「↑／↓」調整順序，簽辦時也能再切換。忘記自己常用的號碼可照下方步驟馬上查到：</p>
+        <p class="hint"><b>第一個是簽辦預設檔號</b>，可用「↑／↓」調整順序，簽辦時也能再切換。忘記自己常用的號碼可照下方步驟馬上查到。只收受會公文的老師可以先不填，打開下面的「我的會辦／核稿意見」就能存：</p>
         <div class="tips">
           <b>⚠️ 各校最常卡關的 1 件事：分類表看得到 ≠ 今年已立案！</b>
           <ol>
@@ -366,6 +372,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
             <button class="btn sm" type="button" id="open-odis">📂 開啟桃園市公文系統查檔號</button>
           </div>
         </div>
+        <div class="school-style-tip" id="school-style-tip" hidden role="status"></div>
         <div class="cls-list" id="cls-list"></div>
         <div class="row-act"><button class="btn" type="button" id="add-cls">＋ 新增檔號</button></div>
         <details class="qa" id="county-cls-picker" hidden>
@@ -536,6 +543,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
         </h3>
         <div id="env-check-result" hidden style="margin:6px 0 10px;padding:8px 11px;border-radius:8px;background:var(--surface);border:1px solid var(--line);font-size:var(--fs-xs);white-space:pre-line"></div>
         <ul>
+          <li><b>桃園各校防呆 4 合 1 強化</b>：自動從已辦公文偵測貴校案次號格式（<code>01</code> 或 <code>1</code>）並提供一鍵轉換；遇 306 紅框可直接一鍵切換案次號並儲存；全新安裝首份試跑預設不自動傳送（老用戶維持自動）；存檔改為精準等待 API 完成避免雙重存檔競態，並精準辨識空白編輯畫面給出救援指引</li>
           <li><b>不怕蓋掉已經寫好的擬辦</b>：便簽已經有不一樣的內容時，選範本會先問要不要換掉，按「取消」就完全不動、也不會送出</li>
           <li><b>📥 存檔資料夾命名可自選</b>：設定頁可自由切換「文號_精簡主旨」「發文日期_精簡主旨」「發文日期_完整主旨」「發文日期_文號_精簡主旨」，搭配公文本文加發文日期排序更清楚</li>
           <li><b>窄螢幕「⋯ 精簡模式」</b>：公文清單上方可一鍵切換精簡，把次常用按鈕收進 <code>⋯</code> 小選單，表格不再被撐高</li>
@@ -551,7 +559,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
       </details>
       <details class="qa">
         <summary>案次號填 <code>01</code> 跟 <code>1</code> 會有差別嗎？</summary>
-        <p>會的！桃園各校檔管立案格式不同，有的學校建 <code>01</code>、有的建單數字 <code>1</code>。若填錯位數跳出 306 未立案，外掛會立刻安全煞車並提示貴校可能使用的案次號格式，避免重複存檔造成系統異常，建議直接照貴校案名表格式填寫最穩。</p>
+        <p>會的！桃園各校檔管立案格式不同，有的學校建 <code>01</code>、有的建單數字 <code>1</code>。若填錯位數跳出 306 未立案，外掛會立刻安全煞車並帶您到設定頁，直接點紅框裡的「<b>✨ 一鍵把案次號改為 1（或 01）並儲存</b>」就能一次修好，避免重複存檔造成系統異常。</p>
       </details>
       <details class="qa">
         <summary>自然人憑證 PIN 碼歸檔會不會有安全疑慮？</summary>
@@ -616,5 +624,7 @@ a.theme-btn { text-decoration: none; display: inline-flex; align-items: center; 
 <script src="sign-templates.js"></script>
 <script src="kcg-file-classes.js"></script>
 <script src="options.js"></script>
+<script src="kcg-savedir.js"></script>
+<script src="kcg-options.js"></script>
 </body>
 </html>

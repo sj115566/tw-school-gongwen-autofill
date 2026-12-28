@@ -132,6 +132,71 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     plain = [t.get('coMethod') for t in saved2.get('templates', []) if not t.get('coUnits')]
     check('有會辦的範本可選「會辦方式」，選順會後存成 coMethod=1，其餘預設分會',
           has_sel and '1' in methods and all(x in ('1', '2') for x in methods + plain), json.dumps({'methods': methods, 'plain': plain}, ensure_ascii=False))
+
+    # 頂部導覽列：每一顆都跳得到對應區塊，窄視窗會換行不破版
+    page.reload()
+    page.wait_for_timeout(1500)
+    nav_links = page.evaluate("() => [...document.querySelectorAll('#kcg-nav a')].map((a) => [a.textContent, a.getAttribute('data-target')])")
+    want = {'#sec-me', '#kcg-savedir-box', '#sec-cls', '#sec-tpl', '#sec-rv', '#sec-io'}
+    check('設定頁頂部有區塊導覽列（基本設定、存檔資料夾、檔號、擬辦範本、會辦／核稿、範例與備份）',
+          want <= {t for _, t in nav_links}, json.dumps(nav_links, ensure_ascii=False))
+    page.evaluate("() => window.scrollTo(0, 0)")
+    page.locator('#kcg-nav a[data-target="#sec-rv"]').click()
+    page.wait_for_timeout(1200)
+    pos = page.evaluate("""() => ({ top: document.querySelector('#sec-rv').getBoundingClientRect().top,
+      navBottom: document.querySelector('#kcg-nav').getBoundingClientRect().bottom, y: window.scrollY,
+      cur: document.querySelector('#kcg-nav a[aria-current]') && document.querySelector('#kcg-nav a[aria-current]').dataset.target })""")
+    check('點導覽列會捲到該區，且不被固定的導覽列蓋住', pos['y'] > 0 and pos['navBottom'] - 2 <= pos['top'] <= pos['navBottom'] + 60 and pos['cur'] == '#sec-rv', json.dumps(pos))
+    page.set_viewport_size({'width': 380, 'height': 800})
+    page.wait_for_timeout(300)
+    narrow = page.evaluate("""() => { const n = document.querySelector('#kcg-nav'); const r = n.getBoundingClientRect();
+      return { overflow: n.scrollWidth - n.clientWidth, docOverflow: document.documentElement.scrollWidth - window.innerWidth, h: r.height }; }""")
+    check('手機寬度（380px）導覽列換行、不會撐出橫向捲軸', narrow['overflow'] <= 1 and narrow['docOverflow'] <= 1, json.dumps(narrow))
+    page.set_viewport_size({'width': 1280, 'height': 800})
+
+    # 自選存檔資料夾：設定頁的狀態與按鈕
+    sd_text = page.locator('#kcg-sd-state').inner_text()
+    check('還沒選資料夾：顯示「尚未設定」並提醒「下載前先詢問」會逐檔跳視窗',
+          '尚未設定' in sd_text and '下載前先詢問' in sd_text and page.locator('#kcg-sd-pick').is_visible()
+          and not page.locator('#kcg-sd-regrant').is_visible() and not page.locator('#kcg-sd-clear').is_visible(), sd_text)
+
+    # 背景程式實際寫檔：用瀏覽器私有資料夾（OPFS）當作已授權的自選資料夾，驗證不經過 Chrome 下載、同名不覆蓋、沒設定時退回下載
+    sw.evaluate("""async () => {
+      self.__dl = [];
+      chrome.downloads.download = async (o) => { self.__dl.push(o.filename); return 1; };
+      const root = await navigator.storage.getDirectory();
+      try { await root.removeEntry('gw-test', { recursive: true }); } catch (e) {}
+      const dir = await root.getDirectoryHandle('gw-test', { create: true });
+      await GW_SAVE_DIR.setHandle(dir);
+    }""")
+    files = "[{ name: 'a.pdf', b64: btoa('v1'), type: 'application/pdf' }, { name: 'b.txt', b64: btoa('hi'), type: 'text/plain' }]"
+    meta = "{ docNo: '1150000457', subject: '研習實施計畫', date: '115/12/05' }"
+    r1 = sw.evaluate(f"() => saveCopies({meta}, {files}, {{}})")
+    r2 = sw.evaluate(f"() => saveCopies({meta}, {files}, {{}})")
+    listing = sw.evaluate("""async () => {
+      const out = [];
+      const walk = async (d, pre) => { for await (const [n, h] of d.entries()) { if (h.kind === 'directory') await walk(h, pre + n + '/'); else out.push(pre + n + '=' + await (await h.getFile()).text()); } };
+      await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle('gw-test'), '');
+      return { out: out.sort(), dl: self.__dl.slice() };
+    }""")
+    names = [x.split('=')[0] for x in listing['out']]
+    check('已授權的自選資料夾：存檔直接寫進「年月／資料夾名稱／」，完全不呼叫 Chrome 下載',
+          r1['saved'] == 2 and '自選資料夾「gw-test」' in (r1.get('savedTo') or '') and not listing['dl']
+          and any(n.startswith('115年12月/') and n.endswith('/a.pdf') for n in names), json.dumps([r1, listing], ensure_ascii=False))
+    check('同一份公文再存一次：改存成 a(2).pdf、b(2).txt，不覆蓋原檔',
+          r2['saved'] == 2 and any(n.endswith('/a(2).pdf') for n in names) and any(n.endswith('/b(2).txt') for n in names)
+          and any(x.endswith('/a.pdf=v1') for x in listing['out']), json.dumps(listing, ensure_ascii=False))
+    page.reload()
+    page.wait_for_timeout(1200)
+    check('設定頁顯示「已授權」與資料夾名稱，可清除', '已授權' in page.locator('#kcg-sd-state').inner_text() and 'gw-test' in page.locator('#kcg-sd-state').inner_text()
+          and page.locator('#kcg-sd-clear').is_visible(), page.locator('#kcg-sd-state').inner_text())
+    page.locator('#kcg-sd-clear').click()
+    page.wait_for_timeout(600)
+    r3 = sw.evaluate(f"() => saveCopies({meta}, {files}, {{}})")
+    dl = sw.evaluate("() => self.__dl.slice()")
+    check('清除後改回 Chrome 一般下載（下載／公文／…），並提醒可自選資料夾免跳窗',
+          '尚未設定' in page.locator('#kcg-sd-state').inner_text() and r3['saved'] == 2 and len(dl) == 2 and all(d.startswith('公文/') for d in dl)
+          and not r3.get('savedTo') and '下載前先詢問' in (r3.get('saveNote') or ''), json.dumps([r3, dl], ensure_ascii=False))
     check('設定頁沒有程式錯誤', not errors, '；'.join(errors))
     ctx.close()
 

@@ -140,6 +140,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory(ignore_cleanup_errors=
     txt = odis.text_content('.gw-signmenu')
     check('關掉後公文系統的紫色選單馬上恢復原樣', '本處室無意見' in txt and '擬存參' in txt and '知悉' not in txt, txt)
 
+    # 只收受會公文的老師：有開會辦意見就可以不填檔號
+    page.bring_to_front()
+    page.fill('#cls-list .cls-row input:first-of-type', '')
+    msg = save('⚠')
+    check('沒開會辦意見又沒填檔號 → 照舊擋下來', '至少填一個檔號' in msg, msg)
+    page.check('#review-on')
+    msg = save()
+    check('有開會辦意見 → 不填檔號也能存', saved()['classes'] == [] and saved()['reviewTemplates']['on'] is True, msg)
+    check('存好後說清楚：會辦可以用，主辦簽辦還要填檔號', '會辦' in msg and '主辦' in msg and '檔號' in msg and '0 個檔號' not in msg, msg)
+    page.reload()
+    page.wait_for_selector('#cls-list .cls-row')
+    check('重新整理後檔號仍是空的，意見還在', page.input_value('#cls-list .cls-row input:first-of-type') == '' and len(labels('co')) == 3, labels('co'))
+    page.fill('#cls-list .cls-row input:first-of-type', '019')
+    page.uncheck('#review-on')
+    save()
+
     # 5. 處室主任一鍵範例（先把設定頁拉回前面：背景分頁會被瀏覽器放慢，每按一下要等 2 秒）
     odis.close()
     page.bring_to_front()

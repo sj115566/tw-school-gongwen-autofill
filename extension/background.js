@@ -414,8 +414,10 @@ async function saveCopies(meta, files, nameOpts = {}) {
     try { if (parsed.g) title = self.GongwenParser.buildTitle(parsed.g); } catch (e) { /* ignore */ }
     folder = ['公文', rocMonth(meta.date), clean([meta.docNo, clean(title || shortTitle(meta), 40)].filter(Boolean).join('_'), 70) || '未命名公文'].join('/');
   }
-  let n = 0;
+  const picked = await saveToPickedFolder(folder, files, names);
+  let n = picked.written;
   for (const [i, f] of files.entries()) {
+    if (i < picked.written) continue;
     await chrome.downloads.download({
       url: `data:${f.type || 'application/octet-stream'};base64,${f.b64}`,
       filename: `${folder}/${names[i]}`,
@@ -424,7 +426,23 @@ async function saveCopies(meta, files, nameOpts = {}) {
     });
     n++;
   }
-  return { saved: n, folder };
+  return { saved: n, folder, savedTo: picked.savedTo, saveNote: picked.note };
+}
+
+// 自選存檔資料夾（有些縣市版提供 GW_SAVE_DIR）：已授權就直接寫進去、不經過 Chrome 下載視窗；
+// 沒選、權限失效或寫到一半失敗，回報已寫幾個，剩下的由呼叫端照舊用 Chrome 下載，不會漏存
+async function saveToPickedFolder(folder, files, names) {
+  const sd = globalThis.GW_SAVE_DIR;
+  if (!sd || typeof sd.saveFiles !== 'function') return { written: 0, savedTo: '', note: '' };
+  let r;
+  try {
+    r = await sd.saveFiles(folder, files.map((f, i) => ({ name: names[i], b64: f.b64, type: f.type })));
+  } catch (e) {
+    r = { ok: false, written: 0, reason: 'error', note: sd.reasonText ? sd.reasonText('error', String(e && e.message || e)) : '' };
+  }
+  const written = Math.max(0, Math.min(files.length, Number(r && r.written) || 0));
+  const note = (r && r.note) || (r && r.reason === 'unset' ? sd.HINT_ASK || '' : '');
+  return { written, savedTo: r && r.ok ? r.where : '', note };
 }
 
 async function handleHandoff(msg, sender) {
@@ -456,13 +474,15 @@ async function handleHandoff(msg, sender) {
   }
   let saved = 0;
   let folder = '';
+  let savedTo = '';
+  let saveNote = '';
   const nameOpts = {
     appendFileType: !!(cfg.gwConfig && cfg.gwConfig.appendFileType),
     includeDocNoInMain: !!(cfg.gwConfig && cfg.gwConfig.includeDocNoInMain),
     saveFolderFormat: (cfg.gwConfig && cfg.gwConfig.saveFolderFormat) || 'docno_title',
   };
   if (action === 'save' || (action === 'post' && cfg.saveCopy !== false)) {
-    ({ saved, folder } = await saveCopies(meta, files, nameOpts));
+    ({ saved, folder, savedTo, saveNote } = await saveCopies(meta, files, nameOpts));
   }
   if (action === 'post') {
     const id = Date.now();
@@ -470,7 +490,7 @@ async function handleHandoff(msg, sender) {
     await chrome.storage.local.set({ pendingHandoff: id });
     await chrome.tabs.create({ url: appendHash ? targetUrl + '#gongwen-handoff' : targetUrl });
   }
-  return { ok: true, saved, folder };
+  return { ok: true, saved, folder, savedTo, saveNote };
 }
 
 async function handleTake() {
@@ -632,7 +652,17 @@ async function openOptions(fix, sender) {
   }
   if (fix && ['unit', 'parent', 'cls'].includes(fix.field)) {
     const s = (v) => String(v || '').slice(0, 200);
-    await chrome.storage.local.set({ gwFix: { field: fix.field, tpl: s(fix.tpl), unit: s(fix.unit), msg: s(fix.msg), ts: Date.now() } }).catch(() => {});
+    const num = (v) => (/^\d{1,6}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+    const payload = { field: fix.field, tpl: s(fix.tpl), unit: s(fix.unit), msg: s(fix.msg), ts: Date.now() };
+    if (fix.field === 'cls') {
+      const fileClass = num(fix.fileClass);
+      const caseNo = num(fix.caseNo);
+      const altCaseNo = num(fix.altCaseNo);
+      if (fileClass) payload.fileClass = fileClass;
+      if (caseNo) payload.caseNo = caseNo;
+      if (altCaseNo) payload.altCaseNo = altCaseNo;
+    }
+    await chrome.storage.local.set({ gwFix: payload }).catch(() => {});
   }
   await chrome.runtime.openOptionsPage();
   return { ok: true };
@@ -704,10 +734,13 @@ async function saveEmailFiles(msg) {
   if (!files.length) return { ok: true, saved: 0 };
   const folder = ['公文轉寄', clean(String(subject).replace(/^【(?:最速件|速件)】/, ''), 40) || '轉寄附件'].join('/');
   const names = uniqueNames(files.map((f) => clean(f.name, 120)));
-  let n = 0;
+  const ok = files.map((f, i) => i).filter((i) => files[i] && files[i].b64);
+  const picked = await saveToPickedFolder(folder, ok.map((i) => files[i]), ok.map((i) => names[i]));
+  const done = new Set(ok.slice(0, picked.written));
+  let n = done.size;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    if (!f || !f.b64) continue;
+    if (!f || !f.b64 || done.has(i)) continue;
     await chrome.downloads.download({
       url: `data:${f.type || 'application/octet-stream'};base64,${f.b64}`,
       filename: `${folder}/${names[i]}`,
@@ -716,7 +749,7 @@ async function saveEmailFiles(msg) {
     });
     n++;
   }
-  return { ok: true, saved: n, folder };
+  return { ok: true, saved: n, folder, savedTo: picked.savedTo, saveNote: picked.note };
 }
 
 async function emailFromText(msg) {

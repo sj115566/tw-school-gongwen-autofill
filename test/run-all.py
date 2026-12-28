@@ -39,7 +39,9 @@ BASIC = [
     ['node', 'test/edms-send.js', 'extension/edms-main.js'],
     ['node', 'test/incoming-time.js', 'extension/edms-main.js'],
     ['node', 'test/setup-fix.js', 'extension'],
+    ['node', 'test/school-safety-guards.js', 'extension'],
     ['node', 'test/review-templates.js', 'extension'],
+    ['node', 'test/attachment-names.js', 'extension'],
     ['node', 'test/diag-copy.js', 'extension'],
     ['node', 'test/seo-geo.js'],
     [PY, 'test/county-pack.py'],
@@ -60,6 +62,8 @@ BROWSER = [
     [PY, 'test/diag-copy-chromium.py'],
     [PY, 'test/ux-v48-chromium.py'],
     [PY, 'test/kaohsiung-dist-chromium.py'],  # 高雄版打包產物（dist/kcg）
+    [PY, 'test/simulator-ux-chromium.py'],
+    [PY, 'test/site-rwd-sw-chromium.py'],
 ]
 
 

@@ -34,7 +34,7 @@ PAGE = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title
 <div class="RadMenu" id="menu"></div>
 <div id="side" %(side)s><div class="contentFormat" id="b-file">檔號</div><div class="contentFormat" id="b-level">決行層級</div></div>
 <button type="button" id="b-sign">簽</button>
-<ol id="檔號"><li data-bullet="保存年限："></li></ol>
+<ol id="檔號"><li data-bullet="保存年限：">%(keep)s</li></ol>
 <div><select id="decisionSelector"><option>第二層決行</option></select><span class="ui-selectmenu-button">第二層決行</span></div>
 <div id="paper">%(paper)s</div>
 <script>
@@ -97,6 +97,7 @@ STATE = """() => ({
   log: window.log,
   sign: (window.__signs || [])[0] || null,
   toast: (window.__root.querySelector('.toast.show') || {}).innerText || '',
+  guard: Number(window.__store.gwSignSuccessCount) > 0 || !!(window.__store.gwStats && window.__store.gwStats.sign > 0),
   err: !!window.__root.querySelector('.toast.show.err'),
   stat: JSON.stringify(window.__store.statSign || window.__store.gwStats || window.__store.stats || null),
 })"""
@@ -105,10 +106,11 @@ HAND = '本案已於校務會議討論，擬請各處室配合辦理'
 OTHERS = ('<div prngroup="不分段有項次" contenteditable="false">教務處意見甲</div>'
           '<section><div prngroup="不分段有項次" contenteditable="true">學務處意見乙</div></section>')
 SIMPLE = {'label': '擬存參', 'text': '擬存參'}
+REVIEW = {'label': '敬悉', 'text': '敬悉。', 'review': True, 'fileClass': ''}
 MULTI = {'label': '出差研習', 'text': '擬：\n1.職將報名參加研習\n2.敬會人事主任'}
 
 
-async def case(browser, paper, jobs, accept=True, side='', late=''):
+async def case(browser, paper, jobs, accept=True, side='', late='', keep=''):
     """依序交接 jobs；回傳每一件的（詢問內容, 結束狀態）"""
     page = await browser.new_page()
     asked = []
@@ -118,7 +120,7 @@ async def case(browser, paper, jobs, accept=True, side='', late=''):
         await (d.accept() if accept else d.dismiss())
 
     page.on('dialog', on_dialog)
-    await page.set_content(PAGE % {'side': side, 'paper': paper})
+    await page.set_content(PAGE % {'side': side, 'paper': paper, 'keep': keep})
     await page.evaluate(STUB)
     if late:
         await page.evaluate('(t) => { window.lateText = t; }', late)
@@ -151,6 +153,11 @@ async def main():
             'splitok': case(browser, para('&nbsp;') + para(HAND, first=False), [SIMPLE]),
             'others': case(browser, para('&nbsp;') + OTHERS, [SIMPLE]),
             'ours': case(browser, para('&nbsp;'), [SIMPLE, MULTI]),
+            'rv': case(browser, para('&nbsp;'), [REVIEW]),
+            'rvsend': case(browser, para('&nbsp;'), [{**REVIEW, 'autoSend': True}]),
+            'rvkeep': case(browser, para('&nbsp;'), [REVIEW], keep='10'),
+            'rvcls': case(browser, para('&nbsp;'), [{**REVIEW, 'fileClass': '019'}]),
+            'nocls': case(browser, para('&nbsp;'), [{**SIMPLE, 'fileClass': ''}]),
             'late': case(browser, para('&nbsp;'), [SIMPLE], accept=False, late=HAND),
         }
         done = dict(zip(jobs, await asyncio.gather(*jobs.values())))
@@ -182,6 +189,19 @@ async def main():
     check('剛用範本填的內容，再換另一個範本 → 不多問', not a1 and not a2 and '敬會人事主任' in s2['paper'], [a1, a2, s2])
     asked, s = done['late'][0]
     check('草稿比較晚才載入 → 填內容前再確認一次，取消就保留原文', len(asked) == 1 and s['paper'] == HAND and '檔號' in s['toast'], [asked, s])
+
+    asked, s = done['rv'][0]
+    check('會辦沒設定檔號 → 照樣填好意見，不去動檔號', s['paper'] == '敬悉。' and s['log'] == {'file': 0, 'save': 0, 'send': 0} and s['sign'] and s['sign']['ok'] is True, s)
+    check('會辦沒設定檔號 → 提醒檔號還沒填，不會說檔號已填好', '檔號還沒填' in s['toast'] and '便簽：檔號' not in s['toast'] and not s['err'], s['toast'])
+    check('會辦沒設定檔號 → 不算進「第一份簽辦成功」，新手保護還在', not s['guard'], s)
+    asked, s = done['rvsend'][0]
+    check('會辦沒檔號卻勾了自動傳送 → 停在填好，不存檔也不傳送', s['paper'] == '敬悉。' and s['log'] == {'file': 0, 'save': 0, 'send': 0} and '沒有自動傳送' in s['toast'] and s['sign']['sent'] is False, s)
+    asked, s = done['rvkeep'][0]
+    check('便簽本來就有檔號 → 不去動它，也不提醒要補', s['paper'] == '敬悉。' and s['log']['file'] == 0 and '檔號還沒填' not in s['toast'] and s['sign']['ok'] is True, s)
+    asked, s = done['rvcls'][0]
+    check('有設定檔號的會辦 → 跟以前一樣填檔號', s['log']['file'] == 1 and s['paper'] == '敬悉。' and s['guard'], s)
+    asked, s = done['nocls'][0]
+    check('主辦簽辦沒有檔號 → 還是擋下來', s['paper'] == '' and s['log']['file'] == 0 and s['err'] and s['sign']['ok'] is False, s)
 
     print('\n'.join(t for _, t in results))
     sys.exit(0 if all(ok for ok, _ in results) else 1)

@@ -178,6 +178,13 @@
       .tpl.rec:hover { background: #fef9c3; }
       .rec-pill { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 999px; background: #f59e0b; color: #fff; font-size: 11px; font-weight: 700; }
       .rec-note { font-size: 12px; color: #92400e; background: #fef9c3; border: 1px solid #fde047; border-radius: 6px; padding: 4px 8px; margin: 0 0 7px; }
+      .case-banner { flex: none; margin: 0 0 8px; padding: 7px 9px; border-radius: 8px; background: #fffbeb; border: 1.5px solid #d97706; color: #78350f; font-size: 12px; line-height: 1.5; display: grid; gap: 6px; }
+      .case-banner[hidden] { display: none; }
+      .case-banner-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .case-banner-btn { border: 0; border-radius: 999px; padding: 3px 10px; background: #167942; color: #fff; font: 700 12px/1.3 "Microsoft JhengHei", sans-serif; cursor: pointer; }
+      .case-banner-btn.skip { background: transparent; color: #78350f; border: 1px solid #d97706; font-weight: 600; }
+      .first-guard { flex: none; margin: 4px 0 0; padding: 5px 8px; border-radius: 7px; background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; font-size: 11.5px; line-height: 1.45; }
+      .first-guard[hidden] { display: none; }
       .email-back { position: fixed; inset: 0; z-index: 2147483050; background: rgba(15,23,42,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
       .email-card { width: min(620px, 100%); max-height: 86vh; display: flex; flex-direction: column; background: #fff; color: #1e293b; border-radius: 12px; overflow: hidden; box-shadow: 0 18px 46px rgba(0,0,0,.35); }
       .email-h { display: flex; align-items: center; justify-content: space-between; padding: 11px 15px; background: #0f766e; color: #fff; font-weight: 700; font-size: 15px; }
@@ -229,9 +236,11 @@
             <button class="ptab active" type="button" role="tab" data-tab="sign" aria-selected="true">✍ 擬辦範本</button>
             <button class="ptab review" type="button" role="tab" data-tab="review" aria-selected="false">🟣 會辦／核稿意見</button>
           </div>
+          <div class="case-banner" hidden role="status"></div>
           <div class="cls" role="radiogroup" aria-label="檔號"></div>
           <div class="list"></div>
           <label class="note"><input type="checkbox" class="auto"> <span class="auto-label">填好後自動傳送（陳核／會辦／核稿，系統會先儲存）</span></label>
+          <div class="first-guard" hidden role="status"></div>
         </div>
         <button class="fab fab-sign" type="button" aria-expanded="false" title="點這裡開啟一鍵簽辦範本，自動填好檔號、決行層級與便簽內容">
           <span class="fab-icon" aria-hidden="true">⚡</span>
@@ -419,12 +428,87 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   let panelTab = 'sign'; // 'sign' 擬辦範本 | 'review' 我的會辦／核稿意見
   let savedSignAutoSend = true;
+  let firstSignGuardActive = false;
+  let autoUserToggled = false;
+  let schoolCaseStyle = null; // { style: 'unpadded'|'padded', sample: '1'|'01' }
+  let caseStyleDismissed = '';
   let reviewItems = [];
   function syncAutoCheckbox() {
     const cb = $('.auto');
     const lbl = $('.auto-label');
+    const fg = $('.first-guard');
     if (lbl) lbl.textContent = `填好後自動傳送（陳核／會辦／核稿${globalThis.GW_ALLOW_DECISION_SEND ? '／決行' : ''}，系統會先儲存）`;
-    if (cb) cb.checked = panelTab === 'review' ? false : savedSignAutoSend;
+    if (cb) cb.checked = panelTab === 'review' ? false : (firstSignGuardActive && !autoUserToggled ? false : savedSignAutoSend);
+    if (fg) {
+      const show = panelTab === 'sign' && firstSignGuardActive && !autoUserToggled;
+      fg.hidden = !show;
+      if (show) fg.textContent = '🔰 首次試跑保護：第 1 份先幫您填好便簽不自動傳送，確認貴校檔號／案次號正確後手動存一次即可（也可自行勾選，成功 1 份後自動恢復勾選）';
+    }
+  }
+  function renderCaseStyleBanner() {
+    const box = $('.case-banner');
+    if (!box) return;
+    const cs = globalThis.GW_CASE_STYLE;
+    const st = schoolCaseStyle && schoolCaseStyle.style;
+    if (panelTab !== 'sign' || !cs || !st || caseStyleDismissed === st || !C.length) {
+      box.hidden = true;
+      box.textContent = '';
+      return;
+    }
+    const bad = cs.findMismatches(C, st);
+    if (!bad.length) {
+      box.hidden = true;
+      box.textContent = '';
+      return;
+    }
+    const sample = cs.sampleOf(st);
+    const label = cs.labelOf(st);
+    box.textContent = '';
+    const msg = document.createElement('div');
+    msg.textContent = `💡 偵測到貴校已辦公文案次號為${label}，目前設定有 ${bad.length} 組檔號位數不同，簽辦可能遇 306 未立案`;
+    const act = document.createElement('div');
+    act.className = 'case-banner-act';
+    const fixBtn = document.createElement('button');
+    fixBtn.type = 'button';
+    fixBtn.className = 'case-banner-btn';
+    fixBtn.textContent = `✨ 一鍵改成貴校格式（${sample}）`;
+    fixBtn.addEventListener('click', async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      try {
+        const r = await chrome.storage.local.get('gwConfig');
+        const prev = (r && r.gwConfig) || {};
+        const src = Array.isArray(prev.classes) && prev.classes.length ? prev.classes : C;
+        const nextClasses = cs.applyToClasses(src, st);
+        const nextCfg = {
+          version: 1,
+          ...prev,
+          classes: nextClasses,
+          templates: (Array.isArray(prev.templates) && prev.templates.length) ? prev.templates : T.map((x) => ({ ...x })),
+          updatedAt: new Date().toISOString(),
+        };
+        await chrome.storage.local.set({ gwConfig: nextCfg });
+        if (globalThis.GW_APPLY_CONFIG) globalThis.GW_APPLY_CONFIG(nextCfg);
+        renderLists();
+        say(`✓ 已把檔號案次號全部改為貴校格式（${sample}），放心簽辦！`, false, 6000);
+      } catch (e) {
+        say('⚠ 更新失敗，請到「⚙ 我的設定」修改案次號後儲存。', true, 6000);
+      }
+    });
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.className = 'case-banner-btn skip';
+    skipBtn.textContent = '先略過';
+    skipBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      caseStyleDismissed = st;
+      try { chrome.storage.local.set({ gwCaseStyleDismissed: st }); } catch (e) { /* ignore */ }
+      renderCaseStyleBanner();
+    });
+    act.append(fixBtn, skipBtn);
+    box.append(msg, act);
+    box.hidden = false;
   }
   function renderLists() {
     const mine = globalThis.GW_REVIEW_TEMPLATES || null;
@@ -440,6 +524,7 @@
       }
     }
     syncAutoCheckbox();
+    renderCaseStyleBanner();
     if (!globalThis.GW_CONFIGURED && !hasReview) {
       fabBadge.textContent = '待設定';
       fabBadge.classList.add('warn');
@@ -710,15 +795,15 @@
     const isRv = b.dataset.rvI !== undefined;
     const t = isRv ? reviewItems[Number(b.dataset.rvI)] : T[Number(b.dataset.i)];
     if (!t) return;
-    if (!C.length) {
+    if (!C.length && !isRv) { // 會辦／核稿只填意見，沒設定常用檔號也能用
       panel.classList.remove('open');
       fab.setAttribute('aria-expanded', 'false');
       openFix({ field: 'cls', msg: '還沒設定檔號，請先到「⚙ 我的設定」填寫常用分類號' });
       say('⚠ 還沒設定檔號（已開啟「⚙ 我的設定」並框出檔號欄位）', true, 0);
       return;
     }
-    const cls = (shadow.querySelector('input[name=cls]:checked') || {}).value || C[0].cls;
-    const c = C.find((x) => x.cls === cls) || C[0];
+    const cls = (shadow.querySelector('input[name=cls]:checked') || {}).value || (C[0] && C[0].cls) || '';
+    const c = C.find((x) => x.cls === cls) || C[0] || { cls: '', caseNo: '01' };
     panel.classList.remove('open');
     fab.setAttribute('aria-expanded', 'false');
     // 設定有問題就不開始填，直接帶到「我的設定」那一格
@@ -729,20 +814,54 @@
       return;
     }
     const autoSend = $('.auto').checked;
-    // 「自動傳送」的記憶只給擬辦範本用；會辦／核稿意見預設不勾，不改動主辦設定
-    if (!isRv) {
+    // 「自動傳送」的記憶只給擬辦範本用；會辦／核稿意見預設不勾，不改動主辦設定；
+    // 若新手試跑安全帶自動幫她取消勾選且她沒手動切換，不把 signAutoSend: false 永久鎖死（第 1 份成功後自動恢復）
+    if (!isRv && (!firstSignGuardActive || autoUserToggled || autoSend)) {
       savedSignAutoSend = autoSend;
+      firstSignGuardActive = false;
       try { chrome.storage.local.set({ signAutoSend: autoSend }); } catch (err) { /* ignore */ }
     }
-    run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], reviewKind: isRv ? (t.kind || '') : '', label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
+    run({ text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], review: isRv, reviewKind: isRv ? (t.kind || '') : '', label: t.label, fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND });
   });
-  // 「自動傳送」預設打勾（使用者 2026-11-06 要求一次到位），記住上次的選擇
+  const autoCb = $('.auto');
+  if (autoCb) {
+    autoCb.addEventListener('change', () => {
+      if (panelTab === 'sign') {
+        autoUserToggled = true;
+        savedSignAutoSend = autoCb.checked;
+        firstSignGuardActive = false;
+        syncAutoCheckbox();
+      }
+    });
+  }
+  // 讀取自動傳送記憶、新手安全帶狀態與偵測到的貴校案次號格式
   try {
-    chrome.storage.local.get('signAutoSend').then((r) => {
-      savedSignAutoSend = r.signAutoSend !== false;
+    chrome.storage.local.get(['signAutoSend', 'gwSignSuccessCount', 'gwStats', 'gwSchoolCaseStyle', 'gwCaseStyleDismissed']).then((r) => {
+      const st = r || {};
+      firstSignGuardActive = !!(globalThis.GW_FIRST_SIGN_GUARD && globalThis.GW_FIRST_SIGN_GUARD(st));
+      savedSignAutoSend = typeof st.signAutoSend === 'boolean' ? st.signAutoSend : !firstSignGuardActive;
+      if (st.gwSchoolCaseStyle && st.gwSchoolCaseStyle.style) schoolCaseStyle = st.gwSchoolCaseStyle;
+      if (typeof st.gwCaseStyleDismissed === 'string') caseStyleDismissed = st.gwCaseStyleDismissed;
       syncAutoCheckbox();
+      renderCaseStyleBanner();
     });
   } catch (e) { savedSignAutoSend = true; syncAutoCheckbox(); }
+
+  // 純本機從已辦過公文的便簽掃描貴校案次號格式（只存 style='unpadded'|'padded'，絕不存文號／檔號／公文內容）
+  let justFilledSelf = false;
+  function scanSchoolCaseStyle() {
+    if (running || justFilledSelf || !globalThis.GW_CASE_STYLE) return;
+    try {
+      const hit = globalThis.GW_CASE_STYLE.extractFromDocs(allSameOriginDocs());
+      if (!hit || !hit.style) return;
+      if (schoolCaseStyle && schoolCaseStyle.style === hit.style) return;
+      schoolCaseStyle = { ...hit, ts: Date.now() };
+      chrome.storage.local.set({ gwSchoolCaseStyle: schoolCaseStyle }).catch(() => {});
+      renderCaseStyleBanner();
+    } catch (e) { /* ignore */ }
+  }
+  setTimeout(scanSchoolCaseStyle, 2000);
+  setInterval(scanSchoolCaseStyle, 6000);
 
   // 監聽「檔號設定」視窗一鍵存入的請求
   window.addEventListener('message', async (ev) => {
@@ -813,20 +932,23 @@
     }
     // 安全護欄：不再寫入重載後盲目自動補存的 pendingSendOnly（避免存檔異常重載時連撞公文系統後端）
     try { chrome.storage.local.remove('pendingSendOnly'); } catch (e) { /* ignore */ }
-    say(job.sendOnly ? '便簽已存檔，接著自動傳送…' : `填入中：${job.label}（檔號 ${job.fileClass}/${job.caseNo}、${job.level}）${job.autoSend ? '，填好後自動傳送' : ''}…`, false, 0);
+    say(job.sendOnly ? '便簽已存檔，接著自動傳送…' : `填入中：${job.label}（${job.fileClass ? `檔號 ${job.fileClass}/${job.caseNo}、` : ''}${job.level}）${job.autoSend ? '，填好後自動傳送' : ''}…`, false, 0);
     window.postMessage({ type: 'GW_SIGN_FILL', job }, '*');
   }
   // 針對不同卡關點給各校組長聽得懂的「原因＋下一步怎麼做」指引與快速救援按鈕
   function buildHelpHint(rawMsg, steps) {
     const m = String(rawMsg || '');
     if (/分類號未立案|306/.test(m)) {
-      return '\n👉 怎麼解決：1. 點下方按鈕打開「我的設定」，照貴校以前辦過公文右上角的「分類號／案次號」（注意 01 與 1 位數）修改後儲存　2. 回這份公文先關掉 306 提示窗，點左側「檔號」重選正確號碼後按「儲存」即可（外掛已安全暫停，絕不重複強制存檔）';
+      return '\n👉 怎麼解決：1. 點下方按鈕打開「我的設定」，若只是案次號位數不同（01 與 1），直接點紅框裡的「✨ 一鍵把案次號改為 … 並儲存」就修好了；或照貴校以前辦過公文右上角的「分類號／案次號」修改後儲存　2. 回這份公文先關掉 306 提示窗，點左側「檔號」重選正確號碼後按「儲存」即可（外掛已安全暫停，絕不重複強制存檔）';
     }
     if (/404|檔案不存在/.test(m)) {
       return '\n👉 怎麼解決：這份公文在公文系統後端的簽稿檔索引遺失，可先試點右側「文稿總管」切回原文，若仍空白請報文號與「狀態碼 404」請公文系統客服重建';
     }
     if (/Token|憑證已過期/i.test(m)) {
       return '\n👉 怎麼解決：請直接把這個文書編輯視窗關掉，回到公文清單頁按 F5 重新整理後再點開這份公文即可';
+    }
+    if (/編輯畫面整個空白|畫面整個空白/.test(m)) {
+      return '\n👉 怎麼處理（不是外掛故障，公文也不會不見）：1. 先點畫面最右側直排「文稿總管」或最左側「主辦公文／草稿」看能不能把這份公文點出來　2. 若都空白，請關掉此視窗回公文清單按 F5，點文號左邊小圖示手動重開並看「簽核流程」　3. 若手動重開仍全白，代表公文系統後端暫存草稿卡住，報這份文號給桃園公文系統客服重建即可';
     }
     if (/便簽沒有開出來|找不到右下角的「簽」/.test(m)) {
       return '\n👉 怎麼確認：1. 確認這份在「主辦公文」分頁（受會／決行公文不走簽辦）　2. 可先手動點一下右下角「簽」或按「切換到簽辦面板」再試一次';
@@ -844,6 +966,7 @@
   }
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || ev.data.type !== 'GW_SIGN_DONE') return;
+    const wantedSend = signSending;
     running = false;
     signSending = false;
     clickAllowed = false;
@@ -855,7 +978,12 @@
       return;
     }
     const stoppedAt = ev.data.steps.includes('內容') ? '傳送' : ['便簽', '檔號', '決行層級', '內容', '會辦單位'][ev.data.steps.length] || '';
-    const msg = ev.data.ok
+    const noFileNo = ev.data.steps.includes('檔號未填');
+    const ownFileNo = !noFileNo && !ev.data.steps.includes('檔號未更動'); // 檔號是照老師的設定填的
+    const filled = ev.data.steps.filter((x) => !/^(便簽|傳送|檔號未填|檔號未更動)$/.test(x)).join('、');
+    const msg = ev.data.ok && !ownFileNo && !ev.data.steps.includes('傳送')
+      ? `✓ 已填好便簽：${filled}。${noFileNo ? `檔號還沒填${wantedSend ? '，所以沒有自動傳送' : ''}，請按左側「檔號」選好，` : '檔號沒有更動，請檢查後'}再自己按「儲存」與「傳送」。`
+      : ev.data.ok
       ? ev.data.steps.includes('傳送')
         ? `✓ 已填好便簽並送出（${ev.data.msg}）。`
         : (ev.data.steps.includes('會辦單位')
@@ -875,7 +1003,20 @@
     say(fix ? `${msg}（已自動打開「⚙ 我的設定」）${help}` : `${msg}${help}`, !ev.data.ok, ev.data.ok ? 12000 : 0, actions); // 失敗訊息留著，按 ✕ 才關
     // 清單那一列也顯示結果（公文系統視窗切回來就看得到）
     const sent = !!(ev.data.ok && ev.data.steps.includes('傳送'));
-    if (ev.data.ok) bumpStat('sign');
+    if (ev.data.ok) {
+      justFilledSelf = true;
+      // 沒用到老師設定的檔號，就不能證明檔號是對的：不算進「第一份簽辦成功」，新手試跑保護要留著
+      if (ownFileNo) {
+        bumpStat('sign');
+        firstSignGuardActive = false;
+        try {
+          chrome.storage.local.get('gwSignSuccessCount').then((r) => {
+            const n = (Number(r && r.gwSignSuccessCount) || 0) + 1;
+            chrome.storage.local.set({ gwSignSuccessCount: n }).catch(() => {});
+          }).catch(() => {});
+        } catch (e) { /* ignore */ }
+      }
+    }
     try { chrome.storage.local.set({ lastSign: { docNo: jobDocNo || pageDocNo(), ok: !!ev.data.ok, sent, msg, ts: Date.now() } }); } catch (e) { /* ignore */ }
     if (sent) closeEditorSoon();
   });

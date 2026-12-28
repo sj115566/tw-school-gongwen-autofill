@@ -33,10 +33,49 @@ jobs:
           cp docs/site/index.html _site/index.html
           cp docs/site/llms.txt _site/llms.txt
           cp docs/site/sitemap.xml _site/sitemap.xml
+          cp docs/site/manifest.webmanifest _site/manifest.webmanifest
+          cp docs/site/sw.js _site/sw.js
+          cp docs/site/sw-register.js _site/sw-register.js
+          cp docs/site/version.json _site/version.json
+          cp docs/site/favicon.svg _site/favicon.svg
+          cp docs/site/favicon.ico _site/favicon.ico
+          cp docs/site/favicon-16.png _site/favicon-16.png
+          cp docs/site/favicon-32.png _site/favicon-32.png
+          cp docs/site/apple-touch-icon.png _site/apple-touch-icon.png
+          cp docs/site/icon-192.png _site/icon-192.png
+          cp docs/site/icon-512.png _site/icon-512.png
+          cp docs/site/icon-maskable-192.png _site/icon-maskable-192.png
+          cp docs/site/icon-maskable-512.png _site/icon-maskable-512.png
+          cp docs/site/og-preview.png _site/og-preview.png
           cp docs/simulator/index.html _site/simulator/index.html
           cp docs/store/privacy-policy.html _site/privacy-policy.html
           cp docs/store/*.png _site/store/
           cp extension/icons/icon128.png _site/icon128.png
+
+      - name: 注入穩定 Build Version 至 SW、版本檔與頁面
+        run: |
+          # 取最後一筆 commit 的 UTC 時間＋短雜湊：同一個 commit 重跑結果一致，避免假更新循環
+          BUILD_VERSION="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y.%m.%d-%H%M)-$(git rev-parse --short=7 HEAD)"
+          echo "BUILD_VERSION=${BUILD_VERSION}"
+          sed -i "s/__BUILD_VERSION__/${BUILD_VERSION}/g" _site/sw.js _site/version.json
+          sed -i "s/__PAGE_BUILD_VERSION__/${BUILD_VERSION}/g" _site/index.html _site/simulator/index.html _site/privacy-policy.html
+
+      - name: 檢查佔位符無殘留
+        run: |
+          FAIL=0
+          for f in _site/sw.js _site/version.json; do
+            if grep -q '__BUILD_VERSION__' "$f"; then
+              echo "::error::$f 仍有未替換的 __BUILD_VERSION__"
+              FAIL=1
+            fi
+          done
+          for f in _site/index.html _site/simulator/index.html _site/privacy-policy.html; do
+            if grep -q '__PAGE_BUILD_VERSION__' "$f"; then
+              echo "::error::$f 仍有未替換的 __PAGE_BUILD_VERSION__"
+              FAIL=1
+            fi
+          done
+          exit $FAIL
 
       - name: 設定 Pages
         uses: actions/configure-pages@v5

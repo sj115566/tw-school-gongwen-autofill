@@ -785,6 +785,14 @@
   function sanitizeFileName(s) {
     return String(s).replace(/[\\/:*?"<>|\r\n\t]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 90);
   }
+  // 同一批附件檔名重複時加「(2)」；taken 是已經用掉的檔名（小寫），會一起更新
+  function uniqueFileName(name, taken) {
+    const dot = name.lastIndexOf('.');
+    let out = name;
+    for (let i = 2; taken.has(out.toLowerCase()); i++) out = dot > 0 ? `${name.slice(0, dot)}(${i})${name.slice(dot)}` : `${name}(${i})`;
+    taken.add(out.toLowerCase());
+    return out;
+  }
   // 流水號檔名裡的附件序號：「…_ATTACH2.pdf」→ 2、「115AH00144_1_0214….pdf」→ 1
   function attachIndex(fileName) {
     const s = String(fileName);
@@ -1356,7 +1364,7 @@
 
   const api = {
     readPdf, pdfPlainText, buildLines, parseGongwen, buildTitle, buildHtml, labelLinks, checkA11y, findVisibleUrls,
-    guessTag, guessDisableTime, renameAttachment, sanitizeFileName, isMainDocName, looksLikeGongwen,
+    guessTag, guessDisableTime, renameAttachment, sanitizeFileName, uniqueFileName, isMainDocName, looksLikeGongwen,
     markerLevel, cleanText, parseAttachmentMap, parseBodyAttachmentNames, isMeaninglessAttachName,
     applyFormatTag, checkAttachmentA11y, attachIndex, mainDocFileName, joinParagraphs, shortTopicName,
     rocDateCompact, normSaveFolderFormat, rocMonthFolder, buildSaveFolder,

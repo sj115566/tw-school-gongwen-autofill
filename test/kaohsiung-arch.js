@@ -70,12 +70,12 @@ for (const target of ['tycg', 'public']) {
   const mf = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const mfStr = JSON.stringify({ host_permissions: mf.host_permissions, content_scripts: mf.content_scripts });
   const permsOk = JSON.stringify(mf.permissions) === JSON.stringify(EXPECTED_PERMS);
-  check(`dist/${target} 不含 kcg-* 檔案、options.html 無 kcg-file-classes.js、manifest 無高雄網域且維持 4 項權限`,
+  check(`dist/${target} 不含 kcg-* 檔案、options.html 無任何 kcg-*.js（檔號表、自選存檔資料夾、導覽列）、manifest 無高雄網域且維持 4 項權限`,
     !hasKcgFile &&
-    !optHtml.includes('kcg-file-classes.js') &&
+    !/kcg-[\w.-]+\.js/.test(optHtml) &&
     !/(kcg\.gov\.tw|kh\.edu\.tw)/i.test(mfStr) &&
     permsOk,
-    JSON.stringify({ hasKcgFile, hasOptScript: optHtml.includes('kcg-file-classes.js'), perms: mf.permissions })
+    JSON.stringify({ hasKcgFile, hasOptScript: (optHtml.match(/kcg-[\w.-]+\.js/g) || []), perms: mf.permissions })
   );
 }
 
@@ -104,6 +104,12 @@ for (const target of ['tycg', 'public']) {
     forbidden.length === 0 && hostsOk && csOk && permsOk,
     JSON.stringify({ forbidden, hosts: mf.host_permissions, perms: mf.permissions, version: mf.version, version_name: mf.version_name, key: !!mf.key })
   );
+  const kcgOpt = fs.readFileSync(path.join(dir, 'options.html'), 'utf8');
+  check('dist/kcg 含自選存檔資料夾與設定頁導覽列（kcg-savedir.js、kcg-options.js 都有載入）',
+    files.includes('kcg-savedir.js') && files.includes('kcg-options.js') &&
+    kcgOpt.includes('<script src="kcg-savedir.js"></script>') && kcgOpt.includes('<script src="kcg-options.js"></script>') &&
+    /importScripts\('kcg-savedir\.js'\)/.test(fs.readFileSync(path.join(dir, 'kcg-background.js'), 'utf8')),
+    JSON.stringify(files.filter((f) => /^kcg-/.test(f))));
   check("dist/kcg/edition.js 含 county: 'kcg'、獨立 convertHost、空 defaultCreateUrl 與去識別化高雄範例檔號（無桃園殘留）",
     ed.id === 'kcg' &&
     ed.county === 'kcg' &&
@@ -141,6 +147,10 @@ for (const target of ['tycg', 'public']) {
       '    assert top + "【先看我】安裝說明.html" in names, "missing guide"',
       '    assert ext + "manifest.json" in names, "missing manifest.json"',
       '    assert ext + "kcg-odis.js" in names, "missing kcg-odis.js"',
+      '    assert top + "LICENSE" in names, "missing LICENSE"',
+      '    lic = zf.read(top + "LICENSE").decode("utf-8")',
+      '    assert lic.startswith("MIT License") and "Permission is hereby granted" in lic, "LICENSE is not MIT"',
+      '    assert open(sys.argv[2], encoding="utf-8").read().replace(chr(13), "") == lic.replace(chr(13), ""), "LICENSE differs from repo"',
       '    assert all(chr(92) not in n for n in names), "backslash found"',
       '    assert not any(n.endswith("/edms.js") or "/native/" in n or n.endswith((".ps1", ".bat", ".cmd", ".exe")) for n in names), "forbidden file found"',
       'print(len(names))',
@@ -148,13 +158,13 @@ for (const target of ['tycg', 'public']) {
     zipCheckOk = zips.every((z) => {
       const zipPath = path.join(DIST, `${z}.zip`);
       if (!fs.existsSync(zipPath)) { zipDetail += `missing ${z}.zip; `; return false; }
-      const out = execFileSync('python', ['-c', pyCheck, zipPath], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
+      const out = execFileSync('python', ['-c', pyCheck, zipPath, path.join(ROOT, 'LICENSE')], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' } });
       return Number(out.trim()) > 0;
     });
   } catch (e) {
     zipDetail = String((e && e.stderr) || (e && e.message) || e);
   }
-  check('node scripts/build-county.js kcg --zip 產出兩個合法 zip（最外層同名資料夾、含安裝說明與擴充功能資料夾、POSIX 路徑、無 edms.js / native / 可執行檔）', zipCheckOk, zipDetail);
+  check('node scripts/build-county.js kcg --zip 產出兩個合法 zip（最外層同名資料夾、含安裝說明、擴充功能資料夾與 MIT 授權聲明 LICENSE、POSIX 路徑、無 edms.js / native / 可執行檔）', zipCheckOk, zipDetail);
 }
 
 // 4c. 已發布的版本不能重新打包

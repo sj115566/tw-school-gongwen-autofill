@@ -32,6 +32,8 @@
 
   let cfg = null; // 畫面上的工作副本
   let autoCreateUrl = ''; // 曾開過支援的校網新增公告頁時自動記住的網址
+  let schoolCaseStyle = null; // 從已辦公文自動偵測到的貴校案次號格式 { style, sample }
+  let caseStyleDismissed = '';
   let lastSavedOffice = '';
   let lastSavedCreateUrl = '';
   let dirty = false;
@@ -242,6 +244,7 @@
     const list = pickOnlyList();
     const known = list.find((it) => it.cls === String(c.cls || '').trim());
     const sel = el('select', {
+      'data-role': 'cls',
       'aria-label': `第 ${i + 1} 個檔號`,
       onchange: (e) => {
         const it = list.find((x) => x.cls === e.target.value);
@@ -250,6 +253,7 @@
         nameInput.value = c.name;
         e.target.classList.toggle('bad', !!c.cls && !it);
         touch();
+        renderSchoolStyleTip();
       },
     });
     sel.append(el('option', { value: '', text: '請選擇檔號…' }));
@@ -268,6 +272,56 @@
     return sel;
   }
 
+  function renderSchoolStyleTip() {
+    const box = $('#school-style-tip');
+    if (!box) return;
+    const cs = globalThis.GW_CASE_STYLE;
+    const st = schoolCaseStyle && schoolCaseStyle.style;
+    if (!cs || !st || caseStyleDismissed === st || (fixing && fixing.field === 'cls')) {
+      box.hidden = true;
+      box.textContent = '';
+      return;
+    }
+    const bad = cs.findMismatches(cfg && cfg.classes, st);
+    if (!bad.length) {
+      box.hidden = true;
+      box.textContent = '';
+      return;
+    }
+    const sample = cs.sampleOf(st);
+    box.textContent = '';
+    box.append(
+      el('p', { text: `💡 偵測到貴校已辦公文的案次號格式為${cs.labelOf(st)}，目前下方有 ${bad.length} 組檔號案次號不同，簽辦可能跳出 306 未立案` }),
+      el('div', { class: 'row-act' }, [
+        el('button', {
+          type: 'button',
+          class: 'btn pri sm',
+          id: 'apply-school-case-style',
+          text: `✨ 一鍵全部改為 ${sample} 並儲存`,
+          onclick: async () => {
+            cfg.classes = cs.applyToClasses(cfg.classes, st);
+            renderClasses();
+            dirty = true;
+            refreshSide();
+            await save(`✓ 已將所有檔號的案次號改為貴校格式（${sample}）並儲存！`);
+            renderSchoolStyleTip();
+          },
+        }),
+        el('button', {
+          type: 'button',
+          class: 'btn sm ghost',
+          text: '先略過',
+          onclick: () => {
+            caseStyleDismissed = st;
+            if (hasChrome) chrome.storage.local.set({ gwCaseStyleDismissed: st }).catch(() => {});
+            renderSchoolStyleTip();
+          },
+        }),
+      ]),
+    );
+    box.hidden = false;
+  }
+
   function renderClasses() {
     const box = $('#cls-list');
     box.textContent = '';
@@ -276,7 +330,7 @@
     const pickOnly = !!pickOnlyList();
     cfg.classes.forEach((c, i) => {
       const move = (d) => { const j = i + d; [cfg.classes[i], cfg.classes[j]] = [cfg.classes[j], cfg.classes[i]]; renderClasses(); touch(); clsFieldOf(box.children[j]).focus(); };
-      let cls = el('input', { type: 'text', value: c.cls, inputmode: 'numeric', placeholder: (activeCountyCatalog && activeCountyCatalog.clsPlaceholder) || '例如 019', 'aria-label': `第 ${i + 1} 個檔號`, oninput: (e) => { c.cls = e.target.value.trim(); e.target.classList.remove('bad'); touch(); } });
+      let cls = el('input', { type: 'text', value: c.cls, 'data-role': 'cls', inputmode: 'numeric', placeholder: (activeCountyCatalog && activeCountyCatalog.clsPlaceholder) || '例如 019', 'aria-label': `第 ${i + 1} 個檔號`, oninput: (e) => { c.cls = e.target.value.trim(); e.target.classList.remove('bad'); touch(); renderSchoolStyleTip(); } });
       const name = el('input', { type: 'text', value: c.name, placeholder: (activeCountyCatalog && activeCountyCatalog.clsNamePlaceholder) || '例如 綜合業務', 'aria-label': `第 ${i + 1} 個檔號名稱`, oninput: (e) => { c.name = e.target.value; touch(); } });
       if (pickOnly) {
         const known = pickOnlyList().find((it) => it.cls === String(c.cls || '').trim());
@@ -285,7 +339,7 @@
         name.readOnly = true;
         name.placeholder = '選好檔號會自動帶入';
       }
-      const caseNo = el('input', { type: 'text', value: c.caseNo || defCase, placeholder: (activeCountyCatalog && activeCountyCatalog.caseNoPlaceholder) || '01 或 1', inputmode: 'numeric', 'aria-label': `第 ${i + 1} 個案次號`, oninput: (e) => { c.caseNo = e.target.value.trim(); touch(); } });
+      const caseNo = el('input', { type: 'text', value: c.caseNo || defCase, 'data-role': 'case-no', placeholder: (activeCountyCatalog && activeCountyCatalog.caseNoPlaceholder) || '01 或 1', inputmode: 'numeric', 'aria-label': `第 ${i + 1} 個案次號`, oninput: (e) => { c.caseNo = e.target.value.trim(); e.target.classList.remove('bad'); touch(); renderSchoolStyleTip(); } });
       const up = el('button', { type: 'button', class: 'btn sm', text: '↑ 上移', disabled: i === 0, 'aria-label': `將第 ${i + 1} 個檔號往上移`, onclick: () => move(-1) });
       const down = el('button', { type: 'button', class: 'btn sm', text: '↓ 下移', disabled: i === n - 1, 'aria-label': `將第 ${i + 1} 個檔號往下移`, onclick: () => move(1) });
       const del = el('button', { type: 'button', class: 'btn sm danger', text: '刪除', 'aria-label': `刪除第 ${i + 1} 個檔號`, onclick: () => { cfg.classes.splice(i, 1); renderClasses(); touch(); } });
@@ -296,6 +350,7 @@
         el('div', { class: 'row-act cls-act' }, [up, down, del]),
       ]));
     });
+    renderSchoolStyleTip();
   }
 
   function renderTemplates() {
@@ -603,11 +658,36 @@
   }
 
   // ---------- 公文系統那邊出錯帶過來的：停在要改的那一格 ----------
-  let fixing = null; // { field, tpl, unit, msg }
+  let fixing = null; // { field, tpl, unit, msg, fileClass?, wasCaseNo?, altCaseNo? }
   const tplHasUnit = (t, unit) => !!t && normCoUnits(t).some((c) => c.unit === unit);
-  // 存檔後紅框那一格是不是原封不動（檔號有另外的必填檢查，不用在這裡看）
+  // 解析 306 未立案的案次號建議（優先讀結構化欄位，也相容舊訊息文字）
+  function parseAltCaseFix(fix) {
+    if (!fix || fix.field !== 'cls') return null;
+    const num = (v) => (/^\d{1,6}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+    let fileClass = num(fix.fileClass);
+    let caseNo = num(fix.caseNo);
+    let altCaseNo = num(fix.altCaseNo);
+    const msg = String(fix.msg || '');
+    if (!fileClass) {
+      const mc = msg.match(/分類號\s*(\d{1,6})/);
+      if (mc) fileClass = mc[1];
+    }
+    if (!caseNo || !altCaseNo) {
+      const ma = msg.match(/目前案次號\s*(\d{1,6})[^）]*可能是\s*(\d{1,6})/);
+      if (ma) {
+        if (!caseNo) caseNo = ma[1];
+        if (!altCaseNo) altCaseNo = ma[2];
+      }
+    }
+    if (!altCaseNo) return null;
+    return { fileClass, caseNo, altCaseNo };
+  }
+  // 存檔後紅框那一格是不是原封不動
   function stillWrong(v) {
-    if (fixing.field === 'cls') return false;
+    if (fixing.field === 'cls') {
+      if (!fixing.altCaseNo || !fixing.fileClass) return false;
+      return v.classes.some((c) => c.cls === fixing.fileClass && c.caseNo === fixing.wasCaseNo);
+    }
     const key = fixing.field === 'parent' ? 'parent' : 'unit';
     return v.templates.some((t) => t.label === fixing.tpl
       && t.coUnits.some((c) => (key === 'unit' || c.unit === fixing.unit) && c[key] === fixing.was));
@@ -615,11 +695,26 @@
   function clearFixTip() {
     document.querySelectorAll('.fix-tip').forEach((e) => e.remove());
   }
-  // 找出要改的輸入框：先找出錯的那個範本，按鈕名稱改過了就找任何填著同一個字的範本
+  // 找出要改的輸入框：檔號優先對準報錯的分類號列（有案次號建議時框紅案次號那一格）；會辦則找報錯範本
   function fixTarget(fix) {
     if (fix.field === 'cls') {
-      const input = clsFieldOf($('#cls-list .cls-row'));
-      return input ? { input, row: input.closest('.cls-row') } : null;
+      const rows = [...document.querySelectorAll('#cls-list .cls-row')];
+      if (!rows.length) return null;
+      const altInfo = parseAltCaseFix(fix);
+      let rowIdx = 0;
+      if (altInfo && altInfo.fileClass) {
+        let found = cfg.classes.findIndex((c) => c.cls.trim() === altInfo.fileClass && ((c.caseNo || '01').trim() || '01') === (altInfo.caseNo || '01'));
+        if (found < 0) found = cfg.classes.findIndex((c) => c.cls.trim() === altInfo.fileClass);
+        if (found >= 0 && rows[found]) rowIdx = found;
+      }
+      const row = rows[rowIdx];
+      const clsInput = row.querySelector('[data-role="cls"]') || row.querySelector('input');
+      const caseInput = row.querySelector('[data-role="case-no"]');
+      const curCls = String((cfg.classes[rowIdx] && cfg.classes[rowIdx].cls) || '').trim();
+      const curCase = String((cfg.classes[rowIdx] && cfg.classes[rowIdx].caseNo) || '01').trim() || '01';
+      const canQuickCase = !!(altInfo && caseInput && curCls && curCase !== altInfo.altCaseNo);
+      const input = canQuickCase ? caseInput : clsInput;
+      return input ? { input, row, rowIdx, clsInput, caseInput, altInfo, canQuickCase, curCls, curCase } : null;
     }
     let ti = cfg.templates.findIndex((t) => t.label.trim() === fix.tpl && tplHasUnit(t, fix.unit));
     if (ti < 0) ti = cfg.templates.findIndex((t) => tplHasUnit(t, fix.unit));
@@ -640,9 +735,48 @@
       setMsg(`設定裡已經沒有「${fix.unit || fix.tpl}」了，回公文系統再按一次範本即可。`, '');
       return;
     }
-    fixing = { ...fix, tpl: hit.tpl || fix.tpl, was: String(hit.input.value || '').trim() };
+    fixing = {
+      ...fix,
+      tpl: hit.tpl || fix.tpl,
+      was: String(hit.input.value || '').trim(),
+      ...(hit.canQuickCase ? { fileClass: hit.curCls, wasCaseNo: hit.curCase, altCaseNo: hit.altInfo.altCaseNo } : {}),
+    };
     const text = fix.msg || '請修改紅框這一格';
-    hit.row.before(el('p', { class: 'fix-tip', role: 'alert', text: `👉 ${text}。改好按下面的「💾 儲存並套用」` }));
+    const tipKids = [el('p', { class: 'fix-tip-text', text: `👉 ${text}。改好按下面的「💾 儲存並套用」` })];
+    if (hit.canQuickCase) {
+      const targetCls = hit.curCls;
+      const oldCase = hit.curCase;
+      const nextCase = hit.altInfo.altCaseNo;
+      const quickBtn = el('button', {
+        type: 'button',
+        class: 'btn pri sm fix-tip-btn',
+        id: 'quick-fix-caseno',
+        text: `✨ 一鍵把案次號改為 ${nextCase} 並儲存`,
+        onclick: async () => {
+          let idx = cfg.classes.findIndex((c) => c.cls.trim() === targetCls && ((c.caseNo || '01').trim() || '01') === oldCase);
+          if (idx < 0) idx = cfg.classes.findIndex((c) => c.cls.trim() === targetCls);
+          if (idx < 0 && cfg.classes[hit.rowIdx]) idx = hit.rowIdx;
+          if (idx < 0) {
+            setMsg('⚠ 清單裡找不到這組檔號，請先確認「我的檔號」再按儲存。', 'err');
+            return;
+          }
+          cfg.classes[idx].caseNo = nextCase;
+          const liveRows = document.querySelectorAll('#cls-list .cls-row');
+          const liveCase = liveRows[idx] && liveRows[idx].querySelector('[data-role="case-no"]');
+          if (liveCase) {
+            liveCase.value = nextCase;
+            liveCase.classList.remove('bad');
+          }
+          dirty = true;
+          refreshSide();
+          const tplHint = fixing && fixing.tpl ? `（下次簽辦按「${fixing.tpl}」就會自動帶入新案次號）` : '（下次簽辦就會自動帶入新案次號）';
+          await save(`✓ 已把檔號 ${targetCls} 的案次號改為 ${nextCase} 並儲存！回這份公文關掉 306 視窗、點左側「檔號」重選後再存即可${tplHint}`);
+        },
+      });
+      tipKids.push(el('div', { class: 'fix-tip-act' }, [quickBtn]));
+    }
+    hit.row.before(el('div', { class: 'fix-tip', role: 'alert' }, tipKids));
+    renderSchoolStyleTip();
     hit.input.classList.add('bad');
     hit.input.addEventListener('input', () => hit.input.classList.remove('bad'), { once: true });
     setMsg('⚠ ' + text, 'err');
@@ -776,7 +910,8 @@
     if (!v.title) return bad('#title', '請填職稱（校網發布者會用它自動選你）');
     if (v.createUrl && !normalizeCreateUrl(v.createUrl)) return bad('#create-url', '校網網址格式不對：請貼上桃園市學校網址（例如 https://www.ltes.tyc.edu.tw）或「新增公告」完整網址，或先留空');
     const clsInputs = [...document.querySelectorAll('#cls-list .cls-row')].map(clsFieldOf);
-    if (!v.classes.length) return bad(clsInputs[0] || '#add-cls', '請至少填一個檔號');
+    const rvOn = !!(v.reviewTemplates && v.reviewTemplates.on);
+    if (!v.classes.length && !rvOn) return bad(clsInputs[0] || '#add-cls', '請至少填一個檔號（只收受會公文、用不到檔號的話，打開下面的「我的會辦／核稿意見」就可以不填）');
     const pickList = pickOnlyList();
     for (let i = 0; i < cfg.classes.length; i++) {
       const c = cfg.classes[i].cls.trim();
@@ -818,10 +953,11 @@
     }
     return '';
   }
-  async function save() {
+  async function save(customDone) {
+    const customMsg = typeof customDone === 'string' ? customDone : '';
     const v = clean();
     const err = validate(v);
-    if (err) { setMsg('⚠ ' + err, 'err'); return; }
+    if (err) { setMsg('⚠ ' + err, 'err'); return false; }
     try {
       selfSaving = true;
       await store.set(v);
@@ -846,8 +982,10 @@
       if ($('#go-odis-after-save')) $('#go-odis-after-save').hidden = false;
       const rv = v.reviewTemplates;
       const rvDone = rv && rv.on ? `、${rv.co.length + rv.check.length} 個會辦／核稿意見` : '';
-      const done = `✓ 已儲存並套用：${v.templates.length} 個範本、${v.classes.length} 個檔號${rvDone}。公文系統下次按「✍ 簽辦」就是新的設定。`;
-      if (!fixing) setMsg(done, 'ok');
+      const done = !v.classes.length
+        ? `✓ 已儲存並套用：${rv.co.length + rv.check.length} 個會辦／核稿意見，受會公文按「✍ 會辦」就能用。還沒填檔號，主辦公文要簽辦時再回來填。`
+        : `✓ 已儲存並套用：${v.templates.length} 個範本、${v.classes.length} 個檔號${rvDone}。公文系統下次按「✍ 簽辦」就是新的設定。`;
+      if (!fixing) setMsg(customMsg || done, 'ok');
       else if (stillWrong(v)) {
         setMsg(`⚠ 已儲存，但紅框那一格還沒改到`, 'err');
       } else {
@@ -855,10 +993,12 @@
         fixing = null;
         clearFixTip();
         document.querySelectorAll('.bad').forEach((e) => e.classList.remove('bad'));
-        setMsg(`✓ 已儲存！${next}`, 'ok');
+        setMsg(customMsg || `✓ 已儲存！${next}`, 'ok');
       }
+      return true;
     } catch (e) {
       setMsg('⚠ 儲存失敗：' + (e && e.message || e), 'err');
+      return false;
     } finally {
       setTimeout(() => { selfSaving = false; }, 300);
     }
@@ -1583,7 +1723,7 @@
     });
   }
   $('#import-file').addEventListener('change', (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
-  $('#save').addEventListener('click', save);
+  $('#save').addEventListener('click', () => save());
   $('#reload').addEventListener('click', () => { load(); setMsg('已還原成上次儲存的設定。', ''); });
   window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', (e) => {
@@ -1607,8 +1747,14 @@
     applyCountyCatalogUi(activeCountyCatalog);
     initCountyClassPicker(activeCountyCatalog);
 
-    const [saved, autoUrl] = await Promise.all([store.get(), store.getAutoCreateUrl()]);
+    const [saved, autoUrl, styleData] = await Promise.all([
+      store.get(),
+      store.getAutoCreateUrl(),
+      hasChrome ? chrome.storage.local.get(['gwSchoolCaseStyle', 'gwCaseStyleDismissed']).catch(() => ({})) : Promise.resolve({}),
+    ]);
     autoCreateUrl = autoUrl || '';
+    schoolCaseStyle = (styleData && styleData.gwSchoolCaseStyle) || null;
+    caseStyleDismissed = (styleData && styleData.gwCaseStyleDismissed) || '';
     cfg = saved ? {
       version: 1, office: saved.office || '', title: saved.title || '', createUrl: saved.createUrl || '',
       appendFileType: !!saved.appendFileType, includeDocNoInMain: !!saved.includeDocNoInMain,

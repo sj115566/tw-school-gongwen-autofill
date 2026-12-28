@@ -11,6 +11,11 @@
 (function (root) {
   'use strict';
 
+  // 自選存檔資料夾：存檔直接寫進老師選的資料夾，不經過 Chrome 下載視窗（kcg-savedir.js 掛上 GW_SAVE_DIR）
+  if (typeof importScripts === 'function') {
+    try { importScripts('kcg-savedir.js'); } catch (e) { /* 讀不到就照舊用 Chrome 下載 */ }
+  }
+
   const SENDER_RE = /^https:\/\/(dmedu\.kcg\.gov\.tw|schoolmgn\.kh\.edu\.tw)\//i;
   const ODIS_RE = /^https:\/\/dmedu\.kcg\.gov\.tw\//i;
   const EDITOR_RE = /^https:\/\/dmedu\.kcg\.gov\.tw\/tdym\/oa\//i;

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "公文自動填入小幫手（桃園市公文系統）",
   "short_name": "公文自動填入",
-  "version": "1.9.89",
+  "version": "1.9.92",
   "description": "協助桃園市學校行政人員簡化公文簽辦、批次歸檔、無障礙校網公告與本機轉寄流程，完全在瀏覽器本機執行，不接外部 AI，也不讀取自然人憑證 PIN 碼。",
   "permissions": [
     "storage",

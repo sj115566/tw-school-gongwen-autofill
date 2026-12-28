@@ -97,6 +97,11 @@
       .gw-sm-tpl.rec:hover { background: #fef9c3; }
       .gw-rec-pill { display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 999px; background: #f59e0b; color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
       .gw-rec-note { font-size: 12px; color: #92400e; background: #fef9c3; border: 1px solid #fde047; border-radius: 6px; padding: 4px 8px; margin: 0 0 6px; }
+      .gw-sm-casewarn { font-size: 12px; line-height: 1.45; color: #78350f; background: #fffbeb; border: 1.5px solid #d97706; border-radius: 7px; padding: 6px 8px; margin: 0 0 6px; display: grid; gap: 5px; }
+      .gw-sm-casewarn-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .gw-sm-casebtn { border: 0; border-radius: 999px; padding: 3px 9px; background: #167942; color: #fff; font: 700 12px/1.3 "Microsoft JhengHei", sans-serif; cursor: pointer; }
+      .gw-sm-casebtn.skip { background: transparent; color: #78350f; border: 1px solid #d97706; font-weight: 600; }
+      .gw-sm-firstguard { font-size: 11.5px; line-height: 1.45; color: #1e3a8a; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 6px; padding: 5px 7px; margin: -2px 0 6px; }
       .gw-modal-back { position: fixed; inset: 0; z-index: 2147483050; background: rgba(15, 23, 42, .48); display: flex; align-items: center; justify-content: center; padding: 16px; }
       .gw-modal { width: min(680px, 100%); max-height: 88vh; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: #1e293b; border-radius: 12px; box-shadow: 0 18px 46px rgba(0,0,0,.35); font: 14px/1.55 "Microsoft JhengHei", sans-serif; text-align: left; }
       .gw-modal-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: #1e3a8a; color: #fff; font-size: 16px; font-weight: 700; }
@@ -262,9 +267,11 @@
         const res = await sendToBackground(action, meta, files);
         // 「送校網」改在真正於校網按下「填入校網表單」成功後才計入省時統計，避免只是點開預覽也誤算 +5 分
         if (action === 'save') bumpStat('save');
+        // savedTo：存進自選資料夾時的位置；saveNote：改走 Chrome 下載的原因或小提醒
+        const note = res.saveNote ? `（${res.saveNote}）` : '';
         setMsg(action === 'post'
-          ? `✓ 已送出 ${files.length} 個檔案${res.saved ? '，並存檔' : ''}`
-          : `✓ 已存 ${res.saved} 個檔案到下載／公文`);
+          ? `✓ 已送出 ${files.length} 個檔案${res.saved ? '，並存檔' : ''}${res.saved ? note : ''}`
+          : `✓ 已存 ${res.saved} 個檔案到${res.savedTo || '下載／公文'}${note}`);
       } catch (err) {
         if (isCtxInvalid(err)) {
           showReloadCard(doc);
@@ -864,7 +871,7 @@
           status.textContent = '✗ 存檔失敗：' + ((r && r.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message) || '');
           return;
         }
-        status.textContent = `✓ 已存 ${r.saved} 份附件到「下載／${r.folder}」，可直接拖進寫信視窗！`;
+        status.textContent = `✓ 已存 ${r.saved} 份附件到「${r.savedTo || '下載／' + r.folder}」，可直接拖進寫信視窗！${r.saveNote ? '（' + r.saveNote + '）' : ''}`;
       });
     });
     back.querySelector('#gw-em-gmail').addEventListener('click', async () => {
@@ -1769,9 +1776,10 @@
     const adSpec = AD && AD.getSignMenuSpec
       ? AD.getSignMenuSpec({ doc, tr, meta, docNo, isReview, baseT, mine, defaultReviewT, C, isCtxInvalid, showReloadCard, closeSignMenu })
       : null;
-    const T = adSpec ? adSpec.templates : (mine ? [...mine.co, ...mine.check] : isReview ? [...defaultReviewT, ...baseT] : baseT);
+    const T = adSpec ? adSpec.templates : (mine ? [...mine.co, ...mine.check] : isReview ? [...defaultReviewT, ...(globalThis.GW_CONFIGURED ? baseT : [])] : baseT);
     const groupHead = (i) => (mine && (i === 0 || T[i].kind !== T[i - 1].kind) ? `<div class="gw-sm-g">${T[i].kind === 'co' ? '會辦意見' : '核稿意見'}</div>` : '');
-    const ready = adSpec ? adSpec.ready : (isReview ? (C.length > 0 || !!(globalThis.GW_CONFIGURED)) : (!!globalThis.GW_CONFIGURED && baseT.length && C.length));
+    // 會辦只填意見，沒設定常用檔號也能用；主辦簽辦一定要有檔號
+    const ready = adSpec ? adSpec.ready : (isReview ? T.length > 0 : (!!globalThis.GW_CONFIGURED && baseT.length && C.length));
     const rec = ready && globalThis.GW_RECOMMEND_TEMPLATE ? globalThis.GW_RECOMMEND_TEMPLATE(T, meta.subject) : null;
     const m = doc.createElement('div');
     m.className = 'gw-signmenu';
@@ -1785,17 +1793,31 @@
     const itemSub = (t) => (adSpec && adSpec.itemSubText ? adSpec.itemSubText(t, coTag) : `${t.level}${coTag(t)}`);
     m.innerHTML = `<div class="gw-sm-h">✍ ${esc(docNo)} ${headerText}</div>
       ${ready ? `${rec ? `<div class="gw-rec-note">✨ 本機推薦「<b>${esc(rec.label)}</b>」（${esc(rec.reason)}）</div>` : ''}
+      <div class="gw-sm-casewarn-slot"></div>
       ${adSpec && adSpec.hideAutoSend ? `<p class="gw-sm-auto">${autoText}</p>` : `<label class="gw-sm-auto"><input type="checkbox" name="gw-auto" ${isReview ? '' : 'checked'}> ${autoText}</label>`}
+      <div class="gw-sm-firstguard-slot"></div>
       ${(!hideCls && C.length) ? `<div class="gw-sm-cls">${C.map((c, i) => `<label><input type="radio" name="gw-cls" value="${esc(c.cls)}" ${i === 0 ? 'checked' : ''}> ${esc(c.cls)} ${esc(c.name)}</label>`).join('')}</div>` : ''}
       ${T.map((t, i) => `${groupHead(i)}<button type="button" class="gw-sm-tpl${rec && rec.index === i ? ' rec' : ''}" data-i="${i}">${rec && rec.index === i ? '<span class="gw-rec-pill">推薦</span>' : ''}${esc(t.label)}<small>${esc(itemSub(t))}</small></button>`).join('')}
       <button type="button" class="gw-sm-tpl gw-sm-setup"><small>⚙ 修改${isReview ? '會辦／核稿意見' : '我的範本'}與檔號（遇 306 未立案點這裡改）${EXT_VER ? '・v' + EXT_VER : ''}</small></button>`
     : `<p class="gw-sm-auto">第一次使用，請先填寫自己的常用擬辦內容和檔號。</p>
       <button type="button" class="gw-sm-tpl gw-sm-setup">⚙ 填寫我的設定<small>只要填一次</small></button>`}
       <button type="button" class="gw-sm-x" aria-label="關閉">✕</button>`;
+    let firstSignGuardActive = false;
+    let autoTouched = false;
+    const autoInput = m.querySelector('input[name=gw-auto]');
+    if (autoInput) {
+      autoInput.addEventListener('change', () => {
+        autoTouched = true;
+        firstSignGuardActive = false;
+        const fgSlot = m.querySelector('.gw-sm-firstguard-slot');
+        if (fgSlot) fgSlot.textContent = '';
+      });
+    }
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) m.addEventListener(ev, (e) => e.stopPropagation());
     m.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (e.target.closest('.gw-sm-x')) return closeSignMenu(true);
+      if (e.target.closest('.gw-sm-casewarn')) return;
       if (e.target.closest('.gw-sm-setup')) {
         closeSignMenu();
         try { chrome.runtime.sendMessage({ type: 'GW_OPEN_OPTIONS' }); } catch (err) { /* 擴充功能剛更新 */ }
@@ -1823,9 +1845,10 @@
       }
       const pencil = tr.querySelector(SEL_EDMS_OPEN);
       if (!pencil) { b.textContent = '找不到這列的「公文製作」按鈕'; return; }
+      const shouldSaveAuto = !isReview && (!firstSignGuardActive || autoTouched || autoSend);
       try {
-        // 「自動傳送」的記憶只給主辦簽辦用；會辦一律預設不勾，不可以連帶把主辦的選擇改掉
-        await chrome.storage.local.set({ ...(isReview ? {} : { signAutoSend: autoSend }), pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], reviewKind: t.kind || '', fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
+        // 「自動傳送」的記憶只給主辦簽辦用；會辦一律預設不勾；新手試跑安全帶沒手動切換前不鎖死 signAutoSend: false
+        await chrome.storage.local.set({ ...(shouldSaveAuto ? { signAutoSend: autoSend } : {}), pendingSign: { docNo, ts: Date.now(), label: t.label, text: t.text, level: t.level, coUnit: t.coUnit || '', coUnitParent: t.coUnitParent || '', coUnits: t.coUnits || [], review: isReview, reviewKind: t.kind || '', fileClass: c.cls, caseNo: c.caseNo, autoSend, allowDecisionSend: !!globalThis.GW_ALLOW_DECISION_SEND } });
       } catch (err) {
         if (isCtxInvalid(err)) { showReloadCard(doc); closeSignMenu(); return; }
         b.textContent = '擴充功能已更新，請重新整理公文系統'; return;
@@ -1838,9 +1861,85 @@
     doc.body.appendChild(m);
     signMenu = m; // 記下開著的選單，✕／Esc／點外面才關得掉（v1.4.0～v1.8.3 漏寫，✕ 按了沒反應）
     signAnchor = anchor;
-    // 主辦公文「自動傳送」預設打勾（使用者 2026-11-06 要求一次到位），會辦／會核預設不勾讓主任先看過
-    if (!isReview) {
-      try { chrome.storage.local.get('signAutoSend').then((r) => { const cb = m.querySelector('input[name=gw-auto]'); if (cb) cb.checked = r.signAutoSend !== false; }); } catch (e) { /* ignore */ }
+    // 主辦公文：老用戶維持「自動傳送」預設打勾；首次使用的新校老師啟用第 1 份試跑安全帶，並檢查貴校案次號格式
+    if (!isReview && ready) {
+      try {
+        chrome.storage.local.get(['signAutoSend', 'gwSignSuccessCount', 'gwStats', 'gwSchoolCaseStyle', 'gwCaseStyleDismissed']).then((r) => {
+          if (!m.isConnected) return;
+          const st = r || {};
+          const cb = m.querySelector('input[name=gw-auto]');
+          // 縣市轉接（adSpec）有自己的送出流程與「自動傳送」記憶，不套用首次試跑安全帶，避免第一次就把 signAutoSend 記成 false
+          const guard = !adSpec && !!(globalThis.GW_FIRST_SIGN_GUARD && globalThis.GW_FIRST_SIGN_GUARD(st));
+          firstSignGuardActive = guard;
+          if (cb && !autoTouched) {
+            cb.checked = typeof st.signAutoSend === 'boolean' ? st.signAutoSend : !guard;
+          }
+          const fgSlot = m.querySelector('.gw-sm-firstguard-slot');
+          if (fgSlot && guard && !autoTouched) {
+            const box = doc.createElement('div');
+            box.className = 'gw-sm-firstguard';
+            box.textContent = '🔰 首次試跑保護：第 1 份先填好便簽不自動傳送，確認貴校檔號／案次號正確後手動存一次即可（也可自行勾選，成功 1 份後自動恢復勾選）';
+            fgSlot.appendChild(box);
+          }
+          const cs = globalThis.GW_CASE_STYLE;
+          const schoolStyle = st.gwSchoolCaseStyle && st.gwSchoolCaseStyle.style;
+          const slot = m.querySelector('.gw-sm-casewarn-slot');
+          if (slot && cs && schoolStyle && st.gwCaseStyleDismissed !== schoolStyle) {
+            const bad = cs.findMismatches(C, schoolStyle);
+            if (bad.length) {
+              const sample = cs.sampleOf(schoolStyle);
+              const warn = doc.createElement('div');
+              warn.className = 'gw-sm-casewarn';
+              const txt = doc.createElement('div');
+              txt.textContent = `💡 偵測到貴校已辦公文案次號為${cs.labelOf(schoolStyle)}，目前設定有 ${bad.length} 組位數不同，簽辦可能遇 306 未立案`;
+              const act = doc.createElement('div');
+              act.className = 'gw-sm-casewarn-act';
+              const fixBtn = doc.createElement('button');
+              fixBtn.type = 'button';
+              fixBtn.className = 'gw-sm-casebtn';
+              fixBtn.textContent = `✨ 一鍵改成貴校格式（${sample}）`;
+              fixBtn.addEventListener('click', async (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                try {
+                  const cur = await chrome.storage.local.get('gwConfig');
+                  const prev = (cur && cur.gwConfig) || {};
+                  const src = Array.isArray(prev.classes) && prev.classes.length ? prev.classes : C;
+                  const nextClasses = cs.applyToClasses(src, schoolStyle);
+                  const nextCfg = {
+                    version: 1,
+                    ...prev,
+                    classes: nextClasses,
+                    templates: (Array.isArray(prev.templates) && prev.templates.length) ? prev.templates : baseT.map((x) => ({ ...x })),
+                    updatedAt: new Date().toISOString(),
+                  };
+                  await chrome.storage.local.set({ gwConfig: nextCfg });
+                  if (globalThis.GW_APPLY_CONFIG) globalThis.GW_APPLY_CONFIG(nextCfg);
+                  warn.textContent = `✓ 已把檔號案次號全部改為貴校格式（${sample}），放心簽辦！`;
+                  warn.style.background = '#dcfce7';
+                  warn.style.borderColor = '#16a34a';
+                  warn.style.color = '#14532d';
+                } catch (err) {
+                  txt.textContent = '⚠ 更新失敗，請到「⚙ 我的設定」修改案次號後儲存';
+                }
+              });
+              const skipBtn = doc.createElement('button');
+              skipBtn.type = 'button';
+              skipBtn.className = 'gw-sm-casebtn skip';
+              skipBtn.textContent = '先略過';
+              skipBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                warn.remove();
+                try { chrome.storage.local.set({ gwCaseStyleDismissed: schoolStyle }); } catch (err) { /* ignore */ }
+              });
+              act.append(fixBtn, skipBtn);
+              warn.append(txt, act);
+              slot.appendChild(warn);
+            }
+          }
+        });
+      } catch (e) { /* ignore */ }
     }
     const r = anchor.getBoundingClientRect();
     const win = doc.defaultView;

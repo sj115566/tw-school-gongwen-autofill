@@ -9,6 +9,7 @@
 - [免安裝線上互動練習場](https://cagoooo.github.io/tw-school-gongwen-autofill/simulator/)
 - [GitHub MIT 開源原始碼](https://github.com/cagoooo/tw-school-gongwen-autofill)
 - [外縣市公文系統改造實戰手冊](https://github.com/cagoooo/tw-school-gongwen-autofill/blob/main/docs/ADAPTATION-GUIDE.md)
+- [Chrome 線上應用程式商店上架實戰避雷指南](https://github.com/cagoooo/tw-school-gongwen-autofill/blob/main/docs/CHROME-WEBSTORE-GUIDE.md)
 - [阿凱專區工具介紹（#156）](https://cagoooo.github.io/Akai/tool/156/)
 - [完整設計與外縣市改造教學長文](https://cagoooo.github.io/Akai/blog/gongwen-autofill-156-tw-school-open-source/)
 - [第一集：5 步驟完整教學影片（YouTube）](https://youtu.be/HjLUcOu5ylQ)
@@ -19,7 +20,7 @@
 
 - 作者：阿凱老師（桃園市龍潭區石門國民小學資訊組長）
 - 專區入口：https://cagoooo.github.io/Akai/
-- 授權：MIT License（Chrome Manifest V3，v1.9.89）
+- 授權：MIT License（Chrome Manifest V3，v1.9.92）
 
 ## 核心功能
 
@@ -33,6 +34,8 @@
 
 - 桃園市：本專案（Chrome 商店 `mgngigfchifffeiajgekeeadcoglcfbe`）
 - 新北市（公務雲 SPEED 簽辦、會辦與 RPage 校網）：https://github.com/waibaba-fifi/ntpc-gongwen-autofill（@waibaba-fifi）
+- 臺中市（ODIS／EDMS 簽辦、會辦、歸檔與校務系統公告）：https://github.com/jung915st/tw-school-gongwen-autofill/tree/taichung（安裝與下載：https://github.com/jung915st/tw-school-gongwen-autofill/blob/taichung/taichung/README.md，@jung915st）
+- 彰化縣（ODIS／EDMS 簽辦、轉寄、校網公告與教育處公告簽收）：https://github.com/hspsICT/tw-school-gongwen-autofill/tree/changhua（安裝與下載：https://github.com/hspsICT/tw-school-gongwen-autofill/blob/changhua/changhua/README.md，@hspsICT）
 - 高雄市：https://github.com/sj115566/tw-school-gongwen-autofill/tree/feat/kaohsiung（@sj115566）
 - 臺南市（SPEED30 簽辦與批次歸檔）：https://github.com/imshikar/tn-school-gongwen-autofill（@imshikar）
 - 臺南市（公文與教育公告送校網）：https://github.com/IceGGininder/tw-school-gongwen-autofill/tree/tainan（@IceGGininder）
@@ -51,7 +54,7 @@
 
 ## 桃園以外的縣市（如高雄、臺南、新北、臺中、臺北）可以用嗎？
 
-各縣市公文系統網址與表單欄位不同，不能直接套用桃園版；但本專案將超過 60% 的核心模組（台灣公文 PDF 解析、WCAG 2.2 無障礙轉檔、設定頁與轉寄）設計成全台通用，並附外縣市改造實戰手冊。目前社群夥伴已各自維護新北版、高雄版與兩套臺南版，其他縣市資訊組長可直接 Fork 並依手冊改裝
+各縣市公文系統網址與表單欄位不同，不能直接套用桃園版；但本專案將超過 60% 的核心模組（台灣公文 PDF 解析、WCAG 2.2 無障礙轉檔、設定頁與轉寄）設計成全台通用，並附外縣市改造實戰手冊。目前社群夥伴已各自維護新北版、臺中版、彰化版、高雄版與兩套臺南版，其他縣市資訊組長可直接 Fork 並依手冊改裝
 
 ## 我們學校不是 XOOPS 或 NSS 校網，也能用無障礙轉檔嗎？
 
