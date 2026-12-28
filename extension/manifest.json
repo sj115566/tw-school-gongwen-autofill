@@ -155,7 +155,11 @@
     },
     {
       "matches": [
-        "https://dmedu.kcg.gov.tw/tdym/tbkn/aosda/*"
+        "https://dmedu.kcg.gov.tw/tdym/*"
+      ],
+      "exclude_matches": [
+        "https://dmedu.kcg.gov.tw/tdym/oa/*",
+        "https://dmedu.kcg.gov.tw/tdym/rest/*"
       ],
       "js": [
         "edition.js",
