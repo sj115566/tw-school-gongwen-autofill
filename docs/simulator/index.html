@@ -445,7 +445,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .gwp-in.sel { position: relative; padding-right: 24px; }
 .gwp-in.sel::after { content: "⌄"; position: absolute; right: 10px; top: 4px; }
 .gwp-tip { font-size: 11px; color: #777; }
-.pf { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; }
+.pf { display: grid; grid-template-columns: auto 1fr auto auto; gap: 2px 8px; align-items: center; }
+.pf-eye { border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; border-radius: 5px; padding: 1px 6px; font-size: 11px; cursor: pointer; white-space: nowrap; }
 .pf .gwp-in { padding: 4px 8px; }
 .pf small { color: #777; font-size: 11px; }
 .pf em { grid-column: 2 / -1; font-style: normal; font-size: 11px; color: #1b5e20; }
@@ -758,7 +759,7 @@ body.has-dock { padding-bottom: 92px; }
       <div class="brand-seal" aria-hidden="true">練習<br>專用</div>
       <div>
         <h1>公文自動填入練習場・高雄市學校版</h1>
-        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.92-kcg.2</p>
+        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.92-kcg.3</p>
       </div>
     </div>
     <span class="sim-note">全部是模擬畫面：文號、人名都是虛構的，按了也不會真的送出公文</span>
@@ -860,7 +861,7 @@ body.has-dock { padding-bottom: 92px; }
   </div>
   <div class="wrap foot-bottom">
     <p class="site-credit">練習場原作：<a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">阿凱老師</a>（桃園版）<span class="footer-dot" aria-hidden="true">・</span>高雄版改編：<a href="https://github.com/sj115566/tw-school-gongwen-autofill" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">sj115566</a></p>
-    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.92-kcg.2｜畫面中的學校、人名、文號都是虛構的</p>
+    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.92-kcg.3｜畫面中的學校、人名、文號都是虛構的</p>
   </div>
 </footer>
 
@@ -1015,12 +1016,13 @@ body.has-dock { padding-bottom: 92px; }
   function rPanel() {
     return `<aside class="gwp" aria-label="公文自動填入面板"><div class="gwp-h"><span>📄 公文 → 校網公告</span><span>關閉</span></div>
       <div class="gwp-body">
-        <div class="gwp-ok">讀取完成：本文和 2 個附件。</div>
+        <div class="gwp-drop" data-t="p-drop"><b>把公文 PDF、附件或公文 zip 拖到這裡</b>可拖入 PDF、附件，或直接拖入公文 zip（會自動解開）</div>
+        <div class="gwp-ok">讀取完成：本文和 2 個附件。上傳前可點「👁 開啟」先確認內容。</div>
         <div class="gwp-doc">高雄市虛構教育局　函<br>發文日期：中華民國115年12月10日　字號：（範例）<br>主旨：${DOCS['1159900032'].subject}</div>
         <div class="gwp-f" data-t="p-title"><label>公告標題</label><div class="gwp-in">${POST.title}</div><span class="gwp-tip">已自動去掉「檢送…」「…請查照」等公文用語，可自行修改</span></div>
         <div class="gwp-f"><label>發布者</label><div class="gwp-in sel">資訊組長（範例）</div></div>
         <div class="gwp-f"><label>有效期限</label><div class="gwp-in">2026-12-30</div><span class="gwp-tip">公文中最晚的日期</span></div>
-        <div class="gwp-f" data-t="p-files"><label>相關附檔（勾選的才會上傳，檔名可改）</label>${POST.files.map((x) => `<div class="pf"><input type="checkbox" ${x.on ? 'checked' : ''} aria-label="上傳 ${x.name}"><div class="gwp-in">${x.name}</div><small>${x.size}</small>${x.word ? '<em>高雄版不會自動把 Word 轉成 PDF：請另存成 PDF，再點「🔄 改選已轉好的 PDF／ODT」換上去</em>' : ''}</div>`).join('')}</div>
+        <div class="gwp-f" data-t="p-files"><label>相關附檔（勾選的才會上傳，檔名可改）</label>${POST.files.map((x, i) => `<div class="pf"><input type="checkbox" ${x.on ? 'checked' : ''} aria-label="上傳 ${x.name}"><div class="gwp-in">${x.name}</div><button type="button" class="pf-eye"${i === 0 ? ' data-t="p-eye"' : ''} aria-label="開啟「${x.name}」確認內容">👁 開啟</button><small>${x.size}</small>${x.word ? '<em>高雄版不會自動把 Word 轉成 PDF：請另存成 PDF，再點「🔄 改選已轉好的 PDF／ODT」換上去</em>' : ''}</div>`).join('')}</div>
         <div class="gwp-f"><label>內文預覽</label><div class="gwp-prev">${POST.html}</div></div>
         <div class="gwp-a11y" data-t="p-a11y">♿ 無障礙檢查通過：連結文字有描述、沒有裸露網址、條列格式正確、沒有空白段落。</div>
       </div>
@@ -1030,7 +1032,7 @@ body.has-dock { padding-bottom: 92px; }
   // ---------- 模擬畫面：Chrome 擴充功能頁 ----------
   function rExt(x) {
     const card = x.loaded
-      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.92-kcg.2</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
+      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.92-kcg.3</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
       : `<p class="ce-empty">${x.dev ? '按上方「載入未封裝項目」加入擴充功能' : '這裡會列出自己載入的擴充功能'}</p>`;
     return `<div class="sys cext"><div class="ce-top"><strong>擴充功能</strong><div class="ce-search">🔍 搜尋擴充功能</div><span class="ce-dev" data-t="dev-toggle">開發人員模式 <span class="sw ${x.dev ? 'on' : ''}"><i></i></span></span></div>${x.dev ? '<div class="ce-tools"><button class="ce-btn" data-t="load-unpacked">載入未封裝項目</button><button class="ce-btn">封裝擴充功能</button><button class="ce-btn">更新</button></div>' : ''}<div class="ce-cards">${card}</div>${x.picker ? rPicker(x) : ''}</div>`;
   }
@@ -1257,7 +1259,7 @@ body.has-dock { padding-bottom: 92px; }
     post: {
       no: '第六關', title: '送校網公告（SWeb）', time: '約 3 分鐘', desc: '在公文清單按一下「📤 送校網」，SWeb 新增公告自動填好，檢查後自己按確定。',
       setup() { V.kl.tab = '承辦中'; },
-      recap: ['公文清單按「📤 送校網」，會經資訊服務入口自動進 SWeb 新增公告', 'Word 附件不會自動轉 PDF，請另存成 PDF 再換上去', '按「填入校網表單」還沒發布，按頁面的「確定」才發布'],
+      recap: ['公文清單按「📤 送校網」，會經資訊服務入口自動進 SWeb 新增公告', 'Word 附件不會自動轉 PDF，請另存成 PDF 再換上去', '手上只有公文 zip 也能直接拖進面板；上傳前可按「👁 開啟」先確認附件', '按「填入校網表單」還沒發布，按頁面的「確定」才發布'],
       steps: [
         { type: 'info', say: '情境：把研習公文公告到校網', detail: '<p>承辦中公文 <b>1159900032</b>（虛構）是教師資訊研習，附件有一份計畫 PDF 和一份 Word 報名表。</p><p>高雄的 SWeb 校網<b>不用填網址</b>，擴充功能會經「資訊服務入口」單一簽入自動進去。</p>' },
         { type: 'click', target: 'send-032', say: '按 1159900032 文號下方綠色的「📤 送校網」', wrong: { 'save-032': '「📥 存檔」只存到電腦，這次要按綠色的「📤 送校網」', 'sign-032': '「✍ 簽辦」是填擬辦用的，這次要按綠色的「📤 送校網」', 'send-031': '這是別份公文，要找 1159900032', 'send-033': '這是別份公文，要找 1159900032' } },
@@ -1270,6 +1272,7 @@ body.has-dock { padding-bottom: 92px; }
         } },
         { type: 'look', target: 'p-title', say: '檢查公告標題', detail: '<p>已自動去掉「檢送」「請查照」這類公文用語。想改字，直接在格子裡改就好。</p>' },
         { type: 'look', target: 'p-files', say: '確認相關附檔', detail: '<p><b>打勾的才會上傳</b>。</p><p>「報名表.docx」是 Word 檔，校網無障礙規範建議上傳 PDF。高雄版<b>不會自動轉檔</b>：在 Word 按「檔案 → 另存新檔」存成 PDF，再點「🔄 改選已轉好的 PDF／ODT」換上去。這次先不上傳它。</p>' },
+        { type: 'look', target: 'p-eye', say: '上傳前可按「👁 開啟」先確認附件', detail: '<p>每個附檔旁都有「<b>👁 開啟</b>」：PDF、圖片、txt／csv 會另開分頁讓你看內容，確認有沒有選錯檔、有沒有含個資；Word／Excel 等瀏覽器開不了的格式，會下載一份讓你用電腦打開確認。</p><p>只是看看，<b>不會上傳也不會送出</b>。</p><p>📦 如果手上是別人傳來的<b>公文 zip</b>，也可以不用先解壓縮，直接拖到面板上方的虛線框，本文和附件會自動解開帶入（有密碼的 zip 要先自己解開）。</p>' },
         { type: 'look', target: 'p-a11y', say: '看到綠色「♿ 無障礙檢查通過」', detail: '<p>內文已照無障礙格式排好。如果變成橘色，下面會列出要修正的地方。</p>' },
         { type: 'click', target: 'p-fill', say: '按紅色的「填入校網表單」', detail: '<p>按下後面板會關閉。<b>這時還沒有發布</b>，只是把資料填進表單。</p>', after() { V.sw.panel = false; V.sw.filled = true; } },
         { type: 'look', target: 'f-banner', say: '在校網表單上再檢查一次', detail: '<p>上方提示會寫出填了哪些欄位。標題、發布者、有效期限、內文都已經填好，想改可以直接改。</p>' },

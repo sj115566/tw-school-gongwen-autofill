@@ -63,6 +63,9 @@
 
   const P = globalThis.GongwenParser;
   const pdfjsLib = globalThis.pdfjsLib;
+  // 縣市版有載入 zip 小工具（GW_ZIP，例如 kcg-zip.js）時：拖放區接受公文 zip，附件清單可先點開確認；沒載入時行為完全不變
+  const ZIP = globalThis.GW_ZIP || null;
+  const ATTACH_PREVIEW = !!(ZIP && ZIP.previewKind && ZIP.toPreviewBlob);
 
   // ---------- 設定（記住上次選的發布者、是否附公文本文） ----------
   const hasChromeStorage = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
@@ -137,6 +140,8 @@
     .ord-btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 5px; padding: 1px 6px; font-size: 12px; cursor: pointer; line-height: 1.4; }
     .ord-btn:hover:not(:disabled) { background: #e2e8f0; }
     .ord-btn:disabled { opacity: .35; cursor: default; }
+    .prev-btn { border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; border-radius: 5px; padding: 1px 6px; font-size: 12px; cursor: pointer; line-height: 1.4; white-space: nowrap; }
+    .prev-btn:hover { background: #dbeafe; border-color: #3b82f6; }
     .url { font-size: 11.5px; color: #888; word-break: break-all; margin: -2px 0 6px 26px; }
     .opt { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
     .preview { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; font-size: 14px; max-height: 340px; overflow: auto; }
@@ -263,6 +268,19 @@
     for (const t of pageTags) ui.tag.add(new Option(t.text, t.text));
     ui.tag.add(new Option('（不設標籤）', ''));
   }
+  if (ZIP) {
+    // 檔案選擇器加上 .zip（原本不限格式；常見格式列在前面，仍可切換成「所有檔案」）
+    ui.file.accept = '.zip,application/zip,.pdf,.odt,.ods,.odp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.rtf,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp';
+    const dropB = ui.drop.querySelector('b');
+    const dropSmall = ui.drop.querySelector('small');
+    if (dropB) dropB.textContent = '把公文 PDF、附件或公文 zip 拖到這裡';
+    if (dropSmall) {
+      dropSmall.textContent = '';
+      dropSmall.append('或點這裡選檔（可一次多選）', document.createElement('br'),
+        '可拖入 PDF、附件，或直接拖入公文 zip（會自動解開）', document.createElement('br'),
+        '公文本文：檔名結尾 _print.pdf｜附件：_ATTACH1、_ATTACH2…');
+    }
+  }
   if (CMS && CMS.customizeUi) CMS.customizeUi(root, ui);
 
   let state = null; // { g, attachments:[{file, name, include, isMain}], links:[{url,label,include}] }
@@ -338,6 +356,7 @@
   ui.file.addEventListener('change', () => { handleFiles([...ui.file.files]); ui.file.value = ''; });
   ui.reset.addEventListener('click', () => {
     state = null;
+    revokePreviewUrls();
     ui.result.classList.remove('show');
     clearStatus();
   });
@@ -387,9 +406,80 @@
     return new File([fromB64(r.data)], file.name.replace(/\.[A-Za-z0-9]+$/, '.pdf'), { type: 'application/pdf' });
   }
 
+  // ---------- 附件先點開確認（有載入 GW_ZIP 才有） ----------
+  // 另開分頁預覽用的 blob 網址：同一個檔案重複點只建一次；重新選檔、換一批檔案或離開頁面時全部釋放
+  let previewUrls = new Map();
+  function revokePreviewUrls() {
+    for (const url of previewUrls.values()) { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }
+    previewUrls = new Map();
+  }
+  window.addEventListener('pagehide', revokePreviewUrls);
+  async function previewAttachment(a) {
+    const f = a && a.file;
+    if (!f) return;
+    const kind = ZIP.previewKind(f.name);
+    try {
+      if (kind === 'download') {
+        // 瀏覽器開不了（Word／Excel／ODF／壓縮檔…）：用原檔觸發本機下載，讓老師用電腦上的軟體打開確認
+        const url = URL.createObjectURL(f);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = String(a.name || f.name).replace(/[\\/:*?"<>|]/g, '_');
+        link.rel = 'noopener';
+        link.click();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 30000);
+        setStatus(`此格式瀏覽器無法直接預覽，已為您下載「${link.download}」，請從下載列打開確認內容（確認後可刪除下載的那份）。`, 'info');
+        return;
+      }
+      let url = previewUrls.get(f);
+      if (!url) {
+        url = URL.createObjectURL(await ZIP.toPreviewBlob(f));
+        previewUrls.set(f, url);
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.click();
+      setStatus(`👁 已另開分頁顯示「${a.name || f.name}」，請確認內容是否正確、有沒有選錯檔或含個資。`, 'ok');
+    } catch (e) {
+      setStatus('這個附件打不開預覽：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  // 公文 zip：解開後把本文與附件換進檔案清單（跟一起拖入的散檔用同一套去重名單）
+  async function expandZips(files) {
+    if (!ZIP || !files.some((f) => ZIP.isZipFile(f))) return { files, notes: [] };
+    const taken = new Set(files.filter((f) => !ZIP.isZipFile(f)).map((f) => String(f.name).toLowerCase()));
+    const out = [];
+    const notes = [];
+    for (const f of files) {
+      if (!ZIP.isZipFile(f)) { out.push(f); continue; }
+      setStatus(`解開壓縮檔中：${f.name}…`);
+      const r = await ZIP.extract(f, { taken });
+      out.push(...r.files);
+      notes.push(`🗜 已解開「${f.name}」：${r.files.length} 個檔案`);
+      const junk = r.skipped.filter((s) => s.reason === 'junk').length;
+      const bad = r.skipped.filter((s) => s.reason !== 'junk').map((s) => s.name);
+      if (junk) notes.push(`　（已略過 ${junk} 個系統暫存檔，例如 __MACOSX、.DS_Store）`);
+      if (bad.length) notes.push('⚠ 壓縮檔內這些檔案解不開，請另外拖入：' + bad.join('、'));
+    }
+    return { files: out, notes };
+  }
+
   async function handleFiles(files, handoffMeta) {
     if (!files.length) return;
     if (!pdfjsLib || !P) return setStatus('PDF 解析元件沒有載入，請重新整理頁面再試一次。', 'err');
+    revokePreviewUrls();
+    let zipNotes = [];
+    if (ZIP) {
+      try {
+        ({ files, notes: zipNotes } = await expandZips(files));
+      } catch (err) {
+        ui.result.classList.remove('show');
+        return setStatus((err && err.code ? '' : '壓縮檔解開失敗：') + (err && err.message ? err.message : err), 'err');
+      }
+    }
     setStatus('讀取中…（附件較大時要等幾秒）');
     ui.result.classList.remove('show');
     try {
@@ -539,6 +629,8 @@
       const msg = isScannedFallback
         ? [`📷 這份 PDF 讀不到文字（可能是掃描圖檔），已改用「掃描檔模式」帶入公文與 ${attachments.filter((a) => !a.isMain).length} 個附件！請確認上方標題，並於校網補上簡短說明即可。`]
         : [`讀取完成：${attachments.filter((a) => !a.isMain).length} 個附件、${links.length} 個連結。`];
+      if (zipNotes.length) msg.unshift(...zipNotes);
+      if (ATTACH_PREVIEW) msg.push('👁 上傳前可點附檔旁的「👁 開啟」先確認內容，看有沒有選錯檔或含個資。');
       if (dis.warning) msg.push(dis.warning);
       if (missing.length) msg.push('⚠ 公文列了但沒選進來的附件：' + missing.map((m) => m.name || m.file).join('、'));
       const conv = attachments.filter((a) => a.convertedFrom);
@@ -564,8 +656,15 @@
         <input type="text" value="${escHtml(a.name)}" title="${escHtml(a.name)}" aria-label="附檔檔名">
         <button type="button" class="ord-btn ord-up" title="往上移（調整上傳順序）" aria-label="將「${escHtml(a.name)}」往上移" ${idx === 0 ? 'disabled' : ''}>↑</button>
         <button type="button" class="ord-btn ord-down" title="往下移（調整上傳順序）" aria-label="將「${escHtml(a.name)}」往下移" ${idx === state.attachments.length - 1 ? 'disabled' : ''}>↓</button>
+        ${ATTACH_PREVIEW ? `<button type="button" class="prev-btn" title="${ZIP.previewKind(a.file.name) === 'download' ? '瀏覽器無法直接預覽這個格式，會下載一份讓您用電腦開啟確認' : '另開分頁預覽，確認內容、有無選錯或含個資'}" aria-label="開啟「${escHtml(a.name)}」確認內容">👁 開啟</button>` : ''}
         <span class="size">${a.isMain ? '公文本文・' : ''}${sizeText(a.file.size)}</span>`;
       const [cb, nameInput] = row.querySelectorAll('input');
+      const prevBtn = row.querySelector('.prev-btn');
+      if (prevBtn) prevBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        previewAttachment(a);
+      });
       const upBtn = row.querySelector('.ord-up');
       const downBtn = row.querySelector('.ord-down');
       if (upBtn) upBtn.addEventListener('click', () => {
