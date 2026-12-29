@@ -50,7 +50,27 @@
   details summary { cursor: pointer; font-weight: 700; }
   details[open] summary { margin-bottom: 6px; }
   footer { font-size: 15px; color: var(--mut); text-align: center; margin-top: 40px; }
+  /* Chrome 深色權限視窗示意圖（不是截圖；資料夾名稱「我的公文」是範例） */
+  .pd { max-width: 380px; margin: 14px 0 6px; font-family: "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; line-height: 1.5; }
+  .pd-url { display: flex; align-items: center; gap: 6px; background: #35363a; color: #bdc1c6; font-size: 12px; border-radius: 12px 12px 0 0; padding: 6px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pd-url i { width: 10px; height: 10px; border-radius: 50%; background: #8ab4f8; flex: none; }
+  .pd-win { position: relative; background: #292a2d; color: #e8eaed; border: 1px solid #5f6368; border-radius: 0 0 14px 14px; padding: 18px 18px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+  .pd-x { position: absolute; top: 8px; right: 12px; color: #9aa0a6; font-size: 20px; line-height: 1; }
+  .pd .pd-t { margin: 0 22px 10px 0; font-size: 15px; font-weight: 600; }
+  .pd .pd-s { margin: 0 0 8px; font-size: 13px; color: #bdc1c6; }
+  .pd-folder { display: flex; align-items: center; gap: 10px; background: #202124; border: 1px solid #3c4043; border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; font-size: 14px; }
+  .pd-folder svg { width: 20px; height: 20px; flex: none; }
+  .pd-btns { display: grid; gap: 14px; }
+  .pd-btn { position: relative; display: block; text-align: center; background: #0b3a7a; color: #fff; border-radius: 999px; padding: 9px 12px; font-size: 14px; font-weight: 600; }
+  .pd-btn small { display: block; font-size: 11.5px; font-weight: 400; color: #c6d4ea; }
+  .pd-btn.dim { background: #23364f; color: #d5dbe3; }
+  .pd-btn.pick { background: #1a56b0; outline: 3px solid #fbbc04; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(251,188,4,.22); }
+  .pd-badge { position: absolute; top: -13px; right: 10px; background: #fbbc04; color: #202124; font-size: 12px; font-weight: 800; font-style: normal; line-height: 1; padding: 4px 9px; border-radius: 999px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  table.lv { border-collapse: collapse; width: 100%; font-size: 16px; margin: 8px 0; }
+  table.lv th, table.lv td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  table.lv th { background: #f1f4f3; }
   a { color: var(--g); }
+  @media (max-width: 600px) { code, kbd { white-space: normal; overflow-wrap: anywhere; } }
   @media print { header { background: none; color: var(--ink); border-bottom: 3px solid var(--g); } .step { break-inside: avoid; } }
 </style>
 </head>
@@ -164,6 +184,27 @@
     </ol>
     <div class="tip">💡 同事已經設定好的話，可以請他在「我的設定」按「⬇ 匯出設定檔」傳給您，您按「⬆ 匯入設定檔」就不用一格一格填。</div>
   </div>
+  <div class="step">
+    <h3><span class="no">8</span>選用：自選存檔資料夾（存檔不再跳儲存畫面）</h3>
+    <p>在「⚙ 我的設定」→「💾 存檔資料夾」按「📁 選擇存檔資料夾」，選一個資料夾（例如在「文件」裡自己建一個「我的公文」）。Chrome 跳出權限視窗時，請按中間那顆「<b class="k">每次造訪時允許</b>」。</p>
+    <div class="pd" role="img" aria-label="Chrome 權限視窗示意圖：「公文自動填入小幫手（高雄市學校公文系統）」要求查看和編輯「我的公文」資料夾，三個按鈕由上到下是「這次允許」「每次造訪時允許」「不允許」，請按中間的「每次造訪時允許」。">
+      <div class="pd-url" aria-hidden="true"><i></i><span>公文自動填入小幫手（高雄市學校公文系統）</span></div>
+      <div class="pd-win" aria-hidden="true">
+        <span class="pd-x">×</span>
+        <p class="pd-t">「公文自動填入小幫手（高雄市學校公文系統）」要求下列權限</p>
+        <p class="pd-s">查看和編輯上次造訪這個網站時的檔案：</p>
+        <div class="pd-folder"><svg viewBox="0 0 24 24"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="#bdc1c6" stroke-width="1.6" stroke-linejoin="round"/></svg><span>我的公文</span></div>
+        <div class="pd-btns">
+          <span class="pd-btn dim">這次允許<small>關掉設定頁分頁就會失效</small></span>
+          <span class="pd-btn pick">每次造訪時允許<em class="pd-badge">👇 請按這顆！</em></span>
+          <span class="pd-btn">不允許</span>
+        </div>
+      </div>
+    </div>
+    <p class="cap">示意圖：資料夾名稱「我的公文」只是範例，實際會顯示您選的資料夾。</p>
+    <div class="warn">⚠ 如果按的是「這次允許」，只要<b>關掉「⚙ 我的設定」分頁，權限就會失效</b>（按了「儲存設定」也一樣），回公文系統按「📥 存檔」又會跳出一般下載的儲存畫面。這時回到「⚙ 我的設定」按「🔓 重新允許」，選「<b>每次造訪時允許</b>」就好。</div>
+    <p class="muted">確認方法：關掉設定頁再打開「⚙ 我的設定」，「💾 存檔資料夾」仍顯示「✅ 已授權」就對了。沒設定或還沒允許時，存檔會用 Chrome 一般下載，不會漏存。</p>
+  </div>
 
   <h2 id="update">三、更新到新版</h2>
   <div class="step">
@@ -177,6 +218,19 @@
     </ol>
     <img class="shot" src="install/ext-4-reload.png" alt="擴充功能卡片右下角的重新載入按鈕用紅框標示">
     <p class="muted">在「⚙ 我的設定」按「🔄 檢查更新」也會打開下載頁。</p>
+    <h3 style="margin-top:18px">不用每版都下載：看「正式版」和「更新等級」</h3>
+    <ul>
+      <li><b>正式穩定版（<code>Latest</code>）</b>：用上面的下載網址，拿到的一定是它，一般老師跟著它就好。</li>
+      <li><b>選用／測試版（<code>Pre-release</code>）</b>：小修正或新功能試用，下載網址<b>不會</b>指向它，不會打擾大家。</li>
+    </ul>
+    <table class="lv">
+      <thead><tr><th>更新等級</th><th>什麼時候會標</th><th>要不要更新</th></tr></thead>
+      <tbody>
+        <tr><td>🔴 必須更新</td><td>資料結構變動、重大安全漏洞，或公文系統改版導致舊版失效</td><td>請盡快更新</td></tr>
+        <tr><td>🟡 建議更新</td><td>實用的新功能或重要的防呆</td><td>方便時更新</td></tr>
+        <tr><td>⚪ 選用更新</td><td>小修正或文字說明調整</td><td>不更新也能正常繼續用</td></tr>
+      </tbody>
+    </table>
     <div class="ok">✅ 高雄版的擴充功能身分是固定的：就算您把新版放到別的資料夾、再用「載入未封裝項目」重新選一次，範本和檔號設定也都還在。<b>只是不要按「移除」</b>，移除會把設定一起刪掉。</div>
   </div>
 
@@ -214,6 +268,10 @@
   <details>
     <summary>小幫手會不會幫我送出公文？</summary>
     <p><b>不會。</b>小幫手只幫您填好擬辦、意見、檔號，或排好會辦對象，最後的「送出」「決行」「退回」一律由您自己按；送校網也不會自動按「確定」；批次存查的核對視窗預設全部不勾選。小幫手不讀取、不儲存自然人憑證 PIN 碼，公文內容也不會傳到任何外部伺服器。</p>
+  </details>
+  <details>
+    <summary>設定好存檔資料夾，關掉設定頁後按「📥 存檔」又跳出儲存畫面？</summary>
+    <p>多半是授權時按了「這次允許」，關掉「⚙ 我的設定」分頁後權限就失效了（按「儲存設定」也留不住）。請打開「⚙ 我的設定」→「💾 存檔資料夾」，按「<b>🔓 重新允許</b>」，在 Chrome 跳出的視窗選「<b>每次造訪時允許</b>」，之後就不用再按。</p>
   </details>
   <details>
     <summary>暫時不想看到小幫手的按鈕？</summary>

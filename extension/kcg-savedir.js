@@ -6,7 +6,7 @@
  * 安全原則：
  *   - 只寫在老師選的資料夾「底下」：每一層名稱都消毒，「.」「..」、斜線、Windows 保留字一律換掉，不會跑到上層
  *   - 絕不覆蓋：同名檔案自動改成「檔名(2).pdf」「檔名(3).pdf」
- *   - 沒選資料夾、權限失效（Chrome 重開後常見）、寫入失敗：回報原因，由背景程式改走原本的 Chrome 下載，不會漏存
+ *   - 沒選資料夾、權限失效（授權時選了「這次允許」，關掉設定頁分頁後就會失效）、寫入失敗：回報原因，由背景程式改走原本的 Chrome 下載，不會漏存
  *   - 不需要新增任何權限（File System Access API 不用在 manifest 宣告）
  *
  * 背景程式（service worker）與設定頁都會載入；Node 測試可用 module.exports 測純函式與 createSaver。
@@ -85,7 +85,7 @@
   const setHandle = (h) => kv('readwrite', (s) => s.put(h, KEY));
   const clearHandle = () => kv('readwrite', (s) => s.delete(KEY));
 
-  // granted：可以直接寫；prompt：要老師在設定頁按一次「重新允許」；denied：被拒絕；unset：還沒選
+  // granted：可以直接寫；prompt：要老師在設定頁按一次「重新允許」並選「每次造訪時允許」；denied：被拒絕；unset：還沒選
   async function permissionOf(handle) {
     if (!handle) return 'unset';
     if (typeof handle.queryPermission !== 'function') return 'granted';
@@ -112,7 +112,7 @@
 
   function reasonText(reason, extra) {
     if (reason === 'unset') return '';
-    if (reason === 'prompt' || reason === 'denied') return '自選存檔資料夾需要重新允許（Chrome 重開後常見），這次先改存到 Chrome 下載資料夾；請到「⚙ 我的設定」按「🔓 重新允許」';
+    if (reason === 'prompt' || reason === 'denied') return '自選存檔資料夾需要重新允許（授權時選了「這次允許」，關掉設定頁分頁後就會失效），這次先改存到 Chrome 下載資料夾；請到「⚙ 我的設定」按「🔓 重新允許」，在跳出的視窗選「每次造訪時允許」';
     if (reason === 'missing') return '找不到自選存檔資料夾（可能被移動、改名或刪除），這次先改存到 Chrome 下載資料夾；請到「⚙ 我的設定」重新選擇';
     return '寫入自選存檔資料夾失敗' + (extra ? '（' + extra + '）' : '') + '，沒存進去的檔案已改存到 Chrome 下載資料夾';
   }

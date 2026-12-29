@@ -73,7 +73,7 @@ const file = (name, text) => ({ name, b64: Buffer.from(text || name).toString('b
     check('沒選資料夾時有「下載前先詢問會跳視窗」的提醒文字', /下載前先詢問/.test(SD.HINT_ASK) && /自選存檔資料夾/.test(SD.HINT_ASK));
   }
 
-  // 4. 權限失效（Chrome 重開後 prompt）：一個都不寫，提示到設定頁重新允許
+  // 4. 權限失效（選了「這次允許」後關掉設定頁分頁，權限變回 prompt）：一個都不寫，提示到設定頁重新允許
   {
     const root = fakeDir('公文備份', { perm: 'prompt' });
     const r = await SD.createSaver({ getHandle: async () => root })('公文/115年12月/x', [file('a.pdf')]);

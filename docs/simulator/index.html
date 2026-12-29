@@ -130,6 +130,40 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .home-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .home-bar .count { font-size: var(--fs-sm); color: var(--ink-2); }
 
+/* ---------- 首頁示範：自選存檔資料夾＆Chrome 授權提示 ---------- */
+.sd-demo { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 380px); gap: 24px; align-items: start; }
+.sd-demo h3 { margin: 0 0 8px; font-family: var(--f-display); font-size: var(--fs-lg); }
+.sd-demo p { margin: 0 0 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+.sd-demo .sd-tag { display: inline-block; font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; margin-left: 6px; vertical-align: middle; color: var(--ink-2); font-family: var(--f-body); }
+.sd-compare { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.sd-compare li { border-radius: 8px; padding: 10px 12px; font-size: var(--fs-sm); line-height: 1.7; border-left: 4px solid; }
+.sd-compare .bad { background: var(--seal-soft); border-color: var(--seal); }
+.sd-compare .good { background: var(--jade-soft); border-color: var(--jade); }
+.sd-compare b { color: var(--ink); }
+.sd-result { margin: 12px 0 0; min-height: 3.4em; border: 1px dashed var(--line); border-radius: 8px; padding: 10px 12px; font-size: var(--fs-sm); background: var(--surface-2); }
+.sd-result.bad { border-style: solid; border-color: var(--seal); background: var(--seal-soft); }
+.sd-result.good { border-style: solid; border-color: var(--jade); background: var(--jade-soft); }
+/* Chrome 深色權限視窗示意圖：照真實 Chrome 深色彈出視窗畫，兩種主題都固定深色；資料夾名稱「我的公文」是範例 */
+.pd { width: 100%; max-width: 380px; justify-self: center; font-family: "Segoe UI", var(--f-body); line-height: 1.5; }
+.pd-url { display: flex; align-items: center; gap: 6px; background: #35363a; color: #bdc1c6; font-size: 12px; border-radius: 12px 12px 0 0; padding: 6px 12px; white-space: nowrap; overflow: hidden; }
+.pd-url i { width: 10px; height: 10px; border-radius: 50%; background: #8ab4f8; flex: none; }
+.pd-url span { overflow: hidden; text-overflow: ellipsis; }
+.pd-win { position: relative; background: #292a2d; color: #e8eaed; border: 1px solid #5f6368; border-radius: 0 0 14px 14px; padding: 18px 18px 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.pd-x { position: absolute; top: 8px; right: 12px; color: #9aa0a6; font-size: 20px; line-height: 1; }
+.sd-demo .pd-t { margin: 0 22px 10px 0; font-size: 15px; font-weight: 600; color: #e8eaed; overflow-wrap: anywhere; }
+.sd-demo .pd-s { margin: 0 0 8px; font-size: 13px; color: #bdc1c6; }
+.pd-folder { display: flex; align-items: center; gap: 10px; background: #202124; border: 1px solid #3c4043; border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; font-size: 14px; }
+.pd-folder svg { width: 20px; height: 20px; flex: none; }
+.pd-btns { display: grid; gap: 14px; }
+.pd-btn { position: relative; display: block; width: 100%; text-align: center; background: #0b3a7a; color: #fff; border: 0; border-radius: 999px; padding: 9px 12px; font: 600 14px/1.4 "Segoe UI", var(--f-body); cursor: pointer; }
+.pd-btn small { display: block; font-size: 11.5px; font-weight: 400; color: #c6d4ea; }
+.pd-btn.dim { background: #23364f; color: #d5dbe3; }
+.pd-btn.pick { background: #1a56b0; outline: 3px solid #fbbc04; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(251, 188, 4, 0.22); }
+.pd-btn:focus-visible { outline: 3px solid #8ab4f8; outline-offset: 3px; }
+.pd-btn.pick:focus-visible { outline-color: #ffffff; }
+.pd-badge { position: absolute; top: -13px; right: 10px; background: #fbbc04; color: #202124; font-size: 12px; font-weight: 800; font-style: normal; line-height: 1; padding: 4px 9px; border-radius: 999px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+.sd-demo .pd-cap { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--ink-2); text-align: center; }
+
 /* ---------- 練習畫面 ---------- */
 .play { padding-block: 20px 40px; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .coach { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 64px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px 20px; display: grid; gap: 12px; max-height: calc(100vh - 84px); overflow: auto; }
@@ -610,6 +644,7 @@ body.has-dock { padding-bottom: 92px; }
 }
 @media (max-width: 760px) {
   .home-hero { grid-template-columns: 1fr; }
+  .sd-demo { grid-template-columns: 1fr; padding: 16px 14px; }
   .brand h1 { font-size: var(--fs-lg); }
   .home-hero h2 { font-size: var(--fs-xl); }
   .foot-in { grid-template-columns: 1fr; }
@@ -723,7 +758,7 @@ body.has-dock { padding-bottom: 92px; }
       <div class="brand-seal" aria-hidden="true">練習<br>專用</div>
       <div>
         <h1>公文自動填入練習場・高雄市學校版</h1>
-        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.92-kcg.1</p>
+        <p>高雄市學校行政人員上手前的模擬演練｜對應高雄版 1.9.92-kcg.2</p>
       </div>
     </div>
     <span class="sim-note">全部是模擬畫面：文號、人名都是虛構的，按了也不會真的送出公文</span>
@@ -762,6 +797,32 @@ body.has-dock { padding-bottom: 92px; }
       </div>
     </div>
     <div class="mods" id="mod-cards"></div>
+    <section class="sd-demo" id="savedir-demo" aria-labelledby="sd-demo-h">
+      <div>
+        <h3 id="sd-demo-h">💾 自選存檔資料夾＆授權提示<span class="sd-tag">高雄版 1.9.92-kcg.2</span></h3>
+        <p>在「⚙ 我的設定」→「💾 存檔資料夾」選好資料夾（例如「我的公文」），之後按「📥 存檔」就會直接存進去，不再跳儲存畫面。選資料夾或按「🔓 重新允許」時，Chrome 會跳出像示意圖這樣的權限視窗，<b>請按中間那顆「每次造訪時允許」</b>。</p>
+        <ul class="sd-compare">
+          <li class="bad">❌ <b>按「這次允許」</b>：設定頁當下顯示已授權，但只要<b>關掉「⚙ 我的設定」分頁</b>，權限就失效了（按了「儲存設定」也一樣）。回公文系統按「📥 存檔」，又會跳出一般下載的儲存畫面。</li>
+          <li class="good">✅ <b>按「每次造訪時允許」</b>：關掉設定頁、重開 Chrome 都還有效，按「📥 存檔」直接存進「我的公文／年月／資料夾名稱／」。</li>
+        </ul>
+        <p class="sd-result" id="sd-result" role="status" aria-live="polite">👉 試試看：點示意視窗裡的三個按鈕，看看各會發生什麼事。</p>
+      </div>
+      <div class="pd">
+        <div class="pd-url" aria-hidden="true"><i></i><span>公文自動填入小幫手（高雄市學校公文系統）</span></div>
+        <div class="pd-win" role="group" aria-label="Chrome 權限視窗示意（模擬畫面）">
+          <span class="pd-x" aria-hidden="true">×</span>
+          <p class="pd-t">「公文自動填入小幫手（高雄市學校公文系統）」要求下列權限</p>
+          <p class="pd-s">查看和編輯上次造訪這個網站時的檔案：</p>
+          <div class="pd-folder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8.8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="none" stroke="#bdc1c6" stroke-width="1.6" stroke-linejoin="round"/></svg><span>我的公文</span></div>
+          <div class="pd-btns">
+            <button class="pd-btn dim" type="button" data-sd="once">這次允許<small>關掉設定頁分頁就會失效</small></button>
+            <button class="pd-btn pick" type="button" data-sd="always">每次造訪時允許<em class="pd-badge" aria-hidden="true">👇 請按這顆！</em></button>
+            <button class="pd-btn" type="button" data-sd="deny">不允許</button>
+          </div>
+        </div>
+        <p class="pd-cap">模擬畫面：資料夾名稱「我的公文」只是範例</p>
+      </div>
+    </section>
   </section>
 
   <section class="play wrap" id="play" hidden aria-label="練習畫面">
@@ -799,7 +860,7 @@ body.has-dock { padding-bottom: 92px; }
   </div>
   <div class="wrap foot-bottom">
     <p class="site-credit">練習場原作：<a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">阿凱老師</a>（桃園版）<span class="footer-dot" aria-hidden="true">・</span>高雄版改編：<a href="https://github.com/sj115566/tw-school-gongwen-autofill" target="_blank" rel="noopener noreferrer" class="site-credit__author" title="另開新視窗">sj115566</a></p>
-    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.92-kcg.1｜畫面中的學校、人名、文號都是虛構的</p>
+    <p class="ver-tag">練習場高雄版 v1（改編自練習場 v1.5.5）｜擴充功能高雄版 1.9.92-kcg.2｜畫面中的學校、人名、文號都是虛構的</p>
   </div>
 </footer>
 
@@ -969,7 +1030,7 @@ body.has-dock { padding-bottom: 92px; }
   // ---------- 模擬畫面：Chrome 擴充功能頁 ----------
   function rExt(x) {
     const card = x.loaded
-      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.92-kcg.1</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
+      ? '<div class="ce-card" data-t="ext-card"><div class="ce-ico">公</div><div><b>公文自動填入小幫手（高雄市學校公文系統）</b><span class="ver">1.9.92-kcg.2</span><p>高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查…</p><p>ID：napapigfdncefejbajedndmhchcppdei（固定）</p></div><div class="ce-act"><button class="ce-btn">詳細資料</button><button class="ce-btn">移除</button><span class="reload" title="重新載入">↻</span><span class="sw on"><i></i></span></div></div>'
       : `<p class="ce-empty">${x.dev ? '按上方「載入未封裝項目」加入擴充功能' : '這裡會列出自己載入的擴充功能'}</p>`;
     return `<div class="sys cext"><div class="ce-top"><strong>擴充功能</strong><div class="ce-search">🔍 搜尋擴充功能</div><span class="ce-dev" data-t="dev-toggle">開發人員模式 <span class="sw ${x.dev ? 'on' : ''}"><i></i></span></span></div>${x.dev ? '<div class="ce-tools"><button class="ce-btn" data-t="load-unpacked">載入未封裝項目</button><button class="ce-btn">封裝擴充功能</button><button class="ce-btn">更新</button></div>' : ''}<div class="ce-cards">${card}</div>${x.picker ? rPicker(x) : ''}</div>`;
   }
@@ -1858,6 +1919,27 @@ body.has-dock { padding-bottom: 92px; }
   }
   window.addEventListener('hashchange', () => route(true));
   route(false);
+})();
+</script>
+<script>
+// 首頁「自選存檔資料夾＆授權提示」示範：點示意視窗的按鈕，說明各會發生什麼事（不碰真的檔案）
+(() => {
+  'use strict';
+  const out = document.getElementById('sd-result');
+  const demo = document.getElementById('savedir-demo');
+  if (!out || !demo) return;
+  const SAY = {
+    once: ['bad', '❌ 選了「這次允許」：現在看起來已授權，可是關掉「⚙ 我的設定」分頁後權限就失效。回公文系統按「📥 存檔」，又會跳出一般下載的儲存畫面。補救：回設定頁按「🔓 重新允許」，改選「每次造訪時允許」。'],
+    always: ['good', '✅ 答對了！選「每次造訪時允許」之後，關掉設定頁、重開 Chrome 都有效，按「📥 存檔」會直接存進「我的公文／年月／資料夾名稱／」，不再跳儲存畫面。'],
+    deny: ['bad', '🚫 選了「不允許」：小幫手不能寫進這個資料夾，存檔會改走 Chrome 一般下載（不會漏存）。想用自選資料夾，再到設定頁按一次「🔓 重新允許」。'],
+  };
+  demo.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sd]');
+    if (!b || !SAY[b.dataset.sd]) return;
+    const [cls, text] = SAY[b.dataset.sd];
+    out.className = 'sd-result ' + cls;
+    out.textContent = text;
+  });
 })();
 </script>
 </body>
