@@ -70,9 +70,9 @@
   function buildLines(pdf) {
     const lines = [];
     for (const pg of pdf.pages) {
-      // 先丟掉左側裝訂線的點點與「裝訂線」字
+      // 先丟掉左側裝訂線的點點與「裝訂線」字，還有右邊界外騎縫章的數字（不丟的話「112年」會變成「1123年」）
       const items = pg.items
-        .filter((it) => !(it.x < pg.width * 0.09 || /^[.．·]+$/.test(it.str.trim())))
+        .filter((it) => !(it.x < pg.width * 0.09 || (it.x > pg.width * 0.9 && /^\d{1,3}$/.test(it.str.trim())) || /^[.．·]+$/.test(it.str.trim())))
         .sort((a, b) => b.y - a.y || a.x - b.x);
       const pageLines = [];
       for (const it of items) {
@@ -105,10 +105,18 @@
       pageLines.sort((a, b) => b.y - a.y || a.x - b.x);
       lines.push(...pageLines);
     }
-    return lines.filter((l) => !isJunkLine(l));
+    // 研習代碼、日期剛好折到下一行、自己成一行時，長得跟頁碼、收文章一樣。
+    // 位置在內文的左半邊，字級又跟前面幾行內文一樣大，就是內文，不能刪（比照原專案 v2.0.0）
+    const recent = [];
+    return lines.filter((l) => {
+      const inBody = l.x > l.pageW * 0.09 && l.x < l.pageW * 0.45 && l.y > 60 && l.y < l.pageH - 60;
+      if (isJunkLine(l, inBody && recent.some((h) => Math.abs(h - l.h) <= 1))) return false;
+      if (inBody) { recent.push(l.h); if (recent.length > 5) recent.shift(); }
+      return true;
+    });
   }
 
-  function isJunkLine(l) {
+  function isJunkLine(l, wrapped) {
     const t = l.text;
     if (!t) return true;
     if (/^[.．·。\s]*$/.test(t)) return true;
@@ -116,8 +124,8 @@
     if (/^第\s*\d+\s*頁/.test(t)) return true;
     if (/■/.test(t)) return true;
     if (/^有附件$/.test(t)) return true;
-    if (/^\d+$/.test(t)) return true; // 頁碼、收文號、裝訂線旁數字
-    if (/^\d{2,3}\/\d{1,2}\/\d{1,2}/.test(t)) return true; // 收文章時間
+    if (!wrapped && /^\d+$/.test(t)) return true; // 頁碼、收文號、裝訂線旁數字
+    if (!wrapped && /^\d{2,3}\/\d{1,2}\/\d{1,2}/.test(t)) return true; // 收文章時間
     if (/^檔\s*號|^保存年限/.test(t)) return true;
     if (l.x < l.pageW * 0.09) return true; // 左側裝訂線
     if (l.x > l.pageW * 0.9) return true;
@@ -249,12 +257,24 @@
       return url;
     }));
   }
+  // 折行後的開頭剛好像項目編號，其實是上一行的後半句：
+  //   「…第十一條第」＋「一、二項規定」、「…教育字」＋「第1150009999號函」、「…6月10日」＋「(五)前檢附」（星期五）
+  const RE_WEEKDAY_HEAD = /^[(（][一二三四五六日][)）](?:[前止至起、，。；及與和上下中晚]|$)/;
+  function isWrapped(prev, l, maxRight) {
+    if (!prev || l.first) return false;
+    const before = prev.text.trim();
+    if (/第$/.test(before)) return true;
+    if (/字$/.test(before) && /^第\s*[0-9０-９]/.test(l.text)) return true;
+    // 真的項目 (一)(二) 前面那行通常沒寫滿；寫滿而且停在「日」，才當成星期幾
+    return /日$/.test(before) && RE_WEEKDAY_HEAD.test(l.text) && prev.right > Math.max(maxRight - l.h * 4, l.pageW * 0.78);
+  }
   function joinParagraphs(lines, maxRight) {
     const paras = [];
     let prev = null;
     for (const l0 of lines) {
       const l = { ...l0, text: fixUrlSpaces(l0.text) };
-      const lvl = markerLevel(l.text);
+      const wrapped = isWrapped(prev, l, maxRight);
+      const lvl = wrapped ? 0 : markerLevel(l.text);
       // 上一行離右邊界還有 2.5 個字以上的空間 → 上一段已經結束
       const prevShort = prev && prev.right < maxRight - Math.max(28, l.h * 2.5);
       // 「講師：」「時間：」「地點：」這類小標開頭也視為新段落
@@ -271,7 +291,7 @@
           (/[.\/?&=#_\-:]$/.test(prevTrim) || /^[\/?#&.=_\-]/.test(nextTrim))) ||
         (/[：:]$/.test(prevTrim) && RE_URL_START.test(nextTrim))
       );
-      if (urlCont) {
+      if (urlCont || wrapped) {
         paras[paras.length - 1].text = paras[paras.length - 1].text.replace(/\s+$/, '') + l.text.replace(/^\s+/, '');
       } else if (!prev || l.first || lvl > 0 || prevShort || isLabel) {
         paras.push({ level: lvl, text: l.text });
@@ -383,7 +403,9 @@
       // 「完整填寫表單https://…」：網址前面緊接著「表單／連結／網址…」，就用這幾個字當連結文字
       const noun = !lab && before.match(/([^，,。；;、！!\s：:()（）「」]{0,10}(?:表單|連結|網址|網站|網頁|專頁|問卷|平臺|平台))\s*$/);
       // 「至本會網站www.…」「請至官網…」：開頭的動詞介系詞留在連結外面，連結文字只留「本會網站」
-      const verb = noun && noun[1].match(/^(?:請)?(?:至|到|於|上|前往|登入|進入|瀏覽|造訪|參閱|參考|洽詢|詳見)+/);
+      // 「17:00前請至google表單https://…」：期限（…前／止／起）也留在外面，不然會切成「17:0」＋連結「0前請至google表單」
+      const verb = noun && (noun[1].match(/^.{0,6}?(?:前|止|起)(?:請)?(?:逕)?(?:至|到|於|前往|登入|進入|瀏覽|造訪|參閱|參考|洽詢|詳見)+/) ||
+        noun[1].match(/^(?:請)?(?:至|到|於|上|前往|登入|進入|瀏覽|造訪|參閱|參考|洽詢|詳見)+/));
       const nounText = noun ? noun[1].slice(verb ? verb[0].length : 0) : '';
       if (lab) {
         // 「報名網址：https://…」→「<a>報名網址</a>」
