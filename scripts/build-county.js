@@ -285,7 +285,7 @@ function packKcgStoreZip(outDir) {
     '    assert not any(n.endswith((".ps1", ".bat", ".cmd", ".exe", ".sh", ".pem")) for n in names), "forbidden executable/key file"',
     '    assert not any(n == "LICENSE" or n.endswith("安裝說明.html") for n in names), "unexpected guide or LICENSE in store zip"',
     '    assert not any(n.startswith("native/") or "/native/" in n for n in names), "converter leaked"',
-    '    assert not any(n in ("edms.js", "edms-main.js", "school-news-fab.js", "nss.js") for n in names), "non-kcg script leaked"',
+    '    assert not any(n in ("edms.js", "edms-main.js", "school-news-fab.js", "nss.js", "kcg-store-notice.js") for n in names), "non-store script leaked"',
     '    mf = json.loads(zf.read("manifest.json").decode("utf-8"))',
     '    assert "key" not in mf, "manifest.json must not contain key"',
     '    assert "update_url" not in mf, "manifest.json must not contain update_url"',
@@ -294,7 +294,7 @@ function packKcgStoreZip(outDir) {
     '    for n in names:',
     '        if n.endswith(".js") and not n.startswith("vendor/"):',
     '            txt = zf.read(n).decode("utf-8", errors="replace")',
-    '            for bad in ("install-converter.ps1", "raw.githubusercontent.com", "ExecutionPolicy Bypass"):',
+    '            for bad in ("install-converter.ps1", "raw.githubusercontent.com", "ExecutionPolicy Bypass", "store-notice.json"):',
     '                assert bad not in txt, f"forbidden string {bad} in {n}"',
   ].join('\n');
   execFileSync('python', ['-c', pyCode, outDir, zipPath], { stdio: 'pipe', encoding: 'utf8' });
@@ -351,6 +351,8 @@ function buildKcg(strictVersion, opts = {}) {
   const storeMode = !!(opts && opts.store);
   const outDir = kcgOutDir({ store: storeMode });
   const skipSet = new Set(['edms.js', 'edms-main.js', 'school-news-fab.js']);
+  // Chrome 商店版（--store）完全排除離線版專用「上架換裝通知」腳本，確保零遠端通知請求
+  if (storeMode) skipSet.add('kcg-store-notice.js');
   fs.rmSync(outDir, { recursive: true, force: true });
   // Word 轉 PDF 元件（native/）不放進高雄版：要另外安裝 LibreOffice、執行 .bat，一般老師容易混淆
   copyTree(SRC, outDir, (name, srcPath) => skipSet.has(name) || path.relative(SRC, srcPath).split(path.sep)[0] === 'native');
@@ -378,9 +380,19 @@ function buildKcg(strictVersion, opts = {}) {
     .map((cs) => ({
       ...cs,
       matches: (cs.matches || []).filter((m) => KCG_DOMAIN_RE.test(m)),
+      ...(storeMode && Array.isArray(cs.js) ? { js: cs.js.filter((f) => f !== 'kcg-store-notice.js') } : {}),
     }))
     .filter((cs) => cs.matches.length > 0);
   fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2) + '\n', 'utf8');
+
+  if (storeMode) {
+    const optHtmlPath = path.join(outDir, 'options.html');
+    if (fs.existsSync(optHtmlPath)) {
+      const optHtml = fs.readFileSync(optHtmlPath, 'utf8')
+        .replace(/^[ \t]*<script\s+src=["']kcg-store-notice\.js["']\s*><\/script>[ \t]*\r?\n?/gim, '');
+      fs.writeFileSync(optHtmlPath, optHtml, 'utf8');
+    }
+  }
 
   // edition.js：高雄市版設定（--store 注入 storeEdition: true）
   const edPath = path.join(outDir, 'edition.js');
@@ -415,7 +427,10 @@ function buildKcg(strictVersion, opts = {}) {
     }
     if (/\.js$/i.test(rel) && !rel.startsWith('vendor/')) {
       const content = fs.readFileSync(path.join(outDir, rel), 'utf8');
-      for (const bad of ['install-converter.ps1', 'raw.githubusercontent.com', 'ExecutionPolicy Bypass']) {
+      const forbiddenStrs = storeMode
+        ? ['install-converter.ps1', 'raw.githubusercontent.com', 'ExecutionPolicy Bypass', 'store-notice.json']
+        : ['install-converter.ps1', 'raw.githubusercontent.com', 'ExecutionPolicy Bypass'];
+      for (const bad of forbiddenStrs) {
         if (content.includes(bad)) throw new Error(`高雄版 ${rel} 不應殘留遠端指令字串：${bad}`);
       }
     }

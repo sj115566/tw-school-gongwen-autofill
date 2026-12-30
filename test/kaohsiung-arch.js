@@ -190,12 +190,17 @@ for (const target of ['tycg', 'public']) {
     const hasOpenUrlOnUpd = !!(storeCat && Array.isArray(storeCat.uiText) && storeCat.uiText.some((r) => r.sel === '#check-update' && r.openUrl));
     const shareHasDevMode = !!(storeCat && /開發人員模式|載入未封裝項目/.test(String(storeCat.shareGuideText || '')));
     const optJsStore = fs.readFileSync(path.join(storeDir, 'options.js'), 'utf8');
+    const optHtmlStore = fs.readFileSync(path.join(storeDir, 'options.html'), 'utf8');
     const hasPs1Str = /install-converter\.ps1|raw\.githubusercontent\.com|ExecutionPolicy Bypass/.test(optJsStore);
+    const hasStoreNoticeLeak = fs.existsSync(path.join(storeDir, 'kcg-store-notice.js')) ||
+      optHtmlStore.includes('kcg-store-notice.js') ||
+      JSON.stringify(storeMf.content_scripts || []).includes('kcg-store-notice.js');
     const pyStoreCheck = [
       'import json, sys, zipfile',
       'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
       '    names = zf.namelist()',
       '    assert "manifest.json" in names, "missing root manifest.json"',
+      '    assert "kcg-store-notice.js" not in names, "store-notice leaked into store zip"',
       '    assert all("\\\\" not in n for n in names), "backslash in path"',
       '    assert not any(n == "LICENSE" or n.endswith("安裝說明.html") for n in names), "extra guide/license"',
       '    mf = json.loads(zf.read("manifest.json").decode("utf-8"))',
@@ -206,14 +211,14 @@ for (const target of ['tycg', 'public']) {
     storeCheckOk = !('key' in storeMf) && !('update_url' in storeMf) &&
       desc.length >= 60 && desc.length <= 90 && dunCount <= 2 &&
       edStoreCtx.GW_EDITION && edStoreCtx.GW_EDITION.storeEdition === true &&
-      !hasOpenUrlOnUpd && !shareHasDevMode && !hasPs1Str && zCount > 0;
+      !hasOpenUrlOnUpd && !shareHasDevMode && !hasPs1Str && !hasStoreNoticeLeak && zCount > 0;
     if (!storeCheckOk) {
-      storeDetail = JSON.stringify({ key: 'key' in storeMf, updateUrl: 'update_url' in storeMf, descLen: desc.length, dunCount, storeEdition: edStoreCtx.GW_EDITION && edStoreCtx.GW_EDITION.storeEdition, hasOpenUrlOnUpd, shareHasDevMode, hasPs1Str, zCount });
+      storeDetail = JSON.stringify({ key: 'key' in storeMf, updateUrl: 'update_url' in storeMf, descLen: desc.length, dunCount, storeEdition: edStoreCtx.GW_EDITION && edStoreCtx.GW_EDITION.storeEdition, hasOpenUrlOnUpd, shareHasDevMode, hasPs1Str, hasStoreNoticeLeak, zCount });
     }
   } catch (e) {
     storeDetail = String((e && e.stderr) || (e && e.message) || e);
   }
-  check('node scripts/build-county.js kcg --store 產出商店專用包（根目錄 manifest.json、無 key/update_url、description 合規、無遠端 .ps1 字串、商店版更新與分享文案正確）', storeCheckOk, storeDetail);
+  check('node scripts/build-county.js kcg --store 產出商店專用包（根目錄 manifest.json、無 key/update_url、description 合規、無遠端 .ps1 與 store-notice 殘留、商店版更新與分享文案正確）', storeCheckOk, storeDetail);
 }
 
 // 4c. 已發布的版本不能重新打包

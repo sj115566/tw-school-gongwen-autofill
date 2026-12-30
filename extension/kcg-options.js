@@ -253,4 +253,15 @@
   build();
   // 設定頁載入後會依縣市目錄隱藏部分區塊，稍後再整理一次
   setTimeout(build, 800);
+
+  // ---------- 3. 備份／還原區塊補上離線版換裝 Chrome 商店版 3 步提示 ----------
+  const exportRow = $('#export') && $('#export').closest('.row-act');
+  if (exportRow && !$('#kcg-store-migrate-hint')) {
+    exportRow.after(h('p', {
+      class: 'hint',
+      id: 'kcg-store-migrate-hint',
+      style: 'margin:6px 0 10px',
+      text: '💡 若要從離線版換裝 Chrome 商店版：① 先匯出設定備份 → ② 移除舊離線版、改裝商店版 → ③ 再匯入設定還原。',
+    }));
+  }
 })();

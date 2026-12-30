@@ -105,6 +105,10 @@
       if (fillHint) {
         fillHint.textContent = '按下後只會「填好表單」，不會自動送出。請檢查畫面後，自己按頁面下方的「確定」。';
       }
+
+      if (root.GW_KCG_STORE_NOTICE && typeof root.GW_KCG_STORE_NOTICE.mountInPanel === 'function') {
+        root.GW_KCG_STORE_NOTICE.mountInPanel(shadowRoot, ui).catch(() => {});
+      }
     },
 
     transformHtml: applySwebListStyles,
