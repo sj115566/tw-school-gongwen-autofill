@@ -354,10 +354,23 @@
    * - Email 不加連結
    * - 不自行加標題；清單用 Bootstrap 5 的 list-unstyled，避免和中文編號重複出現圓點
    */
+  function sanitizeHttpUrl(rawUrl) {
+    const unescaped = String(rawUrl || '').trim().replace(/&amp;/g, '&');
+    if (!unescaped || /[\s"'<>]/.test(unescaped)) return '';
+    try {
+      const u = new URL(unescaped);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+      return unescaped;
+    } catch (e) {
+      return '';
+    }
+  }
   function aNewWindow(href, text) {
-    const isPdf = /\.pdf(?:$|[?#])/i.test(href);
+    const safeHref = sanitizeHttpUrl(href);
+    if (!safeHref) return text;
+    const isPdf = /\.pdf(?:$|[?#])/i.test(safeHref);
     const title = isPdf ? 'PDF文件，另開新視窗' : '另開新視窗';
-    return '<a href="' + href + '" target="_blank" rel="noopener" title="' + title + '">' + text + '</a>';
+    return '<a href="' + esc(safeHref) + '" target="_blank" rel="noopener" title="' + title + '">' + text + '</a>';
   }
   // 內文裡的網址：用前面的小標（「報名網址：https://…」→「報名網址」）當連結文字，網址本身不顯示
   function linkify(escaped) {
@@ -1332,12 +1345,16 @@
       }
     }
     if (obj.links && obj.links.length) {
-      htmlParts.push('<p><strong>相關連結：</strong></p><ul>');
-      for (const lk of obj.links.slice(0, 12)) {
-        if (!lk || !lk.url) continue;
-        htmlParts.push(`<li>${lk.label ? esc(lk.label) + '：' : ''}<a href="${esc(lk.url)}">${esc(lk.url)}</a></li>`);
+      const safeLinks = obj.links.slice(0, 12)
+        .map((lk) => (lk && lk.url ? { label: lk.label, url: sanitizeHttpUrl(lk.url) } : null))
+        .filter((lk) => lk && lk.url);
+      if (safeLinks.length) {
+        htmlParts.push('<p><strong>相關連結：</strong></p><ul>');
+        for (const lk of safeLinks) {
+          htmlParts.push(`<li>${lk.label ? esc(lk.label) + '：' : ''}<a href="${esc(lk.url)}">${esc(lk.url)}</a></li>`);
+        }
+        htmlParts.push('</ul>');
       }
-      htmlParts.push('</ul>');
     }
     if (keptNames && keptNames.length) {
       htmlParts.push(`<p><strong>隨信附件（共 ${keptNames.length} 份）：</strong></p><ul>`);

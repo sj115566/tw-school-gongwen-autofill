@@ -165,6 +165,55 @@ for (const target of ['tycg', 'public']) {
     zipDetail = String((e && e.stderr) || (e && e.message) || e);
   }
   check('node scripts/build-county.js kcg --zip 產出兩個合法 zip（最外層同名資料夾、含安裝說明、擴充功能資料夾與 MIT 授權聲明 LICENSE、POSIX 路徑、無 edms.js / native / 可執行檔）', zipCheckOk, zipDetail);
+
+  // 4b-store. 驗證 node scripts/build-county.js kcg --store 產出合規商店包（根目錄 manifest.json、無 key / update_url、description 合規、無遠端 .ps1 字串、storeEdition=true）
+  let storeCheckOk = false;
+  let storeDetail = '';
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build-county.js'), 'kcg', '--store'], {
+      cwd: ROOT,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+    const storeDir = path.join(DIST, 'kcg-store');
+    const storeMf = JSON.parse(fs.readFileSync(path.join(storeDir, 'manifest.json'), 'utf8'));
+    const storeZip = path.join(DIST, `kaohsiung-gongwen-autofill-store-v${storeMf.version_name}.zip`);
+    const desc = String(storeMf.description || '');
+    const dunCount = (desc.match(/、/g) || []).length;
+    const edStoreSrc = fs.readFileSync(path.join(storeDir, 'edition.js'), 'utf8');
+    const edStoreCtx = { console };
+    edStoreCtx.globalThis = edStoreCtx;
+    vm.createContext(edStoreCtx);
+    vm.runInContext(edStoreSrc, edStoreCtx);
+    vm.runInContext(fs.readFileSync(path.join(storeDir, 'kcg-file-classes.js'), 'utf8'), edStoreCtx);
+    const storeCat = edStoreCtx.GW_COUNTY_CATALOGS && edStoreCtx.GW_COUNTY_CATALOGS.kcg;
+    const hasOpenUrlOnUpd = !!(storeCat && Array.isArray(storeCat.uiText) && storeCat.uiText.some((r) => r.sel === '#check-update' && r.openUrl));
+    const shareHasDevMode = !!(storeCat && /開發人員模式|載入未封裝項目/.test(String(storeCat.shareGuideText || '')));
+    const optJsStore = fs.readFileSync(path.join(storeDir, 'options.js'), 'utf8');
+    const hasPs1Str = /install-converter\.ps1|raw\.githubusercontent\.com|ExecutionPolicy Bypass/.test(optJsStore);
+    const pyStoreCheck = [
+      'import json, sys, zipfile',
+      'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
+      '    names = zf.namelist()',
+      '    assert "manifest.json" in names, "missing root manifest.json"',
+      '    assert all("\\\\" not in n for n in names), "backslash in path"',
+      '    assert not any(n == "LICENSE" or n.endswith("安裝說明.html") for n in names), "extra guide/license"',
+      '    mf = json.loads(zf.read("manifest.json").decode("utf-8"))',
+      '    assert "key" not in mf and "update_url" not in mf, "key/update_url present"',
+      'print(len(names))',
+    ].join('\n');
+    const zCount = Number(execFileSync('python', ['-c', pyStoreCheck, storeZip], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' }).trim());
+    storeCheckOk = !('key' in storeMf) && !('update_url' in storeMf) &&
+      desc.length >= 60 && desc.length <= 90 && dunCount <= 2 &&
+      edStoreCtx.GW_EDITION && edStoreCtx.GW_EDITION.storeEdition === true &&
+      !hasOpenUrlOnUpd && !shareHasDevMode && !hasPs1Str && zCount > 0;
+    if (!storeCheckOk) {
+      storeDetail = JSON.stringify({ key: 'key' in storeMf, updateUrl: 'update_url' in storeMf, descLen: desc.length, dunCount, storeEdition: edStoreCtx.GW_EDITION && edStoreCtx.GW_EDITION.storeEdition, hasOpenUrlOnUpd, shareHasDevMode, hasPs1Str, zCount });
+    }
+  } catch (e) {
+    storeDetail = String((e && e.stderr) || (e && e.message) || e);
+  }
+  check('node scripts/build-county.js kcg --store 產出商店專用包（根目錄 manifest.json、無 key/update_url、description 合規、無遠端 .ps1 字串、商店版更新與分享文案正確）', storeCheckOk, storeDetail);
 }
 
 // 4c. 已發布的版本不能重新打包
