@@ -1274,6 +1274,11 @@
     const nextStr = `${next.getFullYear()}${p2(next.getMonth() + 1)}${p2(next.getDate())}`;
     return { dates: `${dayStr}/${nextStr}`, dateLabel: `${y}/${p2(mo)}/${p2(d)}（全天）`, hasTime: false };
   }
+  // 「依據○○115年12月24日…字第…號函辦理」的日期是來文的發文日，不是活動日期：整小句拿掉再找日期（標點留著，後面的時間才接得上）
+  // （2026-12-29 對照花蓮版時發現：這種句子幾乎都帶「辦理」，原本沒擋住，日曆會帶到發文日）
+  function dropRefClauses(text) {
+    return String(text || '').split(/(?<=[，。；;\n])/).filter((c) => !RE_REF_DATE_CLAUSE.test(c)).join('');
+  }
   function buildCalendarUrl(g, meta = {}) {
     const obj = g || {};
     const rawDocDate = cleanText(obj.date || meta.date || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
@@ -1290,7 +1295,7 @@
     if (!dt && obj.paragraphs) {
       for (const k of Object.keys(obj.paragraphs)) {
         for (const p of obj.paragraphs[k] || []) {
-          const txt = (p && p.text) || '';
+          const txt = dropRefClauses(p && p.text);
           if (/依據|報名|截止|收件|繳交|發文/.test(txt) && !/開會|研習|說明會|舉辦|辦理|訂於/.test(txt)) continue;
           const tryDt = parseCalDateTime(txt, baseRocYear, baseDocDate);
           if (tryDt) { dt = tryDt; break; }
@@ -1298,7 +1303,7 @@
         if (dt) break;
       }
     }
-    if (!dt && (obj.subject || meta.subject)) dt = parseCalDateTime(obj.subject || meta.subject, baseRocYear, baseDocDate);
+    if (!dt && (obj.subject || meta.subject)) dt = parseCalDateTime(dropRefClauses(obj.subject || meta.subject), baseRocYear, baseDocDate);
     if (!dt) return null;
     const text = (obj.subject ? buildTitle(obj) : '') || meta.subject || '公文行程';
     const location = locLine ? locLine.replace(/^(?:開會地點|地點)[：:]\s*/, '').trim().slice(0, 120) : '';
