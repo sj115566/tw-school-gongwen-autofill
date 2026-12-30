@@ -112,6 +112,7 @@
         "parser.js",
         "edition.js",
         "kcg-sweb.js",
+        "kcg-zip.js",
         "panel.js"
       ],
       "all_frames": true,
