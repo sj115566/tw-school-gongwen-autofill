@@ -110,7 +110,8 @@
     const docNo = (noSpan && clean(noSpan)) || String(obj.doSno || '') ||
       ((clean(noTd) || '').match(/\d{10,}/) || [])[0] || '';
     const subjP = tr.querySelector('td[data-th="主旨摘要"] p[title]');
-    const subject = (subjP && subjP.getAttribute('title')) || clean(tr.querySelector('td[data-th="主旨摘要"]')) || '';
+    const subjTitle = subjP ? String(subjP.getAttribute('title') || '').trim() : '';
+    const subject = subjTitle || clean(tr.querySelector('td[data-th="主旨摘要"]')) || '';
     const dateRaw = clean(tr.querySelector('td[data-th="收文時間"]')) || clean(tr.querySelector('td[data-th="送件時間"]')) || tr.innerText || '';
     const date = (dateRaw.match(/\d{2,3}\/\d{1,2}\/\d{1,2}/) || [])[0] || '';
     const agency = clean(tr.querySelector('td[data-th="來文機關"]')) || '';
@@ -310,7 +311,7 @@
     back.className = 'gw-modal-back';
     back.dataset.gwEsc = '1';
     const hasWarn = cands.some((c) => !!c.warn);
-    back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="待歸檔公文批次歸檔核對">
+    back.innerHTML = `<div class="gw-modal gw-batch-modal" role="dialog" aria-modal="true" aria-label="待歸檔公文批次歸檔核對">
       <div class="gw-modal-h"><span>🗄 待歸檔・批次歸檔核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
       <div class="gw-modal-b">
         <div class="gw-batch-tip">為確保安全，下方名單<b>預設全部不勾選</b>！請核對主旨、送件時間${hasWarn ? '與<b>未補簽提示</b>' : ''}後再勾選，按下「送歸檔」會幫您同步勾選系統核取方塊並點擊高雄公文系統的「送歸檔」。</div>
@@ -1056,7 +1057,7 @@
     back.id = 'gw-batch-modal';
     back.className = 'gw-modal-back';
     back.dataset.gwEsc = '1';
-    back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="待結案批次存查核對">
+    back.innerHTML = `<div class="gw-modal gw-batch-modal" role="dialog" aria-modal="true" aria-label="待結案批次存查核對">
       <div class="gw-modal-h"><span>🗄 待結案・批次存查核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
       <div class="gw-modal-b">
         <p style="margin:0 0 10px;font-size:13px;color:#334155;">為確保安全，下方名單<b>預設全部不勾選</b>！系統會自動讀取每件主管批核意見（<span class="gw-note-pill good">如擬</span> 綠標、其他意見黃標）；若含<b>未補簽</b>警示則不會被「只勾如擬」自動勾選。開始後會<b>逐件依序</b>前往存查確認頁，自動檢查文號與四個必填檔號欄位皆已填妥才按確定存檔；若任一欄空白或異常會立即暫停。</p>
@@ -1632,12 +1633,21 @@
     extraCss: `
       .gw-btn.kcg-note-btn { background: #fff; color: #1d4ed8; border-color: #1d4ed8; }
       .gw-btn.kcg-note-btn:hover { background: #eff6ff; }
-      /* 高雄清單的格子不換行，文號外面還包一層直排區塊（逾期時多一個「逾期公文」標籤）：
-         按鈕列要自成一行排在文號下面、在格子裡換行，不然會被擠到同一行、疊到主旨欄上 */
-      td[data-th="公文文號"] > .gw-btns, td[data-th="主旨摘要"] > .gw-btns {
-        display: flex; flex-wrap: wrap; white-space: normal; max-width: 200px; margin-top: 4px; }
+      /* 單列快捷按鈕預設掛在主旨摘要正下方：放寬寬度讓 4～5 顆按鈕寬敞單排展開（小視窗自然折行），
+         上方留清楚間距與細虛線分隔，降低誤點上方 #mainSpan 直接開啟公文的風險 */
+      td[data-th="主旨摘要"] > .gw-btns {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 4px; white-space: normal;
+        max-width: none; width: 100%; box-sizing: border-box; cursor: default;
+        margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(148, 163, 184, .55); }
+      /* 退回掛在公文文號欄時仍維持 200px 寬度與換行，避免擠到主旨欄 */
+      td[data-th="公文文號"] > .gw-btns {
+        display: flex; flex-wrap: wrap; white-space: normal; max-width: 200px; margin-top: 4px; cursor: default; }
+      .gw-batch-tip { margin: 0 0 10px; font-size: 13px; color: #334155; }
+      .gw-batch-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+      .gw-batch-search { flex: 1; min-width: 160px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 13px; }
       .gw-kcg-close-warn { margin: 0 0 10px; padding: 10px 14px; background: #fef3c7; border: 2px solid #d97706; border-radius: 8px;
         font: 13.5px/1.5 "Microsoft JhengHei", sans-serif; color: #78350f; text-align: left; }`,
+    guideBtnPos: '每列主旨下方按鈕',
     postTitle: '取得本文與附件，打開高雄市 SWeb 校網管理系統並自動帶入新增公告',
     emailTitle: '純本機讀取本文與附件：複製無障礙校網 HTML、轉寄 Email、加入 Google 日曆',
     isAdapterGov: (gov) => gov === '__KCG__',
@@ -1721,14 +1731,15 @@
         if (!tr.dataset.gwDone) {
           if (!obj || !obj.id) continue;
           tr.dataset.gwDone = '1';
-          const numCell = tr.querySelector('td[data-th="公文文號"]') || tr.querySelector('td[data-th="主旨摘要"]') || inp.closest('td');
-          if (!numCell) continue;
+          const hostCell = tr.querySelector('td[data-th="主旨摘要"]') || tr.querySelector('td[data-th="公文文號"]') || inp.closest('td');
+          if (!hostCell) continue;
           const wrap = helpers.makeButtons(doc, async () => {
             const meta = helpers.rowMeta(tr);
             const items = await fetchKcgAttachments(obj);
             return { meta, gov: '__KCG__', items };
           });
-          numCell.appendChild(wrap);
+          for (const ev of ['click', 'mousedown', 'mouseup', 'dblclick']) wrap.addEventListener(ev, (e) => e.stopPropagation());
+          hostCell.appendChild(wrap);
         }
         const wrap = tr.querySelector('.gw-btns');
         if (kcgSign && wrap) addKcgSignButton(doc, wrap, tr, false, helpers.openSignMenu);

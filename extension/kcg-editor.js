@@ -533,7 +533,7 @@
       :host { all: initial; }
       .wrap { position: fixed; left: 16px; bottom: 16px; z-index: 2147483000; font: 14px/1.5 "Microsoft JhengHei", sans-serif; color: #1c2a21; }
       .fab { border: 2px solid #fff; background: #167942; color: #fff; border-radius: 999px; padding: 8px 14px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
-      .panel { display: none; position: absolute; left: 0; bottom: 48px; width: 290px; background: #fff; border: 2px solid #167942; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.28); padding: 10px; }
+      .panel { display: none; position: absolute; left: 0; bottom: 48px; width: 290px; max-height: min(520px, calc(100vh - 96px)); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; background: #fff; border: 2px solid #167942; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.28); padding: 10px; }
       .panel.open { display: block; }
       .cls { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12.5px; margin: 6px 0; }
       .auto { display: block; font-size: 12.5px; color: #8e1f14; font-weight: 700; margin: 4px 0 6px; }
@@ -546,7 +546,11 @@
       .rv-group { font-size: 13px; font-weight: 700; color: #5b21b6; margin: 8px 0 4px; }
       .panel.review .tpl:hover { background: #ede9fe; }
       .panel.review .tpl small { color: #5b21b6; }
-      .toast { display: none; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #14532d; color: #fff; font-size: 13px; max-width: 340px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+      .toast { display: none; position: fixed; left: 16px; bottom: 66px; z-index: 2147483001; padding: 6px 10px; border-radius: 8px; background: #14532d; color: #fff; font-size: 13px; max-width: min(340px, calc(100vw - 32px)); box-sizing: border-box; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+      .panel.open ~ .toast { left: 318px; bottom: 16px; max-width: min(340px, calc(100vw - 334px)); }
+      @media (max-width: 600px) {
+        .panel.open ~ .toast { left: 16px; top: 16px; bottom: auto; max-width: calc(100vw - 32px); }
+      }
       .toast.show { display: block; }
       .toast.err { background: #991b1b; }
     </style>
@@ -574,9 +578,10 @@
   function showToast(msg, isErr) {
     if (!toastEl) return;
     toastEl.textContent = msg;
+    toastEl.setAttribute('role', isErr ? 'alert' : 'status');
     toastEl.className = 'toast show' + (isErr ? ' err' : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, 6000);
+    toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, isErr ? 10000 : 6000);
   }
 
   function isReviewEligibleTpl(t) {
@@ -688,9 +693,11 @@
           // 會辦意見一律不自動送出：受會案件要由使用者自己按「會畢」
           const autoSend = hasUnresolvedPlaceholder || t.kind === 'co' ? false : !!(autoCb && autoCb.checked);
           const coUnits = Array.isArray(t.coUnits) ? t.coUnits : (t.coUnit ? [{ unit: t.coUnit, parent: t.coUnitParent || '' }] : []);
-          runKcgSign(isReview
+          const res = await runKcgSign(isReview
             ? { docNo: doSno, label: t.label, text: tplText, reviewKind: t.kind || '', autoSend, mode: 'review' }
             : { docNo: doSno, label: t.label, text: tplText, level: t.level, fileClass: cObj.cls, caseNo: cObj.caseNo || '1', coUnits, coMethod: t.coMethod === '1' ? '1' : '2', autoSend, hasUnresolvedPlaceholder, mode: 'sign' });
+          // 手動點範本失敗時重新展開面板，方便對照紅字提示改選或重試
+          if (res && !res.ok && panelEl) panelEl.classList.add('open');
         });
         tplBox.append(btn);
       });

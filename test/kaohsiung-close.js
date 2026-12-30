@@ -290,9 +290,27 @@ async function run() {
   const goBtn = bm.querySelector('#gw-bm-go');
   const pills = [...bm.querySelectorAll('[data-pill]')];
   const onlyOkBtn = bm.querySelector('#gw-bm-only-ok');
-  check('批次存查視窗開啟時預設全部不勾選且送出鈕停用',
-    !!bm && mBoxes.length === 2 && mBoxes.every((b) => !b.checked) && goBtn.disabled === true
+  check('批次存查視窗開啟時預設全部不勾選、送出鈕停用且具備穩高 class (.gw-batch-modal)',
+    !!bm && !!bm.querySelector('.gw-modal.gw-batch-modal') && mBoxes.length === 2 && mBoxes.every((b) => !b.checked) && goBtn.disabled === true
   );
+  {
+    let subjClicks = 0;
+    const subjTd = d.querySelector('td[data-th="主旨摘要"]');
+    subjTd.addEventListener('click', () => { subjClicks++; });
+    const wrap0 = subjTd.querySelector('.gw-btns');
+    wrap0.dispatchEvent(new mounted.dom.window.MouseEvent('click', { bubbles: true }));
+    check('點擊主旨下方 .gw-btns 容器空白處不會冒泡誤觸主旨格點擊事件',
+      !!wrap0 && subjClicks === 0,
+      `hasWrap=${!!wrap0}, subjClicks=${subjClicks}`
+    );
+  }
+  {
+    const guide = d.getElementById('gw-odis-guide');
+    check('高雄清單導覽條文案同步為「每列主旨下方按鈕」',
+      !guide || guide.textContent.includes('每列主旨下方按鈕'),
+      guide ? guide.textContent : 'no-guide'
+    );
+  }
   check('批次存查視窗非同步載入並標色（「如擬。」綠標、「知悉」黃標）',
     pills[0].classList.contains('good') && pills[0].textContent.includes('如擬。') &&
     pills[1].classList.contains('warn') && pills[1].textContent.trim() === '知悉' &&
