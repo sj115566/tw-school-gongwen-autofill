@@ -90,7 +90,7 @@
         proTip.append(
           doc.createTextNode('💡 '),
           b1,
-          doc.createTextNode('在高雄市公文系統點每列文號底下的「'),
+          doc.createTextNode('在高雄市公文系統點每列主旨下方的「'),
           b2,
           doc.createTextNode('」，進入 SWeb「訊息布告 → 新增」後，本文與附件會自動帶到這裡！')
         );

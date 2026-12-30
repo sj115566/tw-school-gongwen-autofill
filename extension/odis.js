@@ -104,6 +104,11 @@
       .gw-sm-firstguard { font-size: 11.5px; line-height: 1.45; color: #1e3a8a; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 6px; padding: 5px 7px; margin: -2px 0 6px; }
       .gw-modal-back { position: fixed; inset: 0; z-index: 2147483050; background: rgba(15, 23, 42, .48); display: flex; align-items: center; justify-content: center; padding: 16px; }
       .gw-modal { width: min(680px, 100%); max-height: 88vh; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: #1e293b; border-radius: 12px; box-shadow: 0 18px 46px rgba(0,0,0,.35); font: 14px/1.55 "Microsoft JhengHei", sans-serif; text-align: left; }
+      .gw-modal.gw-batch-modal { height: min(680px, 85vh); }
+      .gw-modal.gw-batch-modal .gw-modal-h, .gw-modal.gw-batch-modal .gw-modal-f { flex: none; }
+      .gw-modal.gw-batch-modal .gw-modal-b { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+      .gw-modal.gw-batch-modal .gw-modal-b > :not(#gw-bm-list) { flex: none; }
+      .gw-modal.gw-batch-modal #gw-bm-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
       .gw-modal-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: #1e3a8a; color: #fff; font-size: 16px; font-weight: 700; }
       .gw-modal-h.email { background: #0f766e; }
       .gw-modal-x { border: 0; background: rgba(255,255,255,.18); color: #fff; border-radius: 6px; padding: 2px 9px; cursor: pointer; font-size: 15px; }
@@ -328,8 +333,8 @@
       menu.style.left = Math.max(4, Math.min(r.left + win.scrollX, win.scrollX + win.innerWidth - menu.offsetWidth - 8)) + 'px';
       menu.style.top = (r.bottom + win.scrollY + 4) + 'px';
     });
-    // 擋掉 mousedown/mouseup 冒泡，避免表格列的選取或選單被觸發
-    for (const ev of ['mousedown', 'mouseup', 'dblclick']) wrap.addEventListener(ev, (e) => e.stopPropagation());
+    // 擋掉 click/mousedown/mouseup/dblclick 冒泡，避免表格列的選取、開啟公文或選單被誤觸
+    for (const ev of ['click', 'mousedown', 'mouseup', 'dblclick']) wrap.addEventListener(ev, (e) => e.stopPropagation());
     return wrap;
   }
 
@@ -657,7 +662,8 @@
     bar.className = 'gw-odis-guide';
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', '公文自動填入功能介紹');
-    bar.innerHTML = `<div><b>👋 公文自動填入已就緒！</b>每列文號下方按鈕：
+    const btnPosText = (AD && AD.guideBtnPos) || '每列文號下方按鈕';
+    bar.innerHTML = `<div><b>👋 公文自動填入已就緒！</b>${btnPosText}：
       <span class="gw-og-chips">
         <span class="gw-og-chip">📤 送校網（免下載發公告）</span>
         <span class="gw-og-chip">📥 存檔（自動分類進下載）</span>
@@ -1603,7 +1609,7 @@
         : pageInfo.hasMorePages
           ? `<div class="gw-batch-expand info" id="gw-bm-expand-box"><div>📄 已切換至單頁最大 <b>${pageInfo.curSize || cands.length}</b> 筆（全部共 <b>${pageInfo.total}</b> 筆${pagePosText}），這批跑完後會自動重整並提示續批剩餘公文！</div></div>`
           : '';
-    back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="決行存查批次歸檔核對">
+    back.innerHTML = `<div class="gw-modal gw-batch-modal" role="dialog" aria-modal="true" aria-label="決行存查批次歸檔核對">
       <div class="gw-modal-h"><span>🗄 決行存查・批次歸檔核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
       <div class="gw-modal-b">
         ${expandBoxHtml}

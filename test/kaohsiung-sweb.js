@@ -237,6 +237,10 @@ async function testSwebAddFormAutofill() {
   const shadow = w.document.getElementById('gongwen-autofill-host').shadowRoot;
   check('SWeb 新增頁自動取走 GW_TAKE 且不覆蓋 createUrl', took && !createUrlSaved, JSON.stringify({ took, createUrlSaved }));
   const panelText = shadow.textContent || '';
+  check('SWeb 面板提示文案已同步為「每列主旨下方」而非「每列文號底下」',
+    panelText.includes('每列主旨下方') && !panelText.includes('每列文號底下'),
+    panelText.slice(0, 200)
+  );
   check('Word 附件：高雄版不呼叫轉檔元件，提示要填寫的另存 ODT／ODS、只給人看的另存 PDF，並有替換按鈕',
     !convertAsked && panelText.includes('要讓人填寫的（報名表、調查表）請另存成 ODT／ODS') &&
       panelText.includes('是 Word／Excel 檔，高雄版不會自動轉檔') && panelText.includes('🔄 改選已轉好的 PDF／ODT') &&
