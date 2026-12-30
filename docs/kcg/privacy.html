@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隱私權政策｜公文自動填入小幫手（高雄市學校公文系統）</title>
+<meta name="description" content="公文自動填入小幫手（高雄市學校公文系統）隱私權政策：全程本機執行、零個資上傳、零追蹤、不讀 PIN 碼，以及每個權限的用途。">
+<link rel="canonical" href="https://sj115566.github.io/tw-school-gongwen-autofill/privacy.html">
+<link rel="icon" type="image/png" href="icon128.png">
+<!-- 獨立隱私權政策頁：樣式全部內嵌、不依賴其他頁面，供 Chrome 線上應用程式商店送審填寫網址使用。 -->
+<style>
+  :root { --bg:#f7f9f8; --surface:#fff; --surface-2:#f0f4f2; --text:#1f2933; --text-soft:#4b5862; --border:#dbe3df;
+    --accent:#1f6f43; --accent-soft:#e7f2ec; --note:#2f5f8a; --note-soft:#e9f1f8; --ok:#1f6f43; --ok-soft:#e7f2ec; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111714; --surface:#18201c; --surface-2:#1f2a24; --text:#e6eee9; --text-soft:#b3c1b9; --border:#2d3a33;
+      --accent:#7cc897; --accent-soft:#1c3226; --note:#8fb8e0; --note-soft:#18242f; --ok:#7cc897; --ok-soft:#1c3226; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.8 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+  code { font-family: Consolas, "SF Mono", "Courier New", monospace; font-size: .9em; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; }
+  header.top { background: var(--accent); color: #fff; }
+  header.top .in { max-width: 880px; margin: 0 auto; padding: 14px 20px; font-weight: 700; line-height: 1.4; }
+  header.top small { display: block; font-weight: 400; opacity: .9; font-size: 13.5px; }
+  @media (prefers-color-scheme: dark) { header.top { background: #17573a; } }
+  main { max-width: 880px; margin: 0 auto; padding: 8px 20px 48px; }
+  h1 { font-size: clamp(26px, 4.2vw, 34px); line-height: 1.4; margin: 22px 0 8px; }
+  .lede { font-size: 18px; color: var(--text-soft); margin: 0 0 12px; }
+  ul, ol { padding-left: 1.5em; margin: 8px 0; }
+  li { margin: 4px 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+  .chips li { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14.5px; color: var(--text-soft); margin: 0; }
+  .chips li.on { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .cal { border: 1px solid var(--border); border-left: 6px solid var(--note); background: var(--note-soft); border-radius: 10px; padding: 10px 16px; margin: 14px 0; }
+  .cal.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+  .cal .lab { font-weight: 700; color: var(--ok); font-size: 15px; }
+  .cal p { margin: 4px 0; }
+  .toc { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px; margin: 14px 0; font-size: 15.5px; }
+  .toc a { margin-right: 10px; display: inline-block; }
+  section.box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 4px 22px 16px; margin: 16px 0; }
+  section.box h2 { font-size: 20px; line-height: 1.4; color: var(--accent); margin: 16px 0 8px; }
+  .muted { color: var(--text-soft); }
+  .tw { overflow-x: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .tw table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
+  .tw th, .tw td { border-bottom: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  .tw tr:last-child td { border-bottom: 0; }
+  .tw th { background: var(--surface-2); white-space: nowrap; }
+  .tw td:first-child { overflow-wrap: normal; min-width: 6.5em; }
+  .tw td:first-child code { white-space: nowrap; }
+  @media (max-width: 560px) {
+    .tw.stack thead { display: none; }
+    .tw.stack tr, .tw.stack td { display: block; }
+    .tw.stack td:first-child { border-bottom: 0; padding-bottom: 0; font-weight: 700; }
+  }
+  footer { border-top: 1px solid var(--border); background: var(--surface); color: var(--text-soft); font-size: 14.5px; }
+  footer .in { max-width: 880px; margin: 0 auto; padding: 18px 20px 26px; }
+  footer p { margin: 4px 0; }
+  @media print { header.top { background: none; color: var(--text); } section.box { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">公文自動填入小幫手（高雄市學校公文系統）<small>Privacy Policy・隱私權政策</small></div></header>
+<main>
+  <h1>隱私權政策</h1>
+  <p class="lede">適用對象：Chrome 線上應用程式商店上架的擴充功能「<b>公文自動填入小幫手（高雄市學校公文系統）</b>」。</p>
+  <ul class="chips"><li>更新日期：2026-12-30</li><li class="chip on">全程本機執行</li><li class="chip on">零個資上傳</li><li class="chip on">零追蹤・零廣告</li><li class="chip on">不讀 PIN 碼</li></ul>
+
+  <div class="cal ok">
+    <div class="lab">✅ 一句話說明</div>
+    <p>本擴充功能全程在您的電腦、您的瀏覽器裡執行：<b>不上傳、不收集、不儲存、不出售</b>任何公文內容、附件或個人資料。沒有開發者自建的伺服器，不連接任何外部 AI，也絕不讀取、儲存、傳輸或代填自然人憑證 PIN 碼與登入密碼。</p>
+  </div>
+  <nav class="toc" aria-label="本頁目錄"><b>本頁目錄：</b><a href="#data">一、資料處理原則</a><a href="#perm">二、權限用途</a><a href="#notice">三、第三方服務與追蹤</a><a href="#delete">四、資料保存與刪除</a><a href="#contact">五、聯絡方式與更新日期</a><a href="#en">English Summary</a></nav>
+
+  <section class="box" id="data">
+    <h2>一、資料處理原則</h2>
+    <ul>
+      <li><b>只在本機處理</b>：只有在您主動按下小幫手的按鈕（例如「✍ 簽辦」「👁 批核」「🗄 批次存查」「📥 存檔」「📤 送校網」）時，才在您的瀏覽器裡讀取您正在檢視或勾選的公文文號、主旨、發文機關、流程紀錄、本文與附件，用來完成那一個動作。</li>
+      <li><b>不上傳、不收集、不儲存、不出售</b>：公文內容、附件與個人資料不會傳到開發者或任何第三方；開發者沒有、也拿不到任何使用者資料。</li>
+      <li><b>只和公文系統本身溝通</b>：讀取批核意見、確認存查狀態時，是以您已登入的身分直接向高雄市公文系統（<code>dmedu.kcg.gov.tw</code>）查詢，資料不經過其他地方。</li>
+      <li><b>個人設定</b>：您在「⚙ 我的設定」輸入的處室、職稱、檔號、擬辦範本、會辦與核稿意見、按鈕偏好與常用轉寄群組，只存在本機瀏覽器。</li>
+      <li><b>校網公告草稿</b>：使用「📤 送校網」時，只在高雄市學校網站管理系統 SWeb（<code>schoolmgn.kh.edu.tw</code>）的新增公告頁，帶入本機產生的標題、期限、無障礙內文與附件；拖入的公文 zip 也只在本機解開。進入 SWeb 前會開新分頁到高雄市教育局資訊服務入口，由您自己登入。</li>
+      <li><b>轉寄與行事曆</b>：使用「✉ 轉寄」或「📅 加入 Google 日曆」時，只在本機產生郵件草稿或 Google 日曆預填網址並開新分頁；是否寄出或儲存由您決定，之後的內容依您開啟的 Google 服務本身的條款處理。</li>
+      <li><b>自然人憑證與密碼</b>：絕不讀取、記錄、儲存、傳輸或代填自然人憑證 PIN 碼、單一簽入帳號密碼或任何憑證金鑰；公文「送出」「決行」「退回」與校網「確定」等最後步驟，一律由您本人按下。</li>
+    </ul>
+  </section>
+
+  <section class="box" id="perm">
+    <h2>二、權限用途</h2>
+    <p>以下為本擴充功能在 <code>manifest.json</code> 宣告的全部權限，沒有其他權限。</p>
+    <div class="tw stack"><table>
+      <thead><tr><th>權限</th><th>實際用途</th></tr></thead>
+      <tbody>
+        <tr><td><code>storage</code></td><td>在本機瀏覽器（<code>chrome.storage.local</code>）保存您的設定、檔號與範本，以及跨分頁暫存的待帶入公文資料（帶入完成或逾時後自動清除）。</td></tr>
+        <tr><td><code>downloads</code></td><td>按「📥 存檔」時，用整理好的中文檔名把公文本文與附件存到您的 Chrome 下載資料夾（沒有設定自選存檔資料夾時使用）。</td></tr>
+        <tr><td><code>debugger</code></td><td>高雄市第三代公文編輯器是 SVG 畫布，一般網頁程式無法在裡面打字。<b>只有在您主動按「✍ 簽辦」或「✍ 核稿／會辦」後</b>，才對那一個公文編輯器分頁（<code>dmedu.kcg.gov.tw/tdym/oa/</code>）短暫附著，模擬鍵盤輸入擬辦或意見文字、調整項次階層；輸入完成、出錯或被中止時<b>立即解除附著</b>（瀏覽器上方會短暫顯示「正在偵錯」提示）。只用來輸入文字，<b>不讀取或外傳任何網頁資料</b>，也不會用在決行、送出、退回或憑證簽章視窗。</td></tr>
+        <tr><td>網站存取（<code>host_permissions</code>）</td><td>只限 <code>https://dmedu.kcg.gov.tw/*</code>（高雄市第三代公文系統）與 <code>https://schoolmgn.kh.edu.tw/*</code>（學校網站管理系統 SWeb），用來在這兩個網站顯示小幫手按鈕、填入資料。不存取您瀏覽的其他網站。</td></tr>
+      </tbody>
+    </table></div>
+    <p><b>自選存檔資料夾</b>（選用）：使用 Chrome 內建的資料夾選擇器，不需要另外宣告權限。您親自選一個資料夾並按「每次造訪時允許」後，擴充功能只能寫入那一個資料夾，無法存取電腦其他位置；授權只存在本機 IndexedDB，隨時可在「⚙ 我的設定」按「清除」或從瀏覽器網站權限撤銷。</p>
+  </section>
+
+  <section class="box" id="notice">
+    <h2>三、第三方服務與追蹤</h2>
+    <ul>
+      <li><b>無廣告、無分析追蹤</b>：不含任何廣告、使用者行為分析、遙測或第三方追蹤程式。</li>
+      <li><b>無外部帳號登入</b>：不需要註冊或登入任何帳號；本擴充功能不經手您登入公文系統或資訊服務入口的帳密。</li>
+      <li><b>無遠端程式碼、無遠端通知</b>：所有程式都包在 Chrome 商店審核過的套件裡，更新只透過 Chrome 線上應用程式商店；商店版<b>不含</b>舊離線版的遠端換裝通知。</li>
+      <li><b>遵守 Chrome Web Store 使用者資料政策（含 Limited Use）</b>：資料只用來提供您明確啟動的功能；不出售、不出租、不移轉或分享給第三方，也不用於廣告、個人化推薦、信用評估或 AI 模型訓練；任何人都無法檢視使用者資料。</li>
+    </ul>
+    <p class="muted">註：只有過去從 GitHub 手動安裝的舊離線版，含有每天最多一次讀取公開靜態公告檔（<code>store-notice.json</code>，用來提醒換裝商店版）的單向檢查，不送出任何設定、公文或識別資料；商店版沒有這個功能。</p>
+  </section>
+
+  <section class="box" id="delete">
+    <h2>四、資料保存與刪除</h2>
+    <ul>
+      <li><b>保存位置</b>：所有設定與暫存資料只存在本機瀏覽器的 <code>chrome.storage.local</code> 與 IndexedDB，不同步到任何雲端。</li>
+      <li><b>自動刪除</b>：從 Chrome 移除本擴充功能，或清除擴充功能資料時，這些設定與暫存資料會一併刪除。</li>
+      <li><b>手動清除</b>：可隨時在「⚙ 我的設定」清除自選存檔資料夾或歸零本機統計。</li>
+      <li><b>您自己的檔案</b>：已存到您電腦下載資料夾或自選資料夾的公文檔案，由您自行管理或刪除。</li>
+      <li><b>換裝前備份</b>：從舊離線版換裝商店版、或換電腦前，可在「⚙ 我的設定」按「⬇ 匯出設定檔」備份，再到新安裝的小幫手「⬆ 匯入設定檔」。匯出檔只存在您選的位置。</li>
+    </ul>
+  </section>
+
+  <section class="box" id="contact">
+    <h2>五、聯絡方式與更新日期</h2>
+    <ul>
+      <li><b>開發者聯絡信箱</b>：<a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a></li>
+      <li><b>問題回報</b>：<a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">GitHub Issues</a>（公開，請勿附上真實公文或個資）；安全漏洞請用 GitHub Security Advisories 私密通報。</li>
+      <li><b>專案資訊</b>：本工具是開源專案 <a href="https://github.com/sj115566/tw-school-gongwen-autofill">sj115566/tw-school-gongwen-autofill</a> 的高雄市學校版，改編自 <a href="https://github.com/cagoooo/tw-school-gongwen-autofill">cagoooo/tw-school-gongwen-autofill</a>（MIT 授權），<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。</li>
+      <li><b>更新日期</b>：2026-12-30。本政策若因功能、權限或網域調整而修訂，會在本頁更新日期，重大變更也會在 Releases 說明。</li>
+    </ul>
+  </section>
+
+  <section class="box" id="en" lang="en">
+    <h2>English Summary</h2>
+    <ul>
+      <li><b>Local-only processing.</b> "公文自動填入小幫手（高雄市學校公文系統）" runs entirely inside the user's browser. It does not upload, collect, store on any server, or sell official documents, attachments, or personal data. There is no developer backend and no external AI. It never reads, stores, transmits, or fills in citizen digital certificate PINs or passwords.</li>
+      <li><b>Permissions.</b> <code>storage</code>: keep the user's settings and templates locally. <code>downloads</code>: save documents and attachments with readable file names. <code>debugger</code>: the Kaohsiung document editor is an SVG canvas that ordinary scripts cannot type into, so only after the user explicitly clicks a fill-in action is the debugger briefly attached to that editor tab (<code>dmedu.kcg.gov.tw/tdym/oa/</code>) to simulate keyboard input, then detached immediately; it never reads or sends page data. Host access is limited to <code>https://dmedu.kcg.gov.tw/*</code> and <code>https://schoolmgn.kh.edu.tw/*</code>.</li>
+      <li><b>No tracking, ads, or data sale.</b> No analytics, telemetry, advertising, third-party login, or remote code. User data is used only for the user-initiated features and complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.</li>
+      <li><b>Deletion.</b> All data lives in local browser storage and is deleted when the extension is removed or its data is cleared. Users can export a settings backup from the options page at any time.</li>
+      <li><b>Contact.</b> <a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a> · Last updated: 2026-12-30.</li>
+    </ul>
+  </section>
+</main>
+<footer><div class="in">
+  <p>開源專案：<a href="https://github.com/sj115566/tw-school-gongwen-autofill">sj115566/tw-school-gongwen-autofill</a>｜問題回報：<a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">GitHub Issues</a>｜聯絡信箱：<a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a></p>
+  <p>本工具改編自阿凱老師的開源專案（桃園版），採 MIT 授權；不是高雄市政府教育局或公文系統廠商的官方產品。</p>
+</div></footer>
+</body>
+</html>

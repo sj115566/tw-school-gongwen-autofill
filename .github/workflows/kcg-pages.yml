@@ -11,6 +11,7 @@ on:
     paths:
       - 'docs/simulator/**'
       - 'docs/kcg/store-notice.json'
+      - 'docs/kcg/privacy.html'
       - '.github/workflows/kcg-pages.yml'
   workflow_dispatch:
 
@@ -42,6 +43,7 @@ jobs:
           cp docs/simulator/index.html _site/simulator/index.html
           cp extension/icons/icon128.png _site/icon128.png
           cp docs/kcg/store-notice.json _site/store-notice.json
+          cp docs/kcg/privacy.html _site/privacy.html
           cat > _site/index.html <<'HTML'
           <!DOCTYPE html>
           <html lang="zh-Hant">
