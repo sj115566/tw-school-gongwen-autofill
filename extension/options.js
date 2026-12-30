@@ -1247,7 +1247,16 @@
           window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         } else if (res.status === 'throttled') {
           if (guide) {
-            $('#upd-guide-text').innerHTML = `⏳ <b>Chrome 正在檢查更新冷卻中（目前 v${curVer}）</b>：想立刻強制更新，請點右側按鈕開啟 <code>chrome://extensions</code> → 右上角打開「開發人員模式」→ 點左上角「更新」（更新完可再關掉）；或重開 Chrome 也會自動更新。`;
+            const guideText = $('#upd-guide-text');
+            if (guideText) {
+              guideText.replaceChildren(
+                '⏳ ',
+                el('b', { text: `Chrome 正在檢查更新冷卻中（目前 v${curVer}）` }),
+                '：想立刻強制更新，請點右側按鈕開啟 ',
+                el('code', { text: 'chrome://extensions' }),
+                ' → 右上角打開「開發人員模式」→ 點左上角「更新」（更新完可再關掉）；或重開 Chrome 也會自動更新。'
+              );
+            }
             guide.hidden = false;
             window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
           }
@@ -1611,6 +1620,7 @@
       box.textContent = lines.join('\n');
     });
   }
+  /* @GW_CONVERTER_CMD_START */
   const copyConvBtn = $('#copy-conv-cmd');
   if (copyConvBtn) {
     const CONV_INSTALL_CMD = 'powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=$env:LOCALAPPDATA+\'\\GongwenConverter\'; mkdir $d -Force|Out-Null; $b=\'https://raw.githubusercontent.com/cagoooo/tw-school-gongwen-autofill/main/extension/native/\'; \'gw-convert-host.bat\',\'gw-convert-host.ps1\',\'install-converter.bat\',\'install-converter.ps1\'|%{iwr -UseBasicParsing ($b+$_) -OutFile ($d+\'\\\'+$_)}; & ($d+\'\\install-converter.ps1\')"';
@@ -1624,6 +1634,7 @@
       }
     });
   }
+  /* @GW_CONVERTER_CMD_END */
   // 幫助與更新亮點抽屜（自動帶入版本號＋Tab 鎖焦點）
   const helpModal = $('#help-modal');
   let helpLastFocus = null;
@@ -1693,7 +1704,7 @@
   if ($('#copy-share')) $('#copy-share').addEventListener('click', copyShareGuide);
   if ($('#copy-store-url')) {
     $('#copy-store-url').addEventListener('click', async () => {
-      const storeUrl = 'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe';
+      const storeUrl = (activeCountyCatalog && activeCountyCatalog.storeUrl) || 'https://chromewebstore.google.com/detail/mgngigfchifffeiajgekeeadcoglcfbe';
       try {
         await navigator.clipboard.writeText(storeUrl);
         setMsg('✓ 已複製 Chrome 商店安裝網址，可以直接推薦給同事！', 'ok');
@@ -1833,8 +1844,37 @@
     if (storeBtn) storeBtn.hidden = !!(cat && cat.hideStoreCopyBtn);
     applyCountyUiText(cat);
   }
-  // 縣市版說明文字：縣市目錄（例如高雄 kcg-file-classes.js）的 uiText 逐條替換設定頁文字；沒有縣市目錄（桃園版）時完全不動
-  // 每條規則：{ sel, closest?, hide?, text?, html?, attr?, value?, openUrl? }；html 只用擴充功能內建的固定字串
+  // 縣市版說明文字：縣市目錄（例如 kcg-file-classes.js）的 uiText 逐條替換設定頁文字；沒有縣市目錄時完全不動
+  // 每條規則：{ sel, closest?, hide?, text?, nodes?, attr?, value?, openUrl? }；nodes 以純 DOM API 建構，不使用 innerHTML
+  const UI_SPEC_TAGS = new Set(['span', 'b', 'strong', 'small', 'code', 'li', 'p', 'summary', 'a', 'br']);
+  const UI_SPEC_ATTRS = new Set(['class', 'id', 'style', 'aria-hidden', 'aria-label', 'target', 'rel']);
+  function buildSpecNodes(items) {
+    const out = [];
+    for (const item of items) {
+      if (item == null || item === false) continue;
+      if (typeof item === 'string') { out.push(document.createTextNode(item)); continue; }
+      const tag = String(item.t || '').toLowerCase();
+      if (!UI_SPEC_TAGS.has(tag)) continue;
+      const node = document.createElement(tag);
+      if (item.attrs && typeof item.attrs === 'object') {
+        for (const [k, v] of Object.entries(item.attrs)) {
+          if (v == null || v === false) continue;
+          if (k === 'href' && tag === 'a') {
+            try {
+              const u = new URL(String(v));
+              if (u.protocol === 'http:' || u.protocol === 'https:') node.setAttribute('href', u.href);
+            } catch (e) { /* 略過無效連結 */ }
+          } else if (UI_SPEC_ATTRS.has(k)) {
+            node.setAttribute(k, String(v));
+          }
+        }
+      }
+      if (typeof item.text === 'string') node.textContent = item.text;
+      if (Array.isArray(item.c)) node.append(...buildSpecNodes(item.c));
+      out.push(node);
+    }
+    return out;
+  }
   function applyCountyUiText(cat) {
     if (!cat || !Array.isArray(cat.uiText)) return;
     for (const r of cat.uiText) {
@@ -1843,7 +1883,7 @@
         const node = r.closest ? (found.closest(r.closest) || found) : found;
         if (r.hide) { node.hidden = true; node.style.display = 'none'; return; } // 有些元素自己設了 display，只設 hidden 蓋不掉
         if (typeof r.text === 'string') node.textContent = r.text;
-        if (typeof r.html === 'string') node.innerHTML = r.html;
+        if (Array.isArray(r.nodes)) node.replaceChildren(...buildSpecNodes(r.nodes));
         if (r.attr) node.setAttribute(r.attr, String(r.value == null ? '' : r.value));
         if (r.openUrl && !node.dataset.gwOpenUrl) {
           // 換成新的按鈕，拿掉原本向商店檢查更新等行為，改成開啟指定網址
