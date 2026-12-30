@@ -111,6 +111,7 @@
         "vendor/pdf.worker.min.js",
         "parser.js",
         "edition.js",
+        "kcg-store-notice.js",
         "kcg-sweb.js",
         "panel.js"
       ],

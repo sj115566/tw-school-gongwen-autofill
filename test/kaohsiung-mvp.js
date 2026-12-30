@@ -260,12 +260,56 @@ async function runKaohsiungOdisTest() {
   vm.runInContext(fs.readFileSync('extension/kcg-odis.js', 'utf8'), win);
   vm.runInContext(fs.readFileSync('extension/odis.js', 'utf8'), win);
 
-  const wrap = tdDocNo.querySelector('.gw-btns');
-  check('高雄清單列注入 .gw-btns', !!wrap);
+  const wrap = tdSubj.querySelector('.gw-btns');
+  check('高雄清單列優先將 .gw-btns 注入「主旨摘要」欄（而非「公文文號」欄）', !!wrap && !tdDocNo.querySelector('.gw-btns'));
   const saveBtn = wrap && wrap.querySelector('.gw-btn.save');
   const emailBtn = wrap && wrap.querySelector('.gw-btn.email');
   const postBtn = wrap && wrap.querySelector('.gw-btn.post');
   check('高雄清單顯示「📤 送校網」「📥 存檔」與「✉ 轉寄」', !!postBtn && !!saveBtn && !!emailBtn);
+
+  // 驗證無 p[title] 時 kcgRowMeta + cleanCellText 仍不會把按鈕文字混入主旨擷取
+  {
+    const pEl = spanSubj.querySelector('p');
+    const origTitle = pEl.attrs.title;
+    delete pEl.attrs.title;
+    const metaNoTitle = win.GW_ODIS_ADAPTER.rowMeta(tr);
+    pEl.attrs.title = origTitle;
+    check('無 p[title] 時 kcgRowMeta 擷取主旨不混入 .gw-btns 按鈕文字',
+      metaNoTitle.subject === '檢送本市範例學校研習活動實施計畫...' &&
+      !metaNoTitle.subject.includes('送校網') && !metaNoTitle.subject.includes('存檔'),
+      JSON.stringify(metaNoTitle)
+    );
+  }
+  // 驗證按鈕容器與樣式：click 冒泡有 stopPropagation、樣式含防誤觸虛線分隔與放寬 max-width
+  {
+    let stopped = false;
+    wrap.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() { stopped = true; } });
+    const styleTxt = (head.querySelector('#gw-odis-style') && head.querySelector('#gw-odis-style').textContent) || '';
+    check('.gw-btns 容器攔截 click 冒泡且樣式放寬主旨欄寬度並加虛線分隔',
+      stopped &&
+      /td\[data-th="主旨摘要"\]\s*>\s*\.gw-btns[\s\S]*max-width:\s*none/.test(styleTxt) &&
+      /border-top:\s*1px\s+dashed/.test(styleTxt),
+      JSON.stringify({ stopped })
+    );
+  }
+  // 驗證缺「主旨摘要」欄時能安全退回掛在「公文文號」欄
+  {
+    const trFallback = makeEl('tr', { class: 'highLight' });
+    const tdSeq2 = makeEl('td', { 'data-th': '序號', class: 'list-td' }, '2');
+    tdSeq2.appendChild(makeEl('input', { type: 'hidden', name: 'gbDocflowObj', value: JSON.stringify({ ...docObj, id: '990002', doSno: '1159900002' }) }));
+    const tdDocNo2 = makeEl('td', { 'data-th': '公文文號', class: 'list-td' });
+    tdDocNo2.appendChild(makeEl('span', { id: 'doSnoSpan' }, '1159900002'));
+    trFallback.append(tdSeq2, tdDocNo2);
+    table.appendChild(trFallback);
+    win.GW_ODIS_ADAPTER.decorateList(document, {
+      makeButtons: () => makeEl('span', { class: 'gw-btns' }),
+      rowMeta: () => ({}),
+      cleanCellText: (el) => el.textContent,
+      markDueDates() {}, placeToggle() {}, placeBatchArchiveBtn() {}, placeOdisGuide() {}, openSignMenu() {}, showDoneBanner() {}, trapFocus() {},
+    });
+    check('缺少「主旨摘要」欄時 .gw-btns 自動退回掛載於「公文文號」欄', !!tdDocNo2.querySelector('.gw-btns'));
+    trFallback.remove();
+  }
 
   // 模擬點擊「📥 存檔」
   saveBtn.click();

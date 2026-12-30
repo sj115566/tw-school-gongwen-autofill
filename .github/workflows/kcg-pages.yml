@@ -10,6 +10,7 @@ on:
     branches: [feat/kaohsiung]
     paths:
       - 'docs/simulator/**'
+      - 'docs/kcg/store-notice.json'
       - '.github/workflows/kcg-pages.yml'
   workflow_dispatch:
 
@@ -40,6 +41,7 @@ jobs:
           mkdir -p _site/simulator
           cp docs/simulator/index.html _site/simulator/index.html
           cp extension/icons/icon128.png _site/icon128.png
+          cp docs/kcg/store-notice.json _site/store-notice.json
           cat > _site/index.html <<'HTML'
           <!DOCTYPE html>
           <html lang="zh-Hant">

@@ -2233,6 +2233,18 @@ async function testPanelOverwriteBusyAndStepLimit() {
   for (let i = 0; i < 160 && !leftDone; i++) await sleep(50);
   check('多行擬辦：打完後畫面還留著舊項目（段數比範本多）→ 回報失敗、不送陳/會',
     !!leftDone && leftDone.ok === false && /不一致/.test(leftDone.msg) && leftDone.sent === false, JSON.stringify(leftDone));
+  {
+    const styleTxt = (left.sh.querySelector('style') && left.sh.querySelector('style').textContent) || '';
+    const panelEl = left.sh.getElementById('panel');
+    const toastEl = left.sh.getElementById('toast');
+    check('編輯器面板防跳動與失敗體驗：.panel 限高可捲、.toast 採 position:fixed、手動填入失敗後重新展開面板並顯示錯誤提示',
+      /\.panel\s*\{[^}]*max-height:\s*min\(520px,\s*calc\(100vh\s*-\s*96px\)\)[^}]*overflow-y:\s*auto/.test(styleTxt) &&
+      /\.toast\s*\{[^}]*position:\s*fixed/.test(styleTxt) &&
+      !!panelEl && panelEl.classList.contains('open') &&
+      !!toastEl && toastEl.classList.contains('show') && toastEl.classList.contains('err') && toastEl.getAttribute('role') === 'alert',
+      JSON.stringify({ panelOpen: panelEl && panelEl.className, toastCls: toastEl && toastEl.className, role: toastEl && toastEl.getAttribute('role') })
+    );
+  }
 
   const many = mount(Array.from({ length: 45 }, (_, i) => `舊子項${i + 1}`));
   await sleep(60);
