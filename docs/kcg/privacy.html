@@ -77,9 +77,9 @@
     <ul>
       <li><b>只在本機處理</b>：只有在您主動按下小幫手的按鈕（例如「✍ 簽辦」「👁 批核」「🗄 批次存查」「📥 存檔」「📤 送校網」）時，才在您的瀏覽器裡讀取您正在檢視或勾選的公文文號、主旨、發文機關、流程紀錄、本文與附件，用來完成那一個動作。</li>
       <li><b>不上傳、不收集、不儲存、不出售</b>：公文內容、附件與個人資料不會傳到開發者或任何第三方；開發者沒有、也拿不到任何使用者資料。</li>
-      <li><b>只和公文系統本身溝通</b>：讀取批核意見、確認存查狀態時，是以您已登入的身分直接向高雄市公文系統（<code>dmedu.kcg.gov.tw</code>）查詢，資料不經過其他地方。</li>
+      <li><b>只和公文系統本身溝通</b>：讀取批核意見、確認存查狀態時，是以您已登入的身分直接向高雄市學校公文整合系統查詢，資料不經過其他地方。</li>
       <li><b>個人設定</b>：您在「⚙ 我的設定」輸入的處室、職稱、檔號、擬辦範本、會辦與核稿意見、按鈕偏好與常用轉寄群組，只存在本機瀏覽器。</li>
-      <li><b>校網公告草稿</b>：使用「📤 送校網」時，只在高雄市學校網站管理系統 SWeb（<code>schoolmgn.kh.edu.tw</code>）的新增公告頁，帶入本機產生的標題、期限、無障礙內文與附件；拖入的公文 zip 也只在本機解開。進入 SWeb 前會開新分頁到高雄市教育局資訊服務入口，由您自己登入。</li>
+      <li><b>校網公告草稿</b>：使用「📤 送校網」時，只在高雄市學校網站管理後台的新增公告頁，帶入本機產生的標題、期限、無障礙內文與附件；拖入的公文 zip 也只在本機解開。進入校網後台前會開新分頁到高雄市教育局資訊服務入口，由您自己登入。</li>
       <li><b>轉寄與行事曆</b>：使用「✉ 轉寄」或「📅 加入 Google 日曆」時，只在本機產生郵件草稿或 Google 日曆預填網址並開新分頁；是否寄出或儲存由您決定，之後的內容依您開啟的 Google 服務本身的條款處理。</li>
       <li><b>自然人憑證與密碼</b>：絕不讀取、記錄、儲存、傳輸或代填自然人憑證 PIN 碼、單一簽入帳號密碼或任何憑證金鑰；公文「送出」「決行」「退回」與校網「確定」等最後步驟，一律由您本人按下。</li>
     </ul>
@@ -93,8 +93,8 @@
       <tbody>
         <tr><td><code>storage</code></td><td>在本機瀏覽器（<code>chrome.storage.local</code>）保存您的設定、檔號與範本，以及跨分頁暫存的待帶入公文資料（帶入完成或逾時後自動清除）。</td></tr>
         <tr><td><code>downloads</code></td><td>按「📥 存檔」時，用整理好的中文檔名把公文本文與附件存到您的 Chrome 下載資料夾（沒有設定自選存檔資料夾時使用）。</td></tr>
-        <tr><td><code>debugger</code></td><td>高雄市第三代公文編輯器是 SVG 畫布，一般網頁程式無法在裡面打字。<b>只有在您主動按「✍ 簽辦」或「✍ 核稿／會辦」後</b>，才對那一個公文編輯器分頁（<code>dmedu.kcg.gov.tw/tdym/oa/</code>）短暫附著，模擬鍵盤輸入擬辦或意見文字、調整項次階層；輸入完成、出錯或被中止時<b>立即解除附著</b>（瀏覽器上方會短暫顯示「正在偵錯」提示）。只用來輸入文字，<b>不讀取或外傳任何網頁資料</b>，也不會用在決行、送出、退回或憑證簽章視窗。</td></tr>
-        <tr><td>網站存取（<code>host_permissions</code>）</td><td>只限 <code>https://dmedu.kcg.gov.tw/*</code>（高雄市第三代公文系統）與 <code>https://schoolmgn.kh.edu.tw/*</code>（學校網站管理系統 SWeb），用來在這兩個網站顯示小幫手按鈕、填入資料。不存取您瀏覽的其他網站。</td></tr>
+        <tr><td><code>debugger</code></td><td>高雄市第三代公文編輯器是 SVG 畫布，一般網頁程式無法在裡面打字。<b>只有在您主動按「✍ 簽辦」或「✍ 核稿／會辦」後</b>，才對高雄市學校公文整合系統中那一個公文編輯器分頁短暫附著，模擬鍵盤輸入擬辦或意見文字、調整項次階層；輸入完成、出錯或被中止時<b>立即解除附著</b>（瀏覽器上方會短暫顯示「正在偵錯」提示）。只用來輸入文字，<b>不讀取或外傳任何網頁資料</b>，也不會用在決行、送出、退回或憑證簽章視窗。</td></tr>
+        <tr><td>網站存取（<code>host_permissions</code>）</td><td>只限高雄市學校公文整合系統與高雄市學校網站管理後台，用來在這兩個系統顯示小幫手按鈕、填入資料；僅於本擴充功能權限清單所示之高雄市官方公文與校網網域運作，不存取您瀏覽的其他網站。</td></tr>
       </tbody>
     </table></div>
     <p><b>自選存檔資料夾</b>（選用）：使用 Chrome 內建的資料夾選擇器，不需要另外宣告權限。您親自選一個資料夾並按「每次造訪時允許」後，擴充功能只能寫入那一個資料夾，無法存取電腦其他位置；授權只存在本機 IndexedDB，隨時可在「⚙ 我的設定」按「清除」或從瀏覽器網站權限撤銷。</p>
@@ -135,7 +135,7 @@
     <h2>English Summary</h2>
     <ul>
       <li><b>Local-only processing.</b> "公文自動填入小幫手（高雄市學校公文系統）" runs entirely inside the user's browser. It does not upload, collect, store on any server, or sell official documents, attachments, or personal data. There is no developer backend and no external AI. It never reads, stores, transmits, or fills in citizen digital certificate PINs or passwords.</li>
-      <li><b>Permissions.</b> <code>storage</code>: keep the user's settings and templates locally. <code>downloads</code>: save documents and attachments with readable file names. <code>debugger</code>: the Kaohsiung document editor is an SVG canvas that ordinary scripts cannot type into, so only after the user explicitly clicks a fill-in action is the debugger briefly attached to that editor tab (<code>dmedu.kcg.gov.tw/tdym/oa/</code>) to simulate keyboard input, then detached immediately; it never reads or sends page data. Host access is limited to <code>https://dmedu.kcg.gov.tw/*</code> and <code>https://schoolmgn.kh.edu.tw/*</code>.</li>
+      <li><b>Permissions.</b> <code>storage</code>: keep the user's settings and templates locally. <code>downloads</code>: save documents and attachments with readable file names. <code>debugger</code>: the Kaohsiung document editor is an SVG canvas that ordinary scripts cannot type into, so only after the user explicitly clicks a fill-in action is the debugger briefly attached to that editor tab of the Kaohsiung City school official document system to simulate keyboard input, then detached immediately; it never reads or sends page data. Host access is limited to the Kaohsiung City school official document system and the Kaohsiung City school website management backend, i.e. the official Kaohsiung City domains declared in the extension manifest.</li>
       <li><b>No tracking, ads, or data sale.</b> No analytics, telemetry, advertising, third-party login, or remote code. User data is used only for the user-initiated features and complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.</li>
       <li><b>Deletion.</b> All data lives in local browser storage and is deleted when the extension is removed or its data is cleared. Users can export a settings backup from the options page at any time.</li>
       <li><b>Contact.</b> <a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a> · Last updated: 2026-12-31.</li>
