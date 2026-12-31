@@ -1,7 +1,7 @@
 {
-  "enabled": false,
+  "enabled": true,
   "title": "高雄版已上架 Chrome 線上應用程式商店",
-  "message": "改裝商店版後可自動更新，不用再手動下載解壓縮！換裝前記得先在設定頁「匯出備份設定」，移除舊離線版後安裝商店版，再匯入設定即可。",
-  "storeUrl": "",
+  "message": "改裝商店版後可自動更新，不用再手動下載解壓縮！換裝 3 步：先在設定頁按「⬇ 匯出設定檔」備份 → 移除舊離線版、改裝商店版 → 在新版按「⬆ 匯入設定檔」還原。",
+  "storeUrl": "https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij",
   "dismissKey": "kcg-store-v1"
 }

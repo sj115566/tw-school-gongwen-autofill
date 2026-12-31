@@ -50,11 +50,13 @@ async function run() {
 
   const staticJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'kcg', 'store-notice.json'), 'utf8'));
   const pagesYml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'kcg-pages.yml'), 'utf8');
-  check('docs/kcg/store-notice.json 預設 enabled:false、含備份提醒，且 kcg-pages.yml 會部署至 _site/store-notice.json',
-    staticJson.enabled === false &&
+  check('docs/kcg/store-notice.json 已過審啟用（enabled:true、正式商店網址通過驗證）、含 3 步備份提醒，且 kcg-pages.yml 會部署至 _site/store-notice.json',
+    staticJson.enabled === true &&
     typeof staticJson.title === 'string' && staticJson.title.length > 0 &&
-    typeof staticJson.message === 'string' && staticJson.message.includes('匯出備份設定') &&
-    staticJson.storeUrl === '' &&
+    typeof staticJson.message === 'string' && staticJson.message.includes('匯出設定檔') && staticJson.message.includes('匯入設定檔') &&
+    staticJson.message.length <= 400 &&
+    staticJson.storeUrl === 'https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij' &&
+    noticeMod.validateNotice(staticJson) !== null &&
     staticJson.dismissKey === 'kcg-store-v1' &&
     pagesYml.includes('docs/kcg/store-notice.json') &&
     pagesYml.includes('_site/store-notice.json') &&

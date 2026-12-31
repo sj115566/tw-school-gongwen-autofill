@@ -1,7 +1,7 @@
 # 高雄版 Chrome 線上應用程式商店「上架後換裝通知」啟用與文案模板
 
-> ⚠️ **狀態提醒：本文件為「上架過審後啟用模板」，請勿在 Chrome 商店正式過審並取得公開安裝網址前提前對外公告！**
-> 目前 `docs/kcg/store-notice.json` 預設為 `"enabled": false`，離線版外掛完全不會顯示換裝通知。
+> ✅ **狀態（2027-01-01）：Chrome 商店版 `2.0.1-kcg.1` 已過審上架**，正式網址 <https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij>（擴充功能 ID `mficijjinoegmhfnllpgblgacbfcngij`）。
+> `docs/kcg/store-notice.json` 已改為 `"enabled": true` 並填入正式網址；要暫停通知時改回 `false` 再 push 即可。
 
 ---
 
@@ -14,8 +14,8 @@
    {
      "enabled": true,
      "title": "高雄版已上架 Chrome 線上應用程式商店",
-     "message": "改裝商店版後可自動更新，不用再手動下載解壓縮！換裝前記得先在設定頁「匯出備份設定」，移除舊離線版後安裝商店版，再匯入設定即可。",
-     "storeUrl": "https://chromewebstore.google.com/detail/<填入正式ID>",
+     "message": "改裝商店版後可自動更新，不用再手動下載解壓縮！換裝 3 步：先在設定頁按「⬇ 匯出設定檔」備份 → 移除舊離線版、改裝商店版 → 在新版按「⬆ 匯入設定檔」還原。",
+     "storeUrl": "https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij",
      "dismissKey": "kcg-store-v1"
    }
    ```
@@ -35,7 +35,7 @@
 ```markdown
 > 🎉 **高雄版已正式上架 Chrome 線上應用程式商店！**
 > 建議所有老師改裝商店版，日後會自動更新，不用再手動下載解壓縮：
-> 👉 **[前往 Chrome 線上應用程式商店安裝](https://chromewebstore.google.com/detail/<填入正式ID>)**
+> 👉 **[前往 Chrome 線上應用程式商店安裝](https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij)**
 >
 > **離線版換裝商店版 3 步驟（保留所有範本與檔號）**：
 > 1. 打開原本離線版的「⚙ 我的設定」→ 點「**⬇ 匯出設定檔**」先存好 `.json` 備份。
@@ -48,7 +48,7 @@
 ```markdown
 ## 🏪 立即安裝（推薦：Chrome 線上應用程式商店）
 
-- 👉 **[前往 Chrome 線上應用程式商店安裝高雄版](https://chromewebstore.google.com/detail/<填入正式ID>)**（安裝後自動更新，免開開發人員模式）
+- 👉 **[前往 Chrome 線上應用程式商店安裝高雄版](https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij)**（安裝後自動更新，免開開發人員模式）
 - 原本使用 GitHub 離線版的老師，換裝只需 3 步驟：
   1. 先在原本離線版「⚙ 我的設定」按「**⬇ 匯出設定檔**」備份。
   2. 移除舊離線版，改裝 Chrome 商店版。
@@ -67,7 +67,7 @@
 各位老師好～
 「公文自動填入小幫手（高雄市學校公文系統）」已經上架 Chrome 線上應用程式商店囉！
 改裝商店版之後會自動更新，不用再手動下載解壓縮、也不用開開發人員模式：
-https://chromewebstore.google.com/detail/<填入正式ID>
+https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij
 
 原本有裝離線版的老師，換裝 3 步驟就能保留原本全部範本和檔號：
 ① 先在原本外掛「⚙ 我的設定」按「⬇ 匯出設定檔」備份

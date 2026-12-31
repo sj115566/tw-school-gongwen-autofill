@@ -11,9 +11,8 @@
 > [!NOTE]
 > 這是教師自行開發的輔助工具，**不是**高雄市政府教育局或公文系統廠商的官方產品。對接**高雄市學校公文整合系統**與**高雄市學校網站管理後台（SWeb）**，僅於擴充功能權限清單所示的高雄市官方公文與校網網域運作。
 
-<!-- STORE_URL：商店上架後，把下面「前往 Chrome 線上應用程式商店安裝」的 href 換成正式網址 https://chromewebstore.google.com/detail/<擴充功能ID>（docs/kcg/install.html 也有一處同名標記） -->
 <p align="center">
-  <a href="https://chromewebstore.google.com/search/%E5%85%AC%E6%96%87%E8%87%AA%E5%8B%95%E5%A1%AB%E5%85%A5%E5%B0%8F%E5%B9%AB%E6%89%8B"><strong>🏪 前往 Chrome 線上應用程式商店安裝</strong></a>
+  <a href="https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij"><strong>🏪 前往 Chrome 線上應用程式商店安裝</strong></a>
   ・
   <a href="https://sj115566.github.io/tw-school-gongwen-autofill/install.html"><strong>📖 安裝與第一次設定</strong></a>
   ・
@@ -58,9 +57,22 @@
 
 詳見 [隱私權政策](https://sj115566.github.io/tw-school-gongwen-autofill/privacy.html) 與 [SECURITY.md](SECURITY.md)。
 
-## 🔄 更新
+## 🔄 安裝與更新
+
+**目前版本：`2.0.1-kcg.1`（Chrome 線上應用程式商店版）**，安裝網址：<https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij>
 
 商店版由 Chrome **在背景自動更新**，不用自己下載；也可以在「⚙ 我的設定」點「🔄 檢查更新」。
+
+### 以前裝過離線版（GitHub 下載的 zip）？換裝 3 步驟
+
+離線版和商店版在 Chrome 裡是兩個不同的擴充功能，設定不會自動搬過去。照下面做，範本和檔號都不會不見：
+
+1. **匯出備份**：在舊版「⚙ 我的設定」按「⬇ 匯出設定檔」，把 `.json` 存到桌面等找得到的地方。
+2. **移除舊版、改裝商店版**：到 `chrome://extensions` 移除舊的小幫手，再從[商店頁](https://chromewebstore.google.com/detail/mficijjinoegmhfnllpgblgacbfcngij)按「加到 Chrome」。
+3. **匯入還原**：在新版「⚙ 我的設定」按「⬆ 匯入設定檔」選剛剛的 `.json`，再按「💾 儲存並套用」。
+
+> [!IMPORTANT]
+> 一定要**先匯出再移除**，順序反過來設定就救不回來了。有設定「💾 存檔資料夾」的話，換裝後要重新選一次資料夾並按「每次造訪時允許」。詳見[說明站：從離線版換成商店版](https://sj115566.github.io/tw-school-gongwen-autofill/install.html#migrate)。
 
 ## 🛠 開發者
 
