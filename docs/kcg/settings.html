@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>設定、範本與備份｜公文自動填入小幫手・高雄市學校版</title>
+<meta name="description" content="我的設定：處室職稱、擬辦範本與檔號、會辦核稿意見、存檔資料夾，以及匯出匯入設定檔備份還原。">
+<link rel="canonical" href="https://sj115566.github.io/tw-school-gongwen-autofill/settings.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="設定、範本與備份｜公文自動填入小幫手・高雄市學校版">
+<meta property="og:description" content="我的設定：處室職稱、擬辦範本與檔號、會辦核稿意見、存檔資料夾，以及匯出匯入設定檔備份還原。">
+<meta property="og:url" content="https://sj115566.github.io/tw-school-gongwen-autofill/settings.html">
+<meta property="og:image" content="https://sj115566.github.io/tw-school-gongwen-autofill/icon128.png">
+<link rel="icon" type="image/png" href="icon128.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+<!-- 說明站頁面：直接編輯本檔即可（共用樣式在 site.css），push 到 feat/kaohsiung 後由 .github/workflows/kcg-pages.yml 發布。 -->
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="topbar"><div class="in">
+  <a class="brand" href="./"><img src="icon128.png" alt="" width="30" height="30"><span>公文自動填入小幫手<small>高雄市學校版・說明站</small></span></a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav">☰ 選單</button>
+  <nav class="topnav" id="topnav" aria-label="說明站導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">安裝</a>
+    <a href="guide.html">日常操作</a>
+    <a href="settings.html" aria-current="page">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權</a>
+    <a href="simulator/">練習場</a>
+  </nav>
+</div></header>
+<main id="main">
+  <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="./">首頁</a></li><li aria-current="page">設定、範本與備份</li></ol></nav>
+  <h1>設定、範本與備份</h1>
+  <p class="lede">所有設定都在「<b>⚙ 我的設定</b>」頁（點工具列上的小幫手圖示就能打開），只存在您自己的瀏覽器裡。換電腦、重新安裝或分享給同事，都靠「匯出／匯入設定檔」。</p>
+  <nav class="toc" aria-label="本頁目錄"><b>本頁目錄：</b><a href="#first">第一次設定</a><a href="#templates">擬辦範本與檔號</a><a href="#opinions">會辦／核稿意見</a><a href="#folder">存檔資料夾與命名</a><a href="#backup">備份與還原</a><a href="#remove">移除與清除</a></nav>
+
+  <h2 id="first">第一次設定</h2>
+  <ol class="steps">
+    <li><span class="st-t">我是誰</span>選處室、填職稱（要跟校網「發布者」選單上的名稱一樣）。高雄的 SWeb 校網<b>不用填網址</b>。</li>
+    <li><span class="st-t">我的檔號</span>從高雄市分類表選，或用「高雄市學校公文檔號速查」搜尋。排第一個的是預設。</li>
+    <li><span class="st-t">我的擬辦範本</span>先改內建的建議範本，或套用下面的角色範例。</li>
+    <li><span class="st-t">儲存並套用</span>按最下面的「<b class="k">💾 儲存並套用</b>」，回公文系統按 <kbd>F5</kbd> 就生效。</li>
+  </ol>
+  <figure class="shot"><img src="install/opt-1-first.png" alt="我的設定頁與導覽說明的第一步" loading="lazy" width="1100" height="720"><figcaption>「⚙ 我的設定」頁，右側導覽會說明每一格要填什麼。</figcaption></figure>
+
+  <h2 id="templates">擬辦範本與檔號</h2>
+  <div class="tw"><table>
+    <thead><tr><th>功能</th><th>說明</th></tr></thead>
+    <tbody>
+      <tr><td>一鍵角色範例</td><td>內建 <b>5 位組長</b>（資訊、教學、生教、事務、輔導）與 <b>6 位處室主任</b>（教務、學務、總務、輔導、人事、會計）去識別化範例，套用後再改成自己的內容。</td></tr>
+      <tr><td>範本變數</td><td><code>{活動}</code> <code>{時間}</code> 帶入來文內容；<code>{今日}</code> <code>{民國年}</code> 帶入今天日期；抓不到就保留原字。</td></tr>
+      <tr><td>多層次項次</td><td>範本裡打「一、」「（一）」「1.」等編號，簽辦時會自動分層（最多八層）。</td></tr>
+      <tr><td>會辦對象</td><td>範本可設定會辦主任與「分會／順會」，搭配送陳/會自動排會辦。</td></tr>
+      <tr><td>檔號速查</td><td>內建 <b>167 項</b>高雄市學校常用檔號（0～9 大類），可搜尋關鍵字或分類號一鍵加入。</td></tr>
+      <tr><td>關鍵字推薦</td><td>純本機比對公文主旨關鍵字，簽辦時自動標出最可能用到的範本。</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="opinions">會辦／核稿意見</h2>
+  <p>在 <span class="path"><b>⚙ 我的設定</b><i>›</i><b>我的會辦／核稿意見</b></span> 分「會辦」「核稿」兩組，可改、可刪、可加；啟用後紫色 <code>✍ 核稿／會辦</code> 選單只顯示這一區，不和擬辦範本混在一起。套用處室主任範例時，意見也放在這裡，不會換掉您的擬辦範本。</p>
+
+  <h2 id="folder">存檔資料夾與分類命名</h2>
+  <ul>
+    <li><b>資料夾命名</b>：存檔的資料夾名稱可選「文號在前」或「發文日期在前」，主旨可選精簡或完整。</li>
+    <li><b>自選存檔資料夾（選用）</b>：在 <span class="path"><b>⚙ 我的設定</b><i>›</i><b>💾 存檔資料夾</b></span> 按「📁 選擇存檔資料夾」。之後存檔會直接放進「<b>所選資料夾／年月／資料夾名稱／</b>」，不經過 Chrome 下載，也不會改到您的下載設定。</li>
+  </ul>
+  <div class="cal warn">
+    <div class="lab">⚠ 權限視窗請按「每次造訪時允許」</div>
+    <p>如果按的是「這次允許」，只要關掉「⚙ 我的設定」分頁，權限就會失效。狀態變成「需要重新允許」時，按「🔓 重新允許」並選「<b>每次造訪時允許</b>」。示意圖請看<a href="install.html#savedir">安裝 › 存檔資料夾</a>。</p>
+  </div>
+  <p class="muted">還沒允許、資料夾被移走或寫入失敗時，存檔會自動改走 Chrome 一般下載並在公文清單上說明原因，不會漏存。想恢復一般下載，按「清除」即可。</p>
+
+  <h2 id="backup">備份與還原（匯出／匯入設定檔）</h2>
+  <ol class="steps">
+    <li><span class="st-t">⬇ 匯出設定檔</span>在「⚙ 我的設定」按「<b class="k">⬇ 匯出設定檔</b>」，會存成一個 <code>.json</code> 檔。要給<b>自己</b>備份時，請勾選「匯出含我的轉寄群組信箱」；要<b>分享同事</b>時建議不勾，信箱就不會外流。</li>
+    <li><span class="st-t">⬆ 匯入設定檔</span>在新電腦或新安裝的小幫手按「<b class="k">⬆ 匯入設定檔</b>」，選剛才的 <code>.json</code>。</li>
+    <li><span class="st-t">💾 儲存並套用</span>匯入後一定要按「<b class="k">💾 儲存並套用</b>」才會生效。</li>
+  </ol>
+  <div class="cal note">
+    <div class="lab">ℹ 什麼不會被帶走？</div>
+    <p>「自選存檔資料夾」的授權只屬於這一台電腦的這一份小幫手，換電腦或重新安裝後要重新選一次資料夾、按「每次造訪時允許」。</p>
+  </div>
+
+  <h2 id="remove">移除與清除</h2>
+  <ul>
+    <li><b>暫時不想看到按鈕</b>：點公文清單上方的「🙈 隱藏」，或到 <code>chrome://extensions</code> 把小幫手的開關關掉。</li>
+    <li><b>完全移除</b>：在工具列的小幫手圖示上按右鍵 →「從 Chrome 中移除」（或到 <code>chrome://extensions</code> 按「移除」）。<b>移除會一併刪除設定</b>，想保留請先匯出設定檔。</li>
+    <li><b>統計歸零</b>：「本月省 X 分」統計可在設定頁查看明細與歸零。</li>
+  </ul>
+  <nav class="pager" aria-label="上下頁">
+    <a class="prev" href="guide.html"><small>← 上一頁</small>日常公文操作</a>
+    <a class="next" href="faq.html"><small>下一頁 →</small>常見問題 FAQ</a>
+  </nav>
+</main>
+<footer class="site"><div class="in">
+  <nav aria-label="頁尾導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">從商店安裝</a>
+    <a href="guide.html">日常公文操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權政策</a>
+    <a href="simulator/">線上練習場</a>
+    <a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">問題回報</a>
+  </nav>
+  <p>本工具改編自阿凱老師的開源專案（桃園版），由高雄版維護者獨立維護，採 <a href="https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/LICENSE">MIT 授權</a>；<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。</p>
+  <p>本站截圖皆為本機模擬環境的虛構資料。</p>
+</div></footer>
+</body>
+</html>

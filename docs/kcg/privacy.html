@@ -3,65 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>隱私權政策｜公文自動填入小幫手（高雄市學校公文系統）</title>
-<meta name="description" content="公文自動填入小幫手（高雄市學校公文系統）隱私權政策：全程本機執行、零個資上傳、零追蹤、不讀 PIN 碼，以及每個權限的用途。">
+<title>隱私權政策｜公文自動填入小幫手・高雄市學校版</title>
+<meta name="description" content="公文自動填入小幫手（高雄市學校公文系統）隱私權政策：零個資上傳、零追蹤、不讀 PIN 碼，以及每個權限的用途。">
 <link rel="canonical" href="https://sj115566.github.io/tw-school-gongwen-autofill/privacy.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="隱私權政策｜公文自動填入小幫手・高雄市學校版">
+<meta property="og:description" content="公文自動填入小幫手（高雄市學校公文系統）隱私權政策：零個資上傳、零追蹤、不讀 PIN 碼，以及每個權限的用途。">
+<meta property="og:url" content="https://sj115566.github.io/tw-school-gongwen-autofill/privacy.html">
+<meta property="og:image" content="https://sj115566.github.io/tw-school-gongwen-autofill/icon128.png">
 <link rel="icon" type="image/png" href="icon128.png">
-<!-- 獨立隱私權政策頁：樣式全部內嵌、不依賴其他頁面，供 Chrome 線上應用程式商店送審填寫網址使用。 -->
-<style>
-  :root { --bg:#f7f9f8; --surface:#fff; --surface-2:#f0f4f2; --text:#1f2933; --text-soft:#4b5862; --border:#dbe3df;
-    --accent:#1f6f43; --accent-soft:#e7f2ec; --note:#2f5f8a; --note-soft:#e9f1f8; --ok:#1f6f43; --ok-soft:#e7f2ec; color-scheme: light; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#111714; --surface:#18201c; --surface-2:#1f2a24; --text:#e6eee9; --text-soft:#b3c1b9; --border:#2d3a33;
-      --accent:#7cc897; --accent-soft:#1c3226; --note:#8fb8e0; --note-soft:#18242f; --ok:#7cc897; --ok-soft:#1c3226; color-scheme: dark; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.8 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
-  a { color: var(--accent); text-underline-offset: 3px; }
-  :focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
-  code { font-family: Consolas, "SF Mono", "Courier New", monospace; font-size: .9em; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 0 6px; }
-  header.top { background: var(--accent); color: #fff; }
-  header.top .in { max-width: 880px; margin: 0 auto; padding: 14px 20px; font-weight: 700; line-height: 1.4; }
-  header.top small { display: block; font-weight: 400; opacity: .9; font-size: 13.5px; }
-  @media (prefers-color-scheme: dark) { header.top { background: #17573a; } }
-  main { max-width: 880px; margin: 0 auto; padding: 8px 20px 48px; }
-  h1 { font-size: clamp(26px, 4.2vw, 34px); line-height: 1.4; margin: 22px 0 8px; }
-  .lede { font-size: 18px; color: var(--text-soft); margin: 0 0 12px; }
-  ul, ol { padding-left: 1.5em; margin: 8px 0; }
-  li { margin: 4px 0; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
-  .chips li { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14.5px; color: var(--text-soft); margin: 0; }
-  .chips li.on { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent); font-weight: 700; }
-  .cal { border: 1px solid var(--border); border-left: 6px solid var(--note); background: var(--note-soft); border-radius: 10px; padding: 10px 16px; margin: 14px 0; }
-  .cal.ok { border-left-color: var(--ok); background: var(--ok-soft); }
-  .cal .lab { font-weight: 700; color: var(--ok); font-size: 15px; }
-  .cal p { margin: 4px 0; }
-  .toc { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px; margin: 14px 0; font-size: 15.5px; }
-  .toc a { margin-right: 10px; display: inline-block; }
-  section.box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 4px 22px 16px; margin: 16px 0; }
-  section.box h2 { font-size: 20px; line-height: 1.4; color: var(--accent); margin: 16px 0 8px; }
-  .muted { color: var(--text-soft); }
-  .tw { overflow-x: auto; margin: 12px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-  .tw table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
-  .tw th, .tw td { border-bottom: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
-  .tw tr:last-child td { border-bottom: 0; }
-  .tw th { background: var(--surface-2); white-space: nowrap; }
-  .tw td:first-child { overflow-wrap: normal; min-width: 6.5em; }
-  .tw td:first-child code { white-space: nowrap; }
-  @media (max-width: 560px) {
-    .tw.stack thead { display: none; }
-    .tw.stack tr, .tw.stack td { display: block; }
-    .tw.stack td:first-child { border-bottom: 0; padding-bottom: 0; font-weight: 700; }
-  }
-  footer { border-top: 1px solid var(--border); background: var(--surface); color: var(--text-soft); font-size: 14.5px; }
-  footer .in { max-width: 880px; margin: 0 auto; padding: 18px 20px 26px; }
-  footer p { margin: 4px 0; }
-  @media print { header.top { background: none; color: var(--text); } section.box { break-inside: avoid; } }
-</style>
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+<!-- 說明站頁面：直接編輯本檔即可（共用樣式在 site.css），push 到 feat/kaohsiung 後由 .github/workflows/kcg-pages.yml 發布。 -->
 </head>
 <body>
-<header class="top"><div class="in">公文自動填入小幫手（高雄市學校公文系統）<small>Privacy Policy・隱私權政策</small></div></header>
-<main>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="topbar"><div class="in">
+  <a class="brand" href="./"><img src="icon128.png" alt="" width="30" height="30"><span>公文自動填入小幫手<small>高雄市學校版・說明站</small></span></a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav">☰ 選單</button>
+  <nav class="topnav" id="topnav" aria-label="說明站導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">安裝</a>
+    <a href="guide.html">日常操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html" aria-current="page">隱私權</a>
+    <a href="simulator/">練習場</a>
+  </nav>
+</div></header>
+<main id="main">
+  <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="./">首頁</a></li><li aria-current="page">隱私權政策</li></ol></nav>
   <h1>隱私權政策</h1>
   <p class="lede">適用對象：Chrome 線上應用程式商店上架的擴充功能「<b>公文自動填入小幫手（高雄市學校公文系統）</b>」。</p>
   <ul class="chips"><li>更新日期：2026-12-31</li><li class="chip on">全程本機執行</li><li class="chip on">零個資上傳</li><li class="chip on">零追蹤・零廣告</li><li class="chip on">不讀 PIN 碼</li></ul>
@@ -141,10 +112,24 @@
       <li><b>Contact.</b> <a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a> · Last updated: 2026-12-31.</li>
     </ul>
   </section>
+  <nav class="pager" aria-label="上下頁">
+    <a class="prev" href="faq.html"><small>← 上一頁</small>常見問題 FAQ</a>
+    <a class="next" href="simulator/"><small>下一步 →</small>到線上練習場試按</a>
+  </nav>
 </main>
-<footer><div class="in">
-  <p>開源專案：<a href="https://github.com/sj115566/tw-school-gongwen-autofill">sj115566/tw-school-gongwen-autofill</a>｜問題回報：<a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">GitHub Issues</a>｜聯絡信箱：<a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a></p>
-  <p>本工具改編自阿凱老師的開源專案（桃園版），採 MIT 授權；不是高雄市政府教育局或公文系統廠商的官方產品。</p>
+<footer class="site"><div class="in">
+  <nav aria-label="頁尾導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">從商店安裝</a>
+    <a href="guide.html">日常公文操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權政策</a>
+    <a href="simulator/">線上練習場</a>
+    <a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">問題回報</a>
+  </nav>
+  <p>本工具改編自阿凱老師的開源專案（桃園版），由高雄版維護者獨立維護，採 <a href="https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/LICENSE">MIT 授權</a>；<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。</p>
+  <p>本站截圖皆為本機模擬環境的虛構資料。</p>
 </div></footer>
 </body>
 </html>

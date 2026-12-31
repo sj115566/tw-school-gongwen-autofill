@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日常公文操作｜公文自動填入小幫手・高雄市學校版</title>
+<meta name="description" content="一鍵簽辦、核稿會辦意見、批核與批次存查、送校網公告（公文 zip 拖入與附件預覽）、存檔轉寄與加入 Google 日曆。">
+<link rel="canonical" href="https://sj115566.github.io/tw-school-gongwen-autofill/guide.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="日常公文操作｜公文自動填入小幫手・高雄市學校版">
+<meta property="og:description" content="一鍵簽辦、核稿會辦意見、批核與批次存查、送校網公告（公文 zip 拖入與附件預覽）、存檔轉寄與加入 Google 日曆。">
+<meta property="og:url" content="https://sj115566.github.io/tw-school-gongwen-autofill/guide.html">
+<meta property="og:image" content="https://sj115566.github.io/tw-school-gongwen-autofill/icon128.png">
+<link rel="icon" type="image/png" href="icon128.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+<!-- 說明站頁面：直接編輯本檔即可（共用樣式在 site.css），push 到 feat/kaohsiung 後由 .github/workflows/kcg-pages.yml 發布。 -->
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="topbar"><div class="in">
+  <a class="brand" href="./"><img src="icon128.png" alt="" width="30" height="30"><span>公文自動填入小幫手<small>高雄市學校版・說明站</small></span></a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav">☰ 選單</button>
+  <nav class="topnav" id="topnav" aria-label="說明站導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">安裝</a>
+    <a href="guide.html" aria-current="page">日常操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權</a>
+    <a href="simulator/">練習場</a>
+  </nav>
+</div></header>
+<main id="main">
+  <nav class="crumbs" aria-label="麵包屑"><ol><li><a href="./">首頁</a></li><li aria-current="page">日常公文操作</li></ol></nav>
+  <h1>日常公文操作</h1>
+  <p class="lede">小幫手的按鈕都在高雄市公文系統的公文清單上。每一節都照「去哪裡按 → 會發生什麼 → 小幫手<b>不會</b>做的事」排好，找自己的角色看就好。</p>
+  <ul class="chips">
+    <li class="chip on">承辦</li><li class="chip on">主管／受會人</li><li class="chip on">結案歸檔</li><li class="chip on">校網公告</li>
+  </ul>
+  <nav class="toc" aria-label="本頁目錄"><b>本頁目錄：</b><a href="#sign">✍ 一鍵簽辦</a><a href="#review">✍ 核稿／會辦</a><a href="#close">👁 批核與 🗄 批次存查</a><a href="#sweb">📤 送校網</a><a href="#save">📥 存檔與 ✉ 轉寄</a><a href="#calendar">📅 加入日曆</a><a href="#tools">清單小工具</a></nav>
+
+  <div class="cal tip">
+    <div class="lab">🎮 想先練習？</div>
+    <p>每一節的操作都可以先到<a href="simulator/">線上練習場</a>用虛構公文試按，不會碰到真的公文系統。</p>
+  </div>
+
+  <h2 id="sign">✍ 承辦：一鍵簽辦</h2>
+  <p><b>去哪裡按</b>：<span class="path"><b>承辦中</b><i>›</i><b>公文那一列</b><i>›</i><b>✍ 簽辦</b></span>，選擬辦範本與檔號（系統會依主旨關鍵字標出最可能用到的範本）。</p>
+  <ol class="steps">
+    <li><span class="st-t">自動填好擬辦</span>打開公文編輯器，填好擬辦、決行層級與檔號。範本裡的 <code>{活動}</code> <code>{時間}</code> 會帶入來文內容，<code>{今日}</code> <code>{民國年}</code> 帶入今天日期，抓不到就保留原字。</li>
+    <li><span class="st-t">多層次擬辦</span>範本裡打「一、」「（一）」「1.」等編號，會依高雄編輯器的規則分項，並用工具列「增加／減少階層」排好層級（最多八層）。</li>
+    <li><span class="st-t">選用：自動排會辦</span>依範本設定的會辦對象，在「流程變更」自動加入。2 位以上依範本選<b>分會</b>（同時會，預設）或<b>順會</b>（照順序一位接一位）。</li>
+  </ol>
+  <figure class="shot"><img src="sign-multilevel.png" alt="一鍵簽辦：擬辦填成兩層編號" loading="lazy" width="1280" height="800"><figcaption>擬辦自動分成兩層編號（虛構資料）。</figcaption></figure>
+  <figure class="shot"><img src="auto-routing.png" alt="送陳/會自動排會辦流程" loading="lazy" width="1280" height="800"><figcaption>依範本自動加入會辦主任，停在流程頁等您按「送出」。</figcaption></figure>
+  <div class="cal warn">
+    <div class="lab">✋ 小幫手不會做的事</div>
+    <ul>
+      <li><b>不會自動送陳/會</b>：簽辦填完就停住，由您核對。</li>
+      <li><b>永遠不按「送出」</b>：自動排會辦後停在流程頁，由您親自確認送出。</li>
+      <li><b>找不到對象不亂加</b>：不確定是誰的會辦對象一律不加，並用紅框橫幅請您核對。</li>
+    </ul>
+  </div>
+  <p class="muted">擬辦範本、檔號與角色範例怎麼準備，請看<a href="settings.html#templates">設定與備份 › 擬辦範本與檔號</a>。</p>
+
+  <h2 id="review">✍ 主管與受會人：核稿／會辦意見</h2>
+  <p><b>去哪裡按</b>：<span class="path"><b>陳核案件</b><i>／</i><b>受會案件</b><i>›</i><b>紫色 ✍ 核稿／會辦</b></span>，從選單挑一句意見。</p>
+  <p><b>會發生什麼</b>：只打開公文並填好右上角「<b>我的意見</b>」，不動承辦人的擬辦本文。看完擬辦後，陳核案件您自己按「送陳/會」，受會案件您自己按「會畢」。</p>
+  <div class="cal warn">
+    <div class="lab">✋ 小幫手不會做的事</div>
+    <ul>
+      <li>從清單選意見<b>不會按任何送出鍵</b>。</li>
+      <li><b>絕不自動按「決行」</b>，<b>「退回」永遠禁止自動送出</b>。</li>
+    </ul>
+  </div>
+  <p class="muted">意見選單可以改成自己常用的話：<a href="settings.html#opinions">設定與備份 › 會辦／核稿意見</a>。</p>
+
+  <h2 id="close">👁 批核與 🗄 批次存查／歸檔</h2>
+  <p><b>想先看主管怎麼批</b>：在待結案清單每列按 <code>👁 批核</code>，直接彈窗看主管批核意見、決行紀錄與整條簽核流程，不用開公文；只讀取，不改任何狀態。</p>
+  <figure class="shot"><img src="approval-preview.png" alt="待結案的批核彈窗" loading="lazy" width="1280" height="860"><figcaption>👁 批核彈窗（虛構資料）。</figcaption></figure>
+  <p><b>想一次存查很多件</b>：按 <code>🗄 批次存查</code>（待歸檔清單是 <code>🗄 批次歸檔</code>，用同一個核對視窗）。</p>
+  <ol class="steps">
+    <li><span class="st-t">先讀出主管意見</span>「如擬／同意」標綠色，其他標黃色；待歸檔會顯示「未補簽」警示。</li>
+    <li><span class="st-t">勾選要處理的公文</span>可用關鍵字搜尋、<code>全選</code>（只勾篩選後看得到的列）、<code>只勾「如擬」</code>、<code>取消全選</code>。</li>
+    <li><span class="st-t">逐件核對後存查</span>逐件進存查確認頁，核對<b>文號與年度、分類號、案次號、保存年限</b>四個欄位。</li>
+    <li><span class="st-t">確認真的存好了</span>每件存完都會向系統查詢確實已存查才算完成。</li>
+  </ol>
+  <figure class="shot"><img src="batch-close.png" alt="批次存查核對視窗" loading="lazy" width="1280" height="860"><figcaption>批次存查核對視窗：預設全部不勾選（虛構資料）。</figcaption></figure>
+  <div class="cal warn">
+    <div class="lab">✋ 安全優先</div>
+    <ul>
+      <li><b>核對視窗預設全部不勾選</b>，要處理哪幾件由您決定。</li>
+      <li><code>只勾「如擬」</code> 只勾整句同意的批示；<b>帶條件、否定或「主任未補簽」的都不會被勾</b>。</li>
+      <li>任何一欄空白、文號不符，或存完查不到已存查，都會<b>立刻暫停</b>（黃色橫幅），等您確認後再按「▶ 繼續」。</li>
+    </ul>
+  </div>
+
+  <h2 id="sweb">📤 校網公告：送校網</h2>
+  <p><b>去哪裡按</b>：在公文清單點 <code>📤 送校網</code>。小幫手經「高雄市教育局資訊服務入口」單一簽入轉進 SWeb，到「新增公告」頁帶入<b>標題、有效期限、無障礙內文與附件</b>。</p>
+  <ol class="steps">
+    <li><span class="st-t">登入資訊服務入口</span>跳出登入頁時先登入，進入貴校管理頁的「新增公告」，剛才帶過來的公文資料會自動保留並帶入。</li>
+    <li><span class="st-t">核對右邊的公告面板</span>活動或報名日期已過時會先提醒；附件會從公文「附件」欄與 PDF 前兩頁辨識真實標題，避開會被無障礙檢測退件的「附件1」。</li>
+    <li><span class="st-t">附件先點開確認</span>每個附檔旁按 <code>👁 開啟</code>：PDF、圖片、txt／csv 另開分頁預覽；Word／Excel 會下載一份讓您用電腦打開。只是查看，不會上傳或送出。</li>
+    <li><span class="st-t">您自己按「確定」</span>表單填完後交由您核對畫面，確認無誤再由您本人按下。</li>
+  </ol>
+  <div class="cal tip">
+    <div class="lab">📦 手上只有公文 zip？</div>
+    <p>例如同事轉寄來的壓縮檔，不用先解壓縮：直接拖到公告面板的虛線框（或點虛線框選 <code>.zip</code>），本文 PDF 和附件會自動解開帶入。</p>
+    <ul>
+      <li>子資料夾會只取檔名，同名檔案自動加 (2)、(3)；<code>__MACOSX</code>、<code>.DS_Store</code>、<code>desktop.ini</code> 會略過。</li>
+      <li>有密碼的 zip、壓縮檔超過 50 MB、解開後超過 80 MB 或超過 50 個檔案時不會解開，請先自己解壓縮。</li>
+      <li>全程在您的電腦上解開，不上傳到任何地方，也不需要新增權限。</li>
+    </ul>
+  </div>
+  <div class="cal note">
+    <div class="lab">📝 Word／Excel 附件</div>
+    <p>高雄版沒有附自動轉檔元件。在 Word／Excel 按「檔案 → 另存新檔」：要讓人填寫的（報名表、調查表）存成 <b>ODT／ODS</b>，只給人看的存成 <b>PDF</b>，再按「🔄 改選已轉好的 PDF／ODT」換上去。</p>
+  </div>
+  <p class="muted">不是用 SWeb？按 <code>〈/〉複製無障礙 HTML</code> 或 <code>📋 複製內文</code>，可以貼到任何校網編輯器，都符合無障礙格式。</p>
+
+  <h2 id="save">📥 存檔與 ✉ 轉寄</h2>
+  <ul>
+    <li><b><code>📥 存檔</code></b>：依文號與主旨自動命名，下載本文與附件。資料夾名稱可在設定選擇文號在前或發文日期在前（精簡或完整主旨）。</li>
+    <li><b>自選存檔資料夾</b>：設定後存檔會直接放進「所選資料夾／年月／資料夾名稱／」，不逐檔跳視窗，同名檔案自動加 (2)、(3)。設定方式見<a href="settings.html#folder">設定與備份 › 存檔資料夾</a>。</li>
+    <li><b><code>✉ 轉寄</code></b>：在記憶體直接抓附件，不會塞滿下載資料夾；自動過濾操作手冊等干擾檔，自動標註【最速件】／【速件】；可設定常用轉寄群組，一鍵帶入 Gmail 收件人。</li>
+  </ul>
+
+  <h2 id="calendar">📅 加入 Google 日曆</h2>
+  <p>不需要任何 API：小幫手解析公文裡的活動日期與地點，一鍵開啟<b>預填好的 Google 日曆活動頁</b>，存不存由您決定。引用來文發文日（例如「依據○○ 115 年 12 月 24 日…號函辦理」）不會誤當成活動日期；整份公文只有發文日時不會產生錯誤草稿。</p>
+
+  <h2 id="tools">清單上的小工具</h2>
+  <ul>
+    <li><code>限辦日期</code> 紅、橘、黃三色到期提醒。</li>
+    <li><code>📋 複製清單</code>、<code>📋 複製文號＋主旨</code>。</li>
+    <li>窄螢幕 <code>▤ 精簡</code> 模式、<code>🙈 隱藏</code> 按鈕（暫時收起小幫手的按鈕）。</li>
+    <li>純本機的「本月省 X 分」統計膠囊，可查看明細與歸零。</li>
+  </ul>
+  <nav class="pager" aria-label="上下頁">
+    <a class="prev" href="install.html"><small>← 上一頁</small>從商店安裝與第一次設定</a>
+    <a class="next" href="settings.html"><small>下一頁 →</small>設定、範本與備份</a>
+  </nav>
+</main>
+<footer class="site"><div class="in">
+  <nav aria-label="頁尾導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">從商店安裝</a>
+    <a href="guide.html">日常公文操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權政策</a>
+    <a href="simulator/">線上練習場</a>
+    <a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">問題回報</a>
+  </nav>
+  <p>本工具改編自阿凱老師的開源專案（桃園版），由高雄版維護者獨立維護，採 <a href="https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/LICENSE">MIT 授權</a>；<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。</p>
+  <p>本站截圖皆為本機模擬環境的虛構資料。</p>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公文自動填入小幫手・高雄市學校版說明站</title>
+<meta name="description" content="給高雄市國中小行政人員的 Chrome 擴充功能說明站：安裝教學、日常公文操作、設定備份、常見問題、隱私權政策與線上練習場。">
+<link rel="canonical" href="https://sj115566.github.io/tw-school-gongwen-autofill/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="公文自動填入小幫手・高雄市學校版說明站">
+<meta property="og:description" content="給高雄市國中小行政人員的 Chrome 擴充功能說明站：安裝教學、日常公文操作、設定備份、常見問題、隱私權政策與線上練習場。">
+<meta property="og:url" content="https://sj115566.github.io/tw-school-gongwen-autofill/">
+<meta property="og:image" content="https://sj115566.github.io/tw-school-gongwen-autofill/icon128.png">
+<link rel="icon" type="image/png" href="icon128.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+<!-- 說明站頁面：直接編輯本檔即可（共用樣式在 site.css），push 到 feat/kaohsiung 後由 .github/workflows/kcg-pages.yml 發布。 -->
+</head>
+<body>
+<a class="skip" href="#main">跳到主要內容</a>
+<header class="topbar"><div class="in">
+  <a class="brand" href="./"><img src="icon128.png" alt="" width="30" height="30"><span>公文自動填入小幫手<small>高雄市學校版・說明站</small></span></a>
+  <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav">☰ 選單</button>
+  <nav class="topnav" id="topnav" aria-label="說明站導覽">
+    <a href="./" aria-current="page">首頁</a>
+    <a href="install.html">安裝</a>
+    <a href="guide.html">日常操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權</a>
+    <a href="simulator/">練習場</a>
+  </nav>
+</div></header>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="eyebrow">KAOHSIUNG SCHOOL EDITION</div>
+    <h1 id="hero-h">公文自動填入小幫手・高雄市學校版</h1>
+    <p class="lede">給高雄市國中小行政夥伴用的 Chrome 擴充功能。簽辦、填會辦意見、存查結案、發校網公告這些每天重複的步驟，按一下就幫您填好；<b>最後一步仍由您自己確認送出</b>。</p>
+    <ul class="chips">
+      <li class="chip on">對象：高雄市國中小行政人員</li>
+      <li>🔄 Chrome 商店版・自動更新</li>
+      <li>🔒 100% 本機運行</li>
+      <li>🔐 不碰自然人憑證 PIN 碼</li>
+      <li>✋ 不自動送出、決行、退回</li>
+      <li>💚 免費・開源（MIT）</li>
+    </ul>
+    <div class="cta">
+      <a class="btn primary" href="install.html#store">🏪 從 Chrome 線上應用程式商店安裝</a>
+      <a class="btn" href="simulator/">🎮 先去練習場試按</a>
+    </div>
+    <p class="muted" style="margin:10px 0 0">一鍵「加到 Chrome」・由 Chrome 自動更新。</p>
+  </section>
+
+  <div class="cal note">
+    <div class="lab">📌 先說明</div>
+    <p>這是教師自行開發的輔助工具，<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。對接<b>高雄市學校公文整合系統</b>與<b>高雄市學校網站管理後台（SWeb）</b>，僅於擴充功能權限清單所示的高雄市官方公文與校網網域運作。</p>
+  </div>
+
+  <h2 id="start">我現在要做什麼？</h2>
+  <div class="cards">
+    <a class="card" href="install.html">
+      <div class="ico" aria-hidden="true">🧩</div>
+      <h3>從商店安裝</h3>
+      <p>到 Chrome 線上應用程式商店按「加到 Chrome」，再做一次存檔資料夾授權就能開工。</p>
+      <span class="who">新手老師從這裡開始 →</span>
+    </a>
+    <a class="card" href="guide.html">
+      <div class="ico" aria-hidden="true">✍</div>
+      <h3>日常公文操作</h3>
+      <p>一鍵簽辦、核稿會辦、批次存查、送校網公告、存檔轉寄、加入日曆。</p>
+      <span class="who">承辦、主管、受會人 →</span>
+    </a>
+    <a class="card" href="settings.html">
+      <div class="ico" aria-hidden="true">⚙</div>
+      <h3>設定、範本與備份</h3>
+      <p>處室職稱、擬辦範本、檔號、存檔資料夾，以及匯出／匯入設定檔備份。</p>
+      <span class="who">第一次設定、換電腦 →</span>
+    </a>
+    <a class="card" href="faq.html">
+      <div class="ico" aria-hidden="true">❓</div>
+      <h3>常見問題</h3>
+      <p>權限提示、「正在偵錯」訊息、存檔又跳視窗、遇到問題怎麼回報。</p>
+      <span class="who">卡住了先看這裡 →</span>
+    </a>
+    <a class="card" href="privacy.html">
+      <div class="ico" aria-hidden="true">🔒</div>
+      <h3>隱私權政策</h3>
+      <p>會讀哪些資料、存在哪裡、每個權限做什麼用，以及怎麼刪除資料。</p>
+      <span class="who">零個資上傳・零追蹤 →</span>
+    </a>
+    <a class="card" href="simulator/">
+      <div class="ico" aria-hidden="true">🎮</div>
+      <h3>線上練習場</h3>
+      <p>免安裝，在模擬的公文系統、SWeb 校網與編輯器畫面用虛構公文闖關。</p>
+      <span class="who">上線前先練一次 →</span>
+    </a>
+  </div>
+
+  <h2 id="what">小幫手會幫我做什麼？</h2>
+  <div class="tw"><table>
+    <thead><tr><th>我想要…</th><th>在哪裡按</th><th>小幫手會幫我…</th></tr></thead>
+    <tbody>
+      <tr><td><a href="guide.html#sign">承辦收文，要寫擬辦</a></td><td><code>✍ 簽辦</code></td><td>打開編輯器，填好擬辦、決行層級、檔號</td></tr>
+      <tr><td><a href="guide.html#sign">擬辦完要排會辦處室</a></td><td>送陳/會（選用）</td><td>依範本把會辦主任加進流程，停在流程頁</td></tr>
+      <tr><td><a href="guide.html#review">我是主管或受會人，要填意見</a></td><td>紫色 <code>✍ 核稿／會辦</code></td><td>打開公文，只填「我的意見」</td></tr>
+      <tr><td><a href="guide.html#close">查主管怎麼批、流程跑到哪</a></td><td><code>👁 批核</code></td><td>不開公文就彈窗看批核意見與簽核流程</td></tr>
+      <tr><td><a href="guide.html#close">一次把一堆公文存查結案</a></td><td><code>🗄 批次存查</code></td><td>逐件核對欄位後存查，有異常就暫停</td></tr>
+      <tr><td><a href="guide.html#sweb">把公文發到學校網站公告</a></td><td><code>📤 送校網</code></td><td>帶入標題、期限、無障礙內文與附件</td></tr>
+      <tr><td><a href="guide.html#save">轉寄、存檔、排進行事曆</a></td><td><code>📥 存檔</code>／<code>✉ 轉寄</code>／<code>📅</code></td><td>自動命名存檔、整理轉寄、開好預填的日曆</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 id="look">介面一覽</h2>
+  <div class="shots">
+    <figure class="shot"><img src="sign-multilevel.png" alt="一鍵簽辦：擬辦填成兩層編號" loading="lazy" width="1280" height="800"><figcaption><b>① 一鍵簽辦</b>：擬辦、決行層級、檔號自動填好，支援多層次項次</figcaption></figure>
+    <figure class="shot"><img src="auto-routing.png" alt="送陳/會自動排會辦流程" loading="lazy" width="1280" height="800"><figcaption><b>② 自動排會辦</b>：依範本加入會辦主任，「送出」由您自己按</figcaption></figure>
+    <figure class="shot"><img src="approval-preview.png" alt="待結案的批核彈窗" loading="lazy" width="1280" height="860"><figcaption><b>③ 👁 批核</b>：不用開公文就能看主管意見與簽核流程</figcaption></figure>
+    <figure class="shot"><img src="batch-close.png" alt="批次存查核對視窗" loading="lazy" width="1280" height="860"><figcaption><b>④ 批次存查</b>：預設全不勾，「只勾如擬」不會勾到附帶意見的公文</figcaption></figure>
+  </div>
+  <p class="muted">圖中皆為本機模擬環境的虛構資料。</p>
+
+  <h2 id="promise">三個安全承諾</h2>
+  <div class="cal ok">
+    <div class="lab">✅ 小幫手一定做到</div>
+    <ul>
+      <li><b>純本機運行</b>：公文內容、附件與個人設定只存在您自己的瀏覽器，不傳到任何外部伺服器，也不接外部 AI。</li>
+      <li><b>不碰憑證與密碼</b>：不讀取、不儲存、不代填自然人憑證 PIN 碼或任何帳號密碼。</li>
+      <li><b>最後一步由您按</b>：簽辦停在流程頁由您按「送出」；不自動「決行」「退回」；送校網不自動按「確定」；批次核對視窗預設全不勾。</li>
+    </ul>
+  </div>
+
+  <h2 id="more">其他資源</h2>
+  <div class="cards">
+    <a class="card quiet" href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">
+      <div class="ico" aria-hidden="true">💬</div>
+      <h3>問題回報與建議</h3>
+      <p>到 GitHub Issues 留言。請先把截圖上的姓名、文號遮掉。</p>
+    </a>
+    <a class="card quiet" href="https://github.com/sj115566/tw-school-gongwen-autofill/tree/feat/kaohsiung">
+      <div class="ico" aria-hidden="true">🛠</div>
+      <h3>原始碼與開發者</h3>
+      <p>開源專案 MIT 授權，改編自阿凱老師的桃園版。</p>
+    </a>
+  </div>
+</main>
+<footer class="site"><div class="in">
+  <nav aria-label="頁尾導覽">
+    <a href="./">首頁</a>
+    <a href="install.html">從商店安裝</a>
+    <a href="guide.html">日常公文操作</a>
+    <a href="settings.html">設定與備份</a>
+    <a href="faq.html">常見問題</a>
+    <a href="privacy.html">隱私權政策</a>
+    <a href="simulator/">線上練習場</a>
+    <a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">問題回報</a>
+  </nav>
+  <p>本工具改編自阿凱老師的開源專案（桃園版），由高雄版維護者獨立維護，採 <a href="https://github.com/sj115566/tw-school-gongwen-autofill/blob/feat/kaohsiung/LICENSE">MIT 授權</a>；<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。</p>
+  <p>本站截圖皆為本機模擬環境的虛構資料。</p>
+</div></footer>
+</body>
+</html>
