@@ -64,7 +64,7 @@
 <main>
   <h1>隱私權政策</h1>
   <p class="lede">適用對象：Chrome 線上應用程式商店上架的擴充功能「<b>公文自動填入小幫手（高雄市學校公文系統）</b>」。</p>
-  <ul class="chips"><li>更新日期：2026-12-30</li><li class="chip on">全程本機執行</li><li class="chip on">零個資上傳</li><li class="chip on">零追蹤・零廣告</li><li class="chip on">不讀 PIN 碼</li></ul>
+  <ul class="chips"><li>更新日期：2026-12-31</li><li class="chip on">全程本機執行</li><li class="chip on">零個資上傳</li><li class="chip on">零追蹤・零廣告</li><li class="chip on">不讀 PIN 碼</li></ul>
 
   <div class="cal ok">
     <div class="lab">✅ 一句話說明</div>
@@ -105,10 +105,9 @@
     <ul>
       <li><b>無廣告、無分析追蹤</b>：不含任何廣告、使用者行為分析、遙測或第三方追蹤程式。</li>
       <li><b>無外部帳號登入</b>：不需要註冊或登入任何帳號；本擴充功能不經手您登入公文系統或資訊服務入口的帳密。</li>
-      <li><b>無遠端程式碼、無遠端通知</b>：所有程式都包在 Chrome 商店審核過的套件裡，更新只透過 Chrome 線上應用程式商店；商店版<b>不含</b>舊離線版的遠端換裝通知。</li>
+      <li><b>無遠端程式碼</b>：所有程式都包在 Chrome 線上應用程式商店審核過的套件裡，不會從網路下載或執行其他程式碼；更新只透過 Chrome 線上應用程式商店。</li>
       <li><b>遵守 Chrome Web Store 使用者資料政策（含 Limited Use）</b>：資料只用來提供您明確啟動的功能；不出售、不出租、不移轉或分享給第三方，也不用於廣告、個人化推薦、信用評估或 AI 模型訓練；任何人都無法檢視使用者資料。</li>
     </ul>
-    <p class="muted">註：只有過去從 GitHub 手動安裝的舊離線版，含有每天最多一次讀取公開靜態公告檔（<code>store-notice.json</code>，用來提醒換裝商店版）的單向檢查，不送出任何設定、公文或識別資料；商店版沒有這個功能。</p>
   </section>
 
   <section class="box" id="delete">
@@ -118,7 +117,7 @@
       <li><b>自動刪除</b>：從 Chrome 移除本擴充功能，或清除擴充功能資料時，這些設定與暫存資料會一併刪除。</li>
       <li><b>手動清除</b>：可隨時在「⚙ 我的設定」清除自選存檔資料夾或歸零本機統計。</li>
       <li><b>您自己的檔案</b>：已存到您電腦下載資料夾或自選資料夾的公文檔案，由您自行管理或刪除。</li>
-      <li><b>換裝前備份</b>：從舊離線版換裝商店版、或換電腦前，可在「⚙ 我的設定」按「⬇ 匯出設定檔」備份，再到新安裝的小幫手「⬆ 匯入設定檔」。匯出檔只存在您選的位置。</li>
+      <li><b>備份設定</b>：換電腦或重新安裝前，可在「⚙ 我的設定」按「⬇ 匯出設定檔」備份，再到新安裝的小幫手「⬆ 匯入設定檔」。匯出檔只存在您選的位置。</li>
     </ul>
   </section>
 
@@ -128,7 +127,7 @@
       <li><b>開發者聯絡信箱</b>：<a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a></li>
       <li><b>問題回報</b>：<a href="https://github.com/sj115566/tw-school-gongwen-autofill/issues">GitHub Issues</a>（公開，請勿附上真實公文或個資）；安全漏洞請用 GitHub Security Advisories 私密通報。</li>
       <li><b>專案資訊</b>：本工具是開源專案 <a href="https://github.com/sj115566/tw-school-gongwen-autofill">sj115566/tw-school-gongwen-autofill</a> 的高雄市學校版，改編自 <a href="https://github.com/cagoooo/tw-school-gongwen-autofill">cagoooo/tw-school-gongwen-autofill</a>（MIT 授權），<b>不是</b>高雄市政府教育局或公文系統廠商的官方產品。</li>
-      <li><b>更新日期</b>：2026-12-30。本政策若因功能、權限或網域調整而修訂，會在本頁更新日期，重大變更也會在 Releases 說明。</li>
+      <li><b>更新日期</b>：2026-12-31。本政策若因功能、權限或網域調整而修訂，會在本頁更新內容與日期。</li>
     </ul>
   </section>
 
@@ -139,7 +138,7 @@
       <li><b>Permissions.</b> <code>storage</code>: keep the user's settings and templates locally. <code>downloads</code>: save documents and attachments with readable file names. <code>debugger</code>: the Kaohsiung document editor is an SVG canvas that ordinary scripts cannot type into, so only after the user explicitly clicks a fill-in action is the debugger briefly attached to that editor tab (<code>dmedu.kcg.gov.tw/tdym/oa/</code>) to simulate keyboard input, then detached immediately; it never reads or sends page data. Host access is limited to <code>https://dmedu.kcg.gov.tw/*</code> and <code>https://schoolmgn.kh.edu.tw/*</code>.</li>
       <li><b>No tracking, ads, or data sale.</b> No analytics, telemetry, advertising, third-party login, or remote code. User data is used only for the user-initiated features and complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.</li>
       <li><b>Deletion.</b> All data lives in local browser storage and is deleted when the extension is removed or its data is cleared. Users can export a settings backup from the options page at any time.</li>
-      <li><b>Contact.</b> <a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a> · Last updated: 2026-12-30.</li>
+      <li><b>Contact.</b> <a href="mailto:yhli-assistant@muse.ai">yhli-assistant@muse.ai</a> · Last updated: 2026-12-31.</li>
     </ul>
   </section>
 </main>
