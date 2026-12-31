@@ -194,6 +194,29 @@ test('Google 日曆新增連結解析與群組全形逗號自動修正', () => {
 
   assert.strictEqual(P.buildCalendarUrl({ subject: '沒有任何日期的公文', paragraphs: {} }), null);
 
+  // 「依據○○115年12月24日…號函辦理」是來文的發文日，不是活動日期（2026-12-29 對照花蓮版時發現桃園也會誤抓）
+  const calOf = (texts, subject) => P.buildCalendarUrl({
+    date: '中華民國115年12月29日',
+    subject: subject || '檢送「測試研習」實施計畫1份，請查照。',
+    paragraphs: { 說明: texts.map((text) => ({ level: 1, text })) },
+  });
+  const event = '二、研習訂於116年1月21日上午9時至12時辦理。';
+  for (const ref of [
+    '一、依據測試部115年12月24日測教字第1150000001號函辦理。',
+    '一、復貴校115年12月24日測教字第1150000001號函。',
+    '一、本局115年12月24日測教字第1150000001號函諒達，請協助辦理。',
+    '一、依據測試部 115 年 12 月 24 日測教字第 1150000001 號函及本市研習計畫辦理。',
+  ]) {
+    const c = calOf([ref, event]);
+    assert.ok(c && c.url.includes('20270121T090000%2F20270121T120000'), ref + JSON.stringify(c));
+    assert.strictEqual(calOf([ref, '二、請鼓勵所屬參加。']), null, ref); // 只有發文日就不給日曆，免得帶錯
+  }
+  // 同一段裡前半句是來文、後半句才是活動日期，時間也要跟著留住
+  const sameLine = calOf(['依據測試部115年12月24日測教字第1150000001號函，研習訂於116年1月21日，上午9時至12時辦理。']);
+  assert.ok(sameLine && sameLine.url.includes('20270121T090000%2F20270121T120000'), JSON.stringify(sameLine));
+  // 主旨裡引用的來文日期一樣不算
+  assert.strictEqual(calOf(['請鼓勵所屬參加。'], '轉知測試部115年12月24日測教字第1150000001號函，請查照。'), null);
+
   assert.strictEqual(
     globalThis.GW_NORM_EMAIL_LIST('a@smes.tyc.edu.tw，b@smes.tyc.edu.tw；c@smes.tyc.edu.tw\n'),
     'a@smes.tyc.edu.tw, b@smes.tyc.edu.tw, c@smes.tyc.edu.tw'

@@ -67,7 +67,31 @@
     }
   } catch (e) { /* ignore */ }
 
-  const escHtml = (s) => String(s || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  function domEl(doc, tag, attrs, kids) {
+    const e = doc.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k === 'class') e.className = v;
+        else if (k === 'text') e.textContent = v;
+        else if (k === 'style') e.style.cssText = v;
+        else if (k === 'dataset' && typeof v === 'object') {
+          for (const [dk, dv] of Object.entries(v)) e.dataset[dk] = String(dv);
+        } else if (k === 'checked' || k === 'disabled' || k === 'type' || k === 'value' || k === 'id' || k === 'name' || k === 'placeholder' || k === 'title') {
+          e[k] = v;
+        } else {
+          e.setAttribute(k, v === true ? '' : String(v));
+        }
+      }
+    }
+    if (kids != null) {
+      for (const c of [].concat(kids)) {
+        if (c == null || c === false) continue;
+        e.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
+      }
+    }
+    return e;
+  }
 
   function toBase64(buf) {
     const bytes = new Uint8Array(buf);
@@ -311,35 +335,50 @@
     back.className = 'gw-modal-back';
     back.dataset.gwEsc = '1';
     const hasWarn = cands.some((c) => !!c.warn);
-    back.innerHTML = `<div class="gw-modal gw-batch-modal" role="dialog" aria-modal="true" aria-label="待歸檔公文批次歸檔核對">
-      <div class="gw-modal-h"><span>🗄 待歸檔・批次歸檔核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
-      <div class="gw-modal-b">
-        <div class="gw-batch-tip">為確保安全，下方名單<b>預設全部不勾選</b>！請核對主旨、送件時間${hasWarn ? '與<b>未補簽提示</b>' : ''}後再勾選，按下「送歸檔」會幫您同步勾選系統核取方塊並點擊高雄公文系統的「送歸檔」。</div>
-        <div class="gw-batch-tools">
-          <input type="search" id="gw-bm-search" class="gw-batch-search" placeholder="篩選文號、主旨、機關或狀態…" aria-label="篩選待歸檔清單">
-          <button type="button" class="gw-mbtn" id="gw-bm-all">全選（可見）</button>
-          <button type="button" class="gw-mbtn" id="gw-bm-none">取消全選</button>
-        </div>
-        <div id="gw-bm-list">${cands.map((c, i) => {
-          const pillCls = c.warn ? 'warn' : 'good';
-          const pillLabel = c.warn ? `⚠ ${c.warn}` : c.statusText;
-          const metaText = [c.agency, c.commitDate ? `送件 ${c.commitDate}` : ''].filter(Boolean).join('｜');
-          const hay = [c.docNo, c.subject, c.agency, c.statusText, c.warn, c.commitDate].join(' ').toLowerCase();
-          return `<label class="gw-batch-row" data-hay="${escHtml(hay)}">
-            <input type="checkbox" data-i="${i}">
-            <div class="gw-batch-info">
-              <div class="gw-batch-subj">${escHtml(c.docNo)}　${escHtml(c.subject || '（無主旨）')}<span class="gw-note-pill ${pillCls}">${escHtml(pillLabel)}</span></div>
-              ${metaText ? `<div class="gw-batch-meta">${escHtml(metaText)}</div>` : ''}
-            </div>
-          </label>`;
-        }).join('')}</div>
-      </div>
-      <div class="gw-modal-f">
-        <span id="gw-bm-count" style="margin-right:auto;font-size:13px;color:#475569;">已選 0 / ${cands.length} 件</span>
-        <button type="button" class="gw-mbtn" id="gw-bm-cancel">取消</button>
-        <button type="button" class="gw-mbtn pri" id="gw-bm-go" disabled>送歸檔</button>
-      </div>
-    </div>`;
+    const tipKids = [
+      '為確保安全，下方名單',
+      domEl(doc, 'b', { text: '預設全部不勾選' }),
+      '！請核對主旨、送件時間',
+    ];
+    if (hasWarn) tipKids.push('與', domEl(doc, 'b', { text: '未補簽提示' }));
+    tipKids.push('後再勾選，按下「送歸檔」會幫您同步勾選系統核取方塊並點擊高雄公文系統的「送歸檔」。');
+    const listEl = domEl(doc, 'div', { id: 'gw-bm-list' }, cands.map((c, i) => {
+      const pillCls = c.warn ? 'warn' : 'good';
+      const pillLabel = c.warn ? `⚠ ${c.warn}` : c.statusText;
+      const metaText = [c.agency, c.commitDate ? `送件 ${c.commitDate}` : ''].filter(Boolean).join('｜');
+      const hay = [c.docNo, c.subject, c.agency, c.statusText, c.warn, c.commitDate].join(' ').toLowerCase();
+      return domEl(doc, 'label', { class: 'gw-batch-row', dataset: { hay } }, [
+        domEl(doc, 'input', { type: 'checkbox', dataset: { i: String(i) } }),
+        domEl(doc, 'div', { class: 'gw-batch-info' }, [
+          domEl(doc, 'div', { class: 'gw-batch-subj' }, [
+            `${c.docNo}　${c.subject || '（無主旨）'}`,
+            domEl(doc, 'span', { class: `gw-note-pill ${pillCls}`, text: pillLabel }),
+          ]),
+          metaText ? domEl(doc, 'div', { class: 'gw-batch-meta', text: metaText }) : null,
+        ]),
+      ]);
+    }));
+    const modal = domEl(doc, 'div', { class: 'gw-modal gw-batch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '待歸檔公文批次歸檔核對' }, [
+      domEl(doc, 'div', { class: 'gw-modal-h' }, [
+        domEl(doc, 'span', { text: `🗄 待歸檔・批次歸檔核對（共 ${cands.length} 件）` }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-modal-x', 'aria-label': '關閉', text: '✕' }),
+      ]),
+      domEl(doc, 'div', { class: 'gw-modal-b' }, [
+        domEl(doc, 'div', { class: 'gw-batch-tip' }, tipKids),
+        domEl(doc, 'div', { class: 'gw-batch-tools' }, [
+          domEl(doc, 'input', { type: 'search', id: 'gw-bm-search', class: 'gw-batch-search', placeholder: '篩選文號、主旨、機關或狀態…', 'aria-label': '篩選待歸檔清單' }),
+          domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-all', text: '全選（可見）' }),
+          domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-none', text: '取消全選' }),
+        ]),
+        listEl,
+      ]),
+      domEl(doc, 'div', { class: 'gw-modal-f' }, [
+        domEl(doc, 'span', { id: 'gw-bm-count', style: 'margin-right:auto;font-size:13px;color:#475569;', text: `已選 0 / ${cands.length} 件` }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-cancel', text: '取消' }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-mbtn pri', id: 'gw-bm-go', disabled: true, text: '送歸檔' }),
+      ]),
+    ]);
+    back.appendChild(modal);
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) back.addEventListener(ev, (e) => e.stopPropagation());
     let releaseFocus = () => {};
     const close = () => { releaseFocus(); back.remove(); };
@@ -671,39 +710,56 @@
     back.className = 'gw-modal-back';
     back.dataset.gwEsc = '1';
     const dm = info.decisionMeta;
-    const opinionHtml = info.opinions && info.opinions.length
-      ? info.opinions.map((op) => `<div style="padding:6px 10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;color:#1d4ed8;font-weight:700;margin-bottom:6px;">${escHtml(op)}</div>`).join('')
-      : `<div style="color:#475569;font-size:13px;">${escHtml(info.viewerError || '（檢視頁未填寫文字批註）')}</div>`;
+    const opinionNodes = info.opinions && info.opinions.length
+      ? info.opinions.map((op) => domEl(doc, 'div', {
+          style: 'padding:6px 10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;color:#1d4ed8;font-weight:700;margin-bottom:6px;',
+          text: String(op || ''),
+        }))
+      : [domEl(doc, 'div', {
+          style: 'color:#475569;font-size:13px;',
+          text: info.viewerError || '（檢視頁未填寫文字批註）',
+        })];
     const dmText = dm
       ? [dm.actionName, [dm.procDate, dm.procTime].filter(Boolean).join(' '), dm.jobName || dm.roleName, dm.empName].filter(Boolean).join('｜')
       : '';
-    const flowsHtml = (info.flows || []).length
+    const flowNodes = (info.flows || []).length
       ? info.flows.map((f) => {
           const line = [[f.procDate, f.procTime].filter(Boolean).join(' '), f.depName, f.jobName || f.roleName, f.empName, f.actionName].filter(Boolean).join('・');
-          return `<div style="padding:4px 0;border-bottom:1px dashed #e2e8f0;font-size:12.5px;color:#334155;">${escHtml(line)}${f.remark ? `<div style="color:#64748b;margin-top:2px;">${escHtml(f.remark)}</div>` : ''}</div>`;
-        }).join('')
-      : '<div style="color:#64748b;font-size:12.5px;">（無流程明細）</div>';
-    back.innerHTML = `<div class="gw-modal" role="dialog" aria-modal="true" aria-label="主管批核內容">
-      <div class="gw-modal-h"><span>👁 批核內容・${escHtml(meta.docNo || info.docNo)}</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
-      <div class="gw-modal-b">
-        <div style="font-weight:700;margin-bottom:8px;color:#0f172a;">${escHtml(meta.subject || '（無主旨）')}<span class="gw-note-pill ${escHtml(info.badge.cls)}">${escHtml(info.badge.label)}</span></div>
-        <div style="margin-bottom:10px;">
-          <div style="font-size:13px;font-weight:700;color:#1e3a8a;margin-bottom:4px;">主管批核意見</div>
-          ${opinionHtml}
-        </div>
-        ${dm ? `<div style="margin-bottom:10px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;">
-          <div style="font-weight:700;color:#0f172a;">${info.isDecisionFlow ? '決行紀錄：' : '最新簽核紀錄：'}${escHtml(dmText)}</div>
-          ${dm.remark ? `<div style="color:#475569;margin-top:2px;">${escHtml(dm.remark)}</div>` : ''}
-        </div>` : ''}
-        <div>
-          <div style="font-size:13px;font-weight:700;color:#334155;margin-bottom:4px;">簽核流程（共 ${(info.flows || []).length} 筆）</div>
-          ${flowsHtml}
-        </div>
-      </div>
-      <div class="gw-modal-f">
-        <button type="button" class="gw-mbtn pri" id="gw-am-close">關閉</button>
-      </div>
-    </div>`;
+          return domEl(doc, 'div', { style: 'padding:4px 0;border-bottom:1px dashed #e2e8f0;font-size:12.5px;color:#334155;' }, [
+            line,
+            f.remark ? domEl(doc, 'div', { style: 'color:#64748b;margin-top:2px;', text: String(f.remark) }) : null,
+          ]);
+        })
+      : [domEl(doc, 'div', { style: 'color:#64748b;font-size:12.5px;', text: '（無流程明細）' })];
+    const badgeCls = /^(?:good|warn|none)$/.test(String(info.badge && info.badge.cls || '')) ? info.badge.cls : 'none';
+    const modal = domEl(doc, 'div', { class: 'gw-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '主管批核內容' }, [
+      domEl(doc, 'div', { class: 'gw-modal-h' }, [
+        domEl(doc, 'span', { text: `👁 批核內容・${meta.docNo || info.docNo || ''}` }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-modal-x', 'aria-label': '關閉', text: '✕' }),
+      ]),
+      domEl(doc, 'div', { class: 'gw-modal-b' }, [
+        domEl(doc, 'div', { style: 'font-weight:700;margin-bottom:8px;color:#0f172a;' }, [
+          meta.subject || '（無主旨）',
+          domEl(doc, 'span', { class: `gw-note-pill ${badgeCls}`, text: (info.badge && info.badge.label) || '' }),
+        ]),
+        domEl(doc, 'div', { style: 'margin-bottom:10px;' }, [
+          domEl(doc, 'div', { style: 'font-size:13px;font-weight:700;color:#1e3a8a;margin-bottom:4px;', text: '主管批核意見' }),
+          ...opinionNodes,
+        ]),
+        dm ? domEl(doc, 'div', { style: 'margin-bottom:10px;padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;' }, [
+          domEl(doc, 'div', { style: 'font-weight:700;color:#0f172a;', text: `${info.isDecisionFlow ? '決行紀錄：' : '最新簽核紀錄：'}${dmText}` }),
+          dm.remark ? domEl(doc, 'div', { style: 'color:#475569;margin-top:2px;', text: String(dm.remark) }) : null,
+        ]) : null,
+        domEl(doc, 'div', null, [
+          domEl(doc, 'div', { style: 'font-size:13px;font-weight:700;color:#334155;margin-bottom:4px;', text: `簽核流程（共 ${(info.flows || []).length} 筆）` }),
+          ...flowNodes,
+        ]),
+      ]),
+      domEl(doc, 'div', { class: 'gw-modal-f' }, [
+        domEl(doc, 'button', { type: 'button', class: 'gw-mbtn pri', id: 'gw-am-close', text: '關閉' }),
+      ]),
+    ]);
+    back.appendChild(modal);
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) back.addEventListener(ev, (e) => e.stopPropagation());
     let releaseFocus = () => {};
     const close = () => { releaseFocus(); back.remove(); };
@@ -788,26 +844,34 @@
       else if (mainEl) mainEl.insertBefore(bar, mainEl.firstChild);
       else doc.body.insertBefore(bar, doc.body.firstChild);
     }
+    if (!bar.dataset.gwStopBound) {
+      bar.dataset.gwStopBound = '1';
+      for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
+    }
     bar.className = 'gw-batch-bar' + ((state.paused || otherTab) ? ' paused' : '');
     const doneN = (state.done || []).length;
     const total = doneN + (state.queue || []).length + (state.skipped || []).length;
     if (otherTab) {
-      bar.innerHTML = `<div><b>🔒 另一分頁進行中：批次存查已完成 ${doneN}/${total} 件（本分頁唯讀顯示，不重複操作）</b></div>`;
-      for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
+      bar.replaceChildren(
+        domEl(doc, 'div', null, [
+          domEl(doc, 'b', { text: `🔒 另一分頁進行中：批次存查已完成 ${doneN}/${total} 件（本分頁唯讀顯示，不重複操作）` }),
+        ])
+      );
       return;
     }
     const msg = state.paused
       ? `⏸ 批次存查已暫停（已完成 ${doneN}/${total} 件）${state.reason ? '：' + state.reason : ''}`
       : `🗄 批次存查進行中：已完成 ${doneN}/${total} 件${state.current ? '，正在處理 ' + state.current : ''}`;
-    bar.innerHTML = `<div><b>${escHtml(msg)}</b></div><div style="display:flex;gap:6px;">
-      ${state.paused
-        ? '<button type="button" class="gw-mbtn pri" id="gw-kcb-resume">▶ 繼續</button>'
-        : '<button type="button" class="gw-mbtn" id="gw-kcb-pause">⏸ 暫停</button>'}
-      <button type="button" class="gw-mbtn danger" id="gw-kcb-stop">停止批次</button>
-    </div>`;
-    for (const ev of ['mousedown', 'mouseup', 'dblclick']) bar.addEventListener(ev, (e) => e.stopPropagation());
-    bar.querySelector('#gw-kcb-stop').addEventListener('click', () => stopKcgCloseBatch(doc));
-    const pauseBtn = bar.querySelector('#gw-kcb-pause');
+    const toggleBtn = state.paused
+      ? domEl(doc, 'button', { type: 'button', class: 'gw-mbtn pri', id: 'gw-kcb-resume', text: '▶ 繼續' })
+      : domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-kcb-pause', text: '⏸ 暫停' });
+    const stopBtn = domEl(doc, 'button', { type: 'button', class: 'gw-mbtn danger', id: 'gw-kcb-stop', text: '停止批次' });
+    bar.replaceChildren(
+      domEl(doc, 'div', null, [domEl(doc, 'b', { text: msg })]),
+      domEl(doc, 'div', { style: 'display:flex;gap:6px;' }, [toggleBtn, stopBtn])
+    );
+    stopBtn.addEventListener('click', () => stopKcgCloseBatch(doc));
+    const pauseBtn = state.paused ? null : toggleBtn;
     if (pauseBtn) {
       pauseBtn.addEventListener('click', async () => {
         const r = await chrome.storage.local.get(KCG_CLOSE_BATCH_KEY);
@@ -1057,36 +1121,60 @@
     back.id = 'gw-batch-modal';
     back.className = 'gw-modal-back';
     back.dataset.gwEsc = '1';
-    back.innerHTML = `<div class="gw-modal gw-batch-modal" role="dialog" aria-modal="true" aria-label="待結案批次存查核對">
-      <div class="gw-modal-h"><span>🗄 待結案・批次存查核對（共 ${cands.length} 件）</span><button type="button" class="gw-modal-x" aria-label="關閉">✕</button></div>
-      <div class="gw-modal-b">
-        <p style="margin:0 0 10px;font-size:13px;color:#334155;">為確保安全，下方名單<b>預設全部不勾選</b>！系統會自動讀取每件主管批核意見（<span class="gw-note-pill good">如擬</span> 綠標、其他意見黃標）；若含<b>未補簽</b>警示則不會被「只勾如擬」自動勾選。開始後會<b>逐件依序</b>前往存查確認頁，自動檢查文號與四個必填檔號欄位皆已填妥才按確定存檔；若任一欄空白或異常會立即暫停。</p>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
-          <input type="search" id="gw-bm-search" placeholder="🔍 篩選文號、主旨、機關或批核意見…" aria-label="篩選待結案清單" style="flex:1;min-width:160px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;">
-          <button type="button" class="gw-mbtn" id="gw-bm-all">全選（可見）</button>
-          <button type="button" class="gw-mbtn" id="gw-bm-only-ok" disabled>只勾「如擬」</button>
-          <button type="button" class="gw-mbtn" id="gw-bm-none">取消全選</button>
-        </div>
-        <div id="gw-bm-progress" style="font-size:12.5px;color:#475569;margin-bottom:8px;">讀取批核意見中（0/${cands.length}）…</div>
-        <div id="gw-bm-list">${cands.map((c, i) => {
-          const metaText = [c.agency, c.commitDate ? `送件 ${c.commitDate}` : '', c.warn ? `⚠ ${c.warn}` : ''].filter(Boolean).join('｜');
-          const hay = [c.docNo, c.subject, c.agency, c.statusText, c.warn, c.commitDate].join(' ').toLowerCase();
-          return `<label class="gw-batch-row" data-hay="${escHtml(hay)}" data-i="${i}">
-            <input type="checkbox" data-i="${i}" data-ok="0">
-            <div class="gw-batch-info">
-              <div class="gw-batch-subj">${escHtml(c.docNo)}　${escHtml(c.subject || '（無主旨）')}<span class="gw-note-pill none" data-pill="${i}">讀取批核中…</span></div>
-              ${metaText ? `<div class="gw-batch-meta">${escHtml(metaText)}</div>` : ''}
-              <div class="gw-batch-meta" data-dm="${i}" style="display:none;"></div>
-            </div>
-          </label>`;
-        }).join('')}</div>
-      </div>
-      <div class="gw-modal-f">
-        <span id="gw-bm-count" style="margin-right:auto;font-size:13px;color:#475569;">已選 0 / ${cands.length} 件</span>
-        <button type="button" class="gw-mbtn" id="gw-bm-cancel">取消</button>
-        <button type="button" class="gw-mbtn pri" id="gw-bm-go" disabled>開始逐件存查</button>
-      </div>
-    </div>`;
+    const listEl = domEl(doc, 'div', { id: 'gw-bm-list' }, cands.map((c, i) => {
+      const metaText = [c.agency, c.commitDate ? `送件 ${c.commitDate}` : '', c.warn ? `⚠ ${c.warn}` : ''].filter(Boolean).join('｜');
+      const hay = [c.docNo, c.subject, c.agency, c.statusText, c.warn, c.commitDate].join(' ').toLowerCase();
+      return domEl(doc, 'label', { class: 'gw-batch-row', dataset: { hay, i: String(i) } }, [
+        domEl(doc, 'input', { type: 'checkbox', dataset: { i: String(i), ok: '0' } }),
+        domEl(doc, 'div', { class: 'gw-batch-info' }, [
+          domEl(doc, 'div', { class: 'gw-batch-subj' }, [
+            `${c.docNo}　${c.subject || '（無主旨）'}`,
+            domEl(doc, 'span', { class: 'gw-note-pill none', dataset: { pill: String(i) }, text: '讀取批核中…' }),
+          ]),
+          metaText ? domEl(doc, 'div', { class: 'gw-batch-meta', text: metaText }) : null,
+          domEl(doc, 'div', { class: 'gw-batch-meta', dataset: { dm: String(i) }, style: 'display:none;' }),
+        ]),
+      ]);
+    }));
+    const modal = domEl(doc, 'div', { class: 'gw-modal gw-batch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': '待結案批次存查核對' }, [
+      domEl(doc, 'div', { class: 'gw-modal-h' }, [
+        domEl(doc, 'span', { text: `🗄 待結案・批次存查核對（共 ${cands.length} 件）` }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-modal-x', 'aria-label': '關閉', text: '✕' }),
+      ]),
+      domEl(doc, 'div', { class: 'gw-modal-b' }, [
+        domEl(doc, 'p', { style: 'margin:0 0 10px;font-size:13px;color:#334155;' }, [
+          '為確保安全，下方名單',
+          domEl(doc, 'b', { text: '預設全部不勾選' }),
+          '！系統會自動讀取每件主管批核意見（',
+          domEl(doc, 'span', { class: 'gw-note-pill good', text: '如擬' }),
+          ' 綠標、其他意見黃標）；若含',
+          domEl(doc, 'b', { text: '未補簽' }),
+          '警示則不會被「只勾如擬」自動勾選。開始後會',
+          domEl(doc, 'b', { text: '逐件依序' }),
+          '前往存查確認頁，自動檢查文號與四個必填檔號欄位皆已填妥才按確定存檔；若任一欄空白或異常會立即暫停。',
+        ]),
+        domEl(doc, 'div', { style: 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;' }, [
+          domEl(doc, 'input', {
+            type: 'search',
+            id: 'gw-bm-search',
+            placeholder: '🔍 篩選文號、主旨、機關或批核意見…',
+            'aria-label': '篩選待結案清單',
+            style: 'flex:1;min-width:160px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;',
+          }),
+          domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-all', text: '全選（可見）' }),
+          domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-only-ok', disabled: true, text: '只勾「如擬」' }),
+          domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-none', text: '取消全選' }),
+        ]),
+        domEl(doc, 'div', { id: 'gw-bm-progress', style: 'font-size:12.5px;color:#475569;margin-bottom:8px;', text: `讀取批核意見中（0/${cands.length}）…` }),
+        listEl,
+      ]),
+      domEl(doc, 'div', { class: 'gw-modal-f' }, [
+        domEl(doc, 'span', { id: 'gw-bm-count', style: 'margin-right:auto;font-size:13px;color:#475569;', text: `已選 0 / ${cands.length} 件` }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-mbtn', id: 'gw-bm-cancel', text: '取消' }),
+        domEl(doc, 'button', { type: 'button', class: 'gw-mbtn pri', id: 'gw-bm-go', disabled: true, text: '開始逐件存查' }),
+      ]),
+    ]);
+    back.appendChild(modal);
     for (const ev of ['mousedown', 'mouseup', 'dblclick']) back.addEventListener(ev, (e) => e.stopPropagation());
     let closed = false;
     const ac = typeof AbortController === 'function' ? new AbortController() : { signal: undefined, abort() {} };

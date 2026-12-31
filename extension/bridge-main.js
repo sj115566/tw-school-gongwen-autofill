@@ -4,6 +4,85 @@
   if (window.__gongwenBridge) return;
   window.__gongwenBridge = true;
 
+  const SAFE_TAGS = new Set(['P', 'BR', 'STRONG', 'B', 'EM', 'I', 'OL', 'UL', 'LI', 'A', 'DIV', 'SPAN']);
+  const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH']);
+  const SAFE_STYLE_PROPS = new Set(['list-style', 'padding-left', 'margin', 'margin-bottom', 'margin-top']);
+  function sanitizeStyle(rawStyle) {
+    const out = [];
+    for (const part of String(rawStyle || '').split(';')) {
+      const idx = part.indexOf(':');
+      if (idx <= 0) continue;
+      const prop = part.slice(0, idx).trim().toLowerCase();
+      const val = part.slice(idx + 1).trim();
+      if (!SAFE_STYLE_PROPS.has(prop)) continue;
+      if (!val || /url\s*\(|expression\s*\(|javascript:/i.test(val) || !/^[a-zA-Z0-9\s.,%-]+$/.test(val)) continue;
+      out.push(`${prop}: ${val}`);
+    }
+    return out.join('; ');
+  }
+  function sanitizeHttpHref(rawHref) {
+    try {
+      const u = new URL(String(rawHref || '').trim());
+      return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : '';
+    } catch (e) {
+      return '';
+    }
+  }
+  function buildSafeFragment(targetDoc, html) {
+    const parsed = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const cloneNode = (src) => {
+      if (src.nodeType === 3) return targetDoc.createTextNode(src.nodeValue || '');
+      if (src.nodeType !== 1) return null;
+      const tag = String(src.tagName || '').toUpperCase();
+      if (DROP_TAGS.has(tag)) return null;
+      if (!SAFE_TAGS.has(tag)) {
+        const frag = targetDoc.createDocumentFragment();
+        for (const ch of src.childNodes) {
+          const built = cloneNode(ch);
+          if (built) frag.appendChild(built);
+        }
+        return frag;
+      }
+      if (tag === 'A') {
+        const safeHref = sanitizeHttpHref(src.getAttribute('href'));
+        const el = targetDoc.createElement(safeHref ? 'a' : 'span');
+        if (safeHref) {
+          el.setAttribute('href', safeHref);
+          if (src.getAttribute('target') === '_blank') {
+            el.setAttribute('target', '_blank');
+            el.setAttribute('rel', 'noopener noreferrer');
+          }
+          const title = src.getAttribute('title');
+          if (title) el.setAttribute('title', title);
+        }
+        for (const ch of src.childNodes) {
+          const built = cloneNode(ch);
+          if (built) el.appendChild(built);
+        }
+        return el;
+      }
+      const el = targetDoc.createElement(tag.toLowerCase());
+      const cls = String(src.getAttribute('class') || '')
+        .split(/\s+/)
+        .filter((tok) => /^[a-zA-Z0-9_-]+$/.test(tok))
+        .join(' ');
+      if (cls) el.className = cls;
+      const safeStyle = sanitizeStyle(src.getAttribute('style'));
+      if (safeStyle) el.setAttribute('style', safeStyle);
+      for (const ch of src.childNodes) {
+        const built = cloneNode(ch);
+        if (built) el.appendChild(built);
+      }
+      return el;
+    };
+    const rootFrag = targetDoc.createDocumentFragment();
+    for (const ch of parsed.body.childNodes) {
+      const built = cloneNode(ch);
+      if (built) rootFrag.appendChild(built);
+    }
+    return rootFrag;
+  }
+
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.type !== 'GONGWEN_FILL') return;
     const { html, disableTime } = e.data;
@@ -27,7 +106,7 @@
         }
         const ifr = document.getElementById('Content_ifr');
         if (ifr && ifr.contentDocument && ifr.contentDocument.body) {
-          ifr.contentDocument.body.innerHTML = html;
+          ifr.contentDocument.body.replaceChildren(buildSafeFragment(ifr.contentDocument, html));
           return done(true);
         }
         const ta = document.getElementById('editor_content');

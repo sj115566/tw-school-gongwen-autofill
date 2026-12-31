@@ -63,6 +63,9 @@
 
   const P = globalThis.GongwenParser;
   const pdfjsLib = globalThis.pdfjsLib;
+  // 縣市版有載入 zip 小工具（GW_ZIP，例如 kcg-zip.js）時：拖放區接受公文 zip，附件清單可先點開確認；沒載入時行為完全不變
+  const ZIP = globalThis.GW_ZIP || null;
+  const ATTACH_PREVIEW = !!(ZIP && ZIP.previewKind && ZIP.toPreviewBlob);
 
   // ---------- 設定（記住上次選的發布者、是否附公文本文） ----------
   const hasChromeStorage = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;
@@ -137,6 +140,8 @@
     .ord-btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 5px; padding: 1px 6px; font-size: 12px; cursor: pointer; line-height: 1.4; }
     .ord-btn:hover:not(:disabled) { background: #e2e8f0; }
     .ord-btn:disabled { opacity: .35; cursor: default; }
+    .prev-btn { border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af; border-radius: 5px; padding: 1px 6px; font-size: 12px; cursor: pointer; line-height: 1.4; white-space: nowrap; }
+    .prev-btn:hover { background: #dbeafe; border-color: #3b82f6; }
     .url { font-size: 11.5px; color: #888; word-break: break-all; margin: -2px 0 6px 26px; }
     .opt { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
     .preview { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; font-size: 14px; max-height: 340px; overflow: auto; }
@@ -263,6 +268,19 @@
     for (const t of pageTags) ui.tag.add(new Option(t.text, t.text));
     ui.tag.add(new Option('（不設標籤）', ''));
   }
+  if (ZIP) {
+    // 檔案選擇器加上 .zip（原本不限格式；常見格式列在前面，仍可切換成「所有檔案」）
+    ui.file.accept = '.zip,application/zip,.pdf,.odt,.ods,.odp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.rtf,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp';
+    const dropB = ui.drop.querySelector('b');
+    const dropSmall = ui.drop.querySelector('small');
+    if (dropB) dropB.textContent = '把公文 PDF、附件或公文 zip 拖到這裡';
+    if (dropSmall) {
+      dropSmall.textContent = '';
+      dropSmall.append('或點這裡選檔（可一次多選）', document.createElement('br'),
+        '可拖入 PDF、附件，或直接拖入公文 zip（會自動解開）', document.createElement('br'),
+        '公文本文：檔名結尾 _print.pdf｜附件：_ATTACH1、_ATTACH2…');
+    }
+  }
   if (CMS && CMS.customizeUi) CMS.customizeUi(root, ui);
 
   let state = null; // { g, attachments:[{file, name, include, isMain}], links:[{url,label,include}] }
@@ -322,7 +340,85 @@
   };
   const clearStatus = () => { ui.status.className = 'status'; };
   const sizeText = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
-  const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  const PREVIEW_TAGS = new Set(['P', 'BR', 'STRONG', 'B', 'EM', 'I', 'OL', 'UL', 'LI', 'A', 'DIV', 'SPAN']);
+  const PREVIEW_DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH']);
+  const PREVIEW_STYLE_PROPS = new Set(['list-style', 'padding-left', 'margin', 'margin-bottom', 'margin-top']);
+  function sanitizePreviewStyle(rawStyle) {
+    const out = [];
+    for (const part of String(rawStyle || '').split(';')) {
+      const idx = part.indexOf(':');
+      if (idx <= 0) continue;
+      const prop = part.slice(0, idx).trim().toLowerCase();
+      const val = part.slice(idx + 1).trim();
+      if (!PREVIEW_STYLE_PROPS.has(prop)) continue;
+      if (!val || /url\s*\(|expression\s*\(|javascript:/i.test(val) || !/^[a-zA-Z0-9\s.,%-]+$/.test(val)) continue;
+      out.push(`${prop}: ${val}`);
+    }
+    return out.join('; ');
+  }
+  function sanitizePreviewHttpUrl(rawHref) {
+    try {
+      const u = new URL(String(rawHref || '').trim());
+      return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : '';
+    } catch (e) {
+      return '';
+    }
+  }
+  function buildSafePreviewNodes(html, doc) {
+    const parsed = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const cloneNode = (src) => {
+      if (src.nodeType === 3) return doc.createTextNode(src.nodeValue || '');
+      if (src.nodeType !== 1) return null;
+      const tag = String(src.tagName || '').toUpperCase();
+      if (PREVIEW_DROP_TAGS.has(tag)) return null;
+      if (!PREVIEW_TAGS.has(tag)) {
+        const frag = doc.createDocumentFragment();
+        for (const ch of src.childNodes) {
+          const built = cloneNode(ch);
+          if (built) frag.appendChild(built);
+        }
+        return frag;
+      }
+      if (tag === 'A') {
+        const safeHref = sanitizePreviewHttpUrl(src.getAttribute('href'));
+        const el = doc.createElement(safeHref ? 'a' : 'span');
+        if (safeHref) {
+          el.setAttribute('href', safeHref);
+          if (src.getAttribute('target') === '_blank') {
+            el.setAttribute('target', '_blank');
+            el.setAttribute('rel', 'noopener noreferrer');
+          }
+          const title = src.getAttribute('title');
+          if (title) el.setAttribute('title', title);
+        }
+        for (const ch of src.childNodes) {
+          const built = cloneNode(ch);
+          if (built) el.appendChild(built);
+        }
+        return el;
+      }
+      const el = doc.createElement(tag.toLowerCase());
+      const cls = String(src.getAttribute('class') || '')
+        .split(/\s+/)
+        .filter((tok) => /^[a-zA-Z0-9_-]+$/.test(tok))
+        .join(' ');
+      if (cls) el.className = cls;
+      const safeStyle = sanitizePreviewStyle(src.getAttribute('style'));
+      if (safeStyle) el.setAttribute('style', safeStyle);
+      for (const ch of src.childNodes) {
+        const built = cloneNode(ch);
+        if (built) el.appendChild(built);
+      }
+      return el;
+    };
+    const out = [];
+    for (const ch of parsed.body.childNodes) {
+      const built = cloneNode(ch);
+      if (built) out.push(built);
+    }
+    return out;
+  }
 
   ui.launcher.addEventListener('click', () => ui.drawer.classList.add('open'));
   ui.close.addEventListener('click', () => ui.drawer.classList.remove('open'));
@@ -338,6 +434,7 @@
   ui.file.addEventListener('change', () => { handleFiles([...ui.file.files]); ui.file.value = ''; });
   ui.reset.addEventListener('click', () => {
     state = null;
+    revokePreviewUrls();
     ui.result.classList.remove('show');
     clearStatus();
   });
@@ -387,9 +484,80 @@
     return new File([fromB64(r.data)], file.name.replace(/\.[A-Za-z0-9]+$/, '.pdf'), { type: 'application/pdf' });
   }
 
+  // ---------- 附件先點開確認（有載入 GW_ZIP 才有） ----------
+  // 另開分頁預覽用的 blob 網址：同一個檔案重複點只建一次；重新選檔、換一批檔案或離開頁面時全部釋放
+  let previewUrls = new Map();
+  function revokePreviewUrls() {
+    for (const url of previewUrls.values()) { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }
+    previewUrls = new Map();
+  }
+  window.addEventListener('pagehide', revokePreviewUrls);
+  async function previewAttachment(a) {
+    const f = a && a.file;
+    if (!f) return;
+    const kind = ZIP.previewKind(f.name);
+    try {
+      if (kind === 'download') {
+        // 瀏覽器開不了（Word／Excel／ODF／壓縮檔…）：用原檔觸發本機下載，讓老師用電腦上的軟體打開確認
+        const url = URL.createObjectURL(f);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = String(a.name || f.name).replace(/[\\/:*?"<>|]/g, '_');
+        link.rel = 'noopener';
+        link.click();
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 30000);
+        setStatus(`此格式瀏覽器無法直接預覽，已為您下載「${link.download}」，請從下載列打開確認內容（確認後可刪除下載的那份）。`, 'info');
+        return;
+      }
+      let url = previewUrls.get(f);
+      if (!url) {
+        url = URL.createObjectURL(await ZIP.toPreviewBlob(f));
+        previewUrls.set(f, url);
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.click();
+      setStatus(`👁 已另開分頁顯示「${a.name || f.name}」，請確認內容是否正確、有沒有選錯檔或含個資。`, 'ok');
+    } catch (e) {
+      setStatus('這個附件打不開預覽：' + (e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  // 公文 zip：解開後把本文與附件換進檔案清單（跟一起拖入的散檔用同一套去重名單）
+  async function expandZips(files) {
+    if (!ZIP || !files.some((f) => ZIP.isZipFile(f))) return { files, notes: [] };
+    const taken = new Set(files.filter((f) => !ZIP.isZipFile(f)).map((f) => String(f.name).toLowerCase()));
+    const out = [];
+    const notes = [];
+    for (const f of files) {
+      if (!ZIP.isZipFile(f)) { out.push(f); continue; }
+      setStatus(`解開壓縮檔中：${f.name}…`);
+      const r = await ZIP.extract(f, { taken });
+      out.push(...r.files);
+      notes.push(`🗜 已解開「${f.name}」：${r.files.length} 個檔案`);
+      const junk = r.skipped.filter((s) => s.reason === 'junk').length;
+      const bad = r.skipped.filter((s) => s.reason !== 'junk').map((s) => s.name);
+      if (junk) notes.push(`　（已略過 ${junk} 個系統暫存檔，例如 __MACOSX、.DS_Store）`);
+      if (bad.length) notes.push('⚠ 壓縮檔內這些檔案解不開，請另外拖入：' + bad.join('、'));
+    }
+    return { files: out, notes };
+  }
+
   async function handleFiles(files, handoffMeta) {
     if (!files.length) return;
     if (!pdfjsLib || !P) return setStatus('PDF 解析元件沒有載入，請重新整理頁面再試一次。', 'err');
+    revokePreviewUrls();
+    let zipNotes = [];
+    if (ZIP) {
+      try {
+        ({ files, notes: zipNotes } = await expandZips(files));
+      } catch (err) {
+        ui.result.classList.remove('show');
+        return setStatus((err && err.code ? '' : '壓縮檔解開失敗：') + (err && err.message ? err.message : err), 'err');
+      }
+    }
     setStatus('讀取中…（附件較大時要等幾秒）');
     ui.result.classList.remove('show');
     try {
@@ -528,10 +696,16 @@
       ui.disable.value = dis.value;
       ui.disableReason.textContent = dis.reason;
       ui.includeSubject.checked = !!cfg.includeSubject;
-      ui.meta.innerHTML =
-        `<b>${escHtml(g.agency || '（未讀到發文機關）')}</b> ${escHtml(g.docType || '')}<br>` +
-        `發文日期：${escHtml(g.date || '—')}　字號：${escHtml(g.docNo || '—')}<br>` +
-        `主旨：${escHtml(g.subject)}`;
+      const agencyEl = document.createElement('b');
+      agencyEl.textContent = g.agency || '（未讀到發文機關）';
+      ui.meta.replaceChildren(
+        agencyEl,
+        document.createTextNode(' ' + (g.docType || '')),
+        document.createElement('br'),
+        document.createTextNode(`發文日期：${g.date || '—'}　字號：${g.docNo || '—'}`),
+        document.createElement('br'),
+        document.createTextNode(`主旨：${g.subject || ''}`)
+      );
       renderFiles();
       renderLinks();
       renderPreview();
@@ -539,6 +713,8 @@
       const msg = isScannedFallback
         ? [`📷 這份 PDF 讀不到文字（可能是掃描圖檔），已改用「掃描檔模式」帶入公文與 ${attachments.filter((a) => !a.isMain).length} 個附件！請確認上方標題，並於校網補上簡短說明即可。`]
         : [`讀取完成：${attachments.filter((a) => !a.isMain).length} 個附件、${links.length} 個連結。`];
+      if (zipNotes.length) msg.unshift(...zipNotes);
+      if (ATTACH_PREVIEW) msg.push('👁 上傳前可點附檔旁的「👁 開啟」先確認內容，看有沒有選錯檔或含個資。');
       if (dis.warning) msg.push(dis.warning);
       if (missing.length) msg.push('⚠ 公文列了但沒選進來的附件：' + missing.map((m) => m.name || m.file).join('、'));
       const conv = attachments.filter((a) => a.convertedFrom);
@@ -555,19 +731,55 @@
   }
 
   function renderFiles() {
-    ui.files.innerHTML = '';
+    ui.files.replaceChildren();
     const fileA11y = P.checkAttachmentA11y(state.attachments);
     state.attachments.forEach((a, idx) => {
       const row = document.createElement('div');
       row.className = 'row';
-      row.innerHTML = `<input type="checkbox" ${a.include ? 'checked' : ''} aria-label="上傳這個附檔">
-        <input type="text" value="${escHtml(a.name)}" title="${escHtml(a.name)}" aria-label="附檔檔名">
-        <button type="button" class="ord-btn ord-up" title="往上移（調整上傳順序）" aria-label="將「${escHtml(a.name)}」往上移" ${idx === 0 ? 'disabled' : ''}>↑</button>
-        <button type="button" class="ord-btn ord-down" title="往下移（調整上傳順序）" aria-label="將「${escHtml(a.name)}」往下移" ${idx === state.attachments.length - 1 ? 'disabled' : ''}>↓</button>
-        <span class="size">${a.isMain ? '公文本文・' : ''}${sizeText(a.file.size)}</span>`;
-      const [cb, nameInput] = row.querySelectorAll('input');
-      const upBtn = row.querySelector('.ord-up');
-      const downBtn = row.querySelector('.ord-down');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!a.include;
+      cb.setAttribute('aria-label', '上傳這個附檔');
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.value = String(a.name || '');
+      nameInput.title = String(a.name || '');
+      nameInput.setAttribute('aria-label', '附檔檔名');
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'ord-btn ord-up';
+      upBtn.title = '往上移（調整上傳順序）';
+      upBtn.setAttribute('aria-label', `將「${a.name || ''}」往上移`);
+      upBtn.disabled = idx === 0;
+      upBtn.textContent = '↑';
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'ord-btn ord-down';
+      downBtn.title = '往下移（調整上傳順序）';
+      downBtn.setAttribute('aria-label', `將「${a.name || ''}」往下移`);
+      downBtn.disabled = idx === state.attachments.length - 1;
+      downBtn.textContent = '↓';
+      let prevBtn = null;
+      if (ATTACH_PREVIEW) {
+        prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'prev-btn';
+        prevBtn.title = ZIP.previewKind(a.file.name) === 'download'
+          ? '瀏覽器無法直接預覽這個格式，會下載一份讓您用電腦開啟確認'
+          : '另開分頁預覽，確認內容、有無選錯或含個資';
+        prevBtn.setAttribute('aria-label', `開啟「${a.name || ''}」確認內容`);
+        prevBtn.textContent = '👁 開啟';
+        prevBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          previewAttachment(a);
+        });
+      }
+      const sizeEl = document.createElement('span');
+      sizeEl.className = 'size';
+      sizeEl.textContent = `${a.isMain ? '公文本文・' : ''}${sizeText(a.file.size)}`;
+      if (prevBtn) row.append(cb, nameInput, upBtn, downBtn, prevBtn, sizeEl);
+      else row.append(cb, nameInput, upBtn, downBtn, sizeEl);
       if (upBtn) upBtn.addEventListener('click', () => {
         if (idx <= 0) return;
         [state.attachments[idx - 1], state.attachments[idx]] = [state.attachments[idx], state.attachments[idx - 1]];
@@ -604,7 +816,7 @@
         hostEl.appendChild(chips);
       };
       const updateRowWarns = () => {
-        warnBox.innerHTML = '';
+        warnBox.replaceChildren();
         const list = P.checkAttachmentA11y([a]).perFile[0] || [];
         let hasNamingBlock = false;
         for (const msg of list) {
@@ -703,14 +915,21 @@
   }
 
   function renderLinks() {
-    ui.links.innerHTML = '';
+    ui.links.replaceChildren();
     ui.linksLabel.style.display = state.links.length ? '' : 'none';
     state.links.forEach((l) => {
       const row = document.createElement('div');
       row.className = 'row';
-      row.innerHTML = `<input type="checkbox" ${l.include ? 'checked' : ''} aria-label="把這個連結加進內文">
-        <input type="text" value="${escHtml(l.label)}" placeholder="連結文字" aria-label="連結文字">`;
-      const [cb, label] = row.querySelectorAll('input');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!l.include;
+      cb.setAttribute('aria-label', '把這個連結加進內文');
+      const label = document.createElement('input');
+      label.type = 'text';
+      label.value = String(l.label || '');
+      label.placeholder = '連結文字';
+      label.setAttribute('aria-label', '連結文字');
+      row.append(cb, label);
       cb.addEventListener('change', () => { l.include = cb.checked; renderPreview(); });
       label.addEventListener('input', () => { l.label = label.value; renderPreview(); });
       const u = document.createElement('div');
@@ -729,7 +948,7 @@
   };
   function renderPreview() {
     const html = currentHtml();
-    ui.preview.innerHTML = html;
+    ui.preview.replaceChildren(...buildSafePreviewNodes(html, document));
     const probs = [...P.checkA11y(html), ...P.checkAttachmentA11y(state ? state.attachments : []).summary];
     ui.a11y.className = 'a11y ' + (probs.length ? 'bad' : 'good');
     ui.a11y.textContent = probs.length

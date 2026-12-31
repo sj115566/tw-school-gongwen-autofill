@@ -374,10 +374,23 @@
    * - Email 不加連結
    * - 不自行加標題；清單用 Bootstrap 5 的 list-unstyled，避免和中文編號重複出現圓點
    */
+  function sanitizeHttpUrl(rawUrl) {
+    const unescaped = String(rawUrl || '').trim().replace(/&amp;/g, '&');
+    if (!unescaped || /[\s"'<>]/.test(unescaped)) return '';
+    try {
+      const u = new URL(unescaped);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+      return unescaped;
+    } catch (e) {
+      return '';
+    }
+  }
   function aNewWindow(href, text) {
-    const isPdf = /\.pdf(?:$|[?#])/i.test(href);
+    const safeHref = sanitizeHttpUrl(href);
+    if (!safeHref) return text;
+    const isPdf = /\.pdf(?:$|[?#])/i.test(safeHref);
     const title = isPdf ? 'PDF文件，另開新視窗' : '另開新視窗';
-    return '<a href="' + href + '" target="_blank" rel="noopener" title="' + title + '">' + text + '</a>';
+    return '<a href="' + esc(safeHref) + '" target="_blank" rel="noopener" title="' + title + '">' + text + '</a>';
   }
   // 內文裡的網址：用前面的小標（「報名網址：https://…」→「報名網址」）當連結文字，網址本身不顯示
   function linkify(escaped) {
@@ -1261,6 +1274,11 @@
     const nextStr = `${next.getFullYear()}${p2(next.getMonth() + 1)}${p2(next.getDate())}`;
     return { dates: `${dayStr}/${nextStr}`, dateLabel: `${y}/${p2(mo)}/${p2(d)}（全天）`, hasTime: false };
   }
+  // 「依據○○115年12月24日…字第…號函辦理」的日期是來文的發文日，不是活動日期：整小句拿掉再找日期（標點留著，後面的時間才接得上）
+  // （2026-12-29 對照花蓮版時發現：這種句子幾乎都帶「辦理」，原本沒擋住，日曆會帶到發文日）
+  function dropRefClauses(text) {
+    return String(text || '').split(/(?<=[，。；;\n])/).filter((c) => !RE_REF_DATE_CLAUSE.test(c)).join('');
+  }
   function buildCalendarUrl(g, meta = {}) {
     const obj = g || {};
     const rawDocDate = cleanText(obj.date || meta.date || '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
@@ -1277,7 +1295,7 @@
     if (!dt && obj.paragraphs) {
       for (const k of Object.keys(obj.paragraphs)) {
         for (const p of obj.paragraphs[k] || []) {
-          const txt = (p && p.text) || '';
+          const txt = dropRefClauses(p && p.text);
           if (/依據|報名|截止|收件|繳交|發文/.test(txt) && !/開會|研習|說明會|舉辦|辦理|訂於/.test(txt)) continue;
           const tryDt = parseCalDateTime(txt, baseRocYear, baseDocDate);
           if (tryDt) { dt = tryDt; break; }
@@ -1285,7 +1303,7 @@
         if (dt) break;
       }
     }
-    if (!dt && (obj.subject || meta.subject)) dt = parseCalDateTime(obj.subject || meta.subject, baseRocYear, baseDocDate);
+    if (!dt && (obj.subject || meta.subject)) dt = parseCalDateTime(dropRefClauses(obj.subject || meta.subject), baseRocYear, baseDocDate);
     if (!dt) return null;
     const text = (obj.subject ? buildTitle(obj) : '') || meta.subject || '公文行程';
     const location = locLine ? locLine.replace(/^(?:開會地點|地點)[：:]\s*/, '').trim().slice(0, 120) : '';
@@ -1354,12 +1372,16 @@
       }
     }
     if (obj.links && obj.links.length) {
-      htmlParts.push('<p><strong>相關連結：</strong></p><ul>');
-      for (const lk of obj.links.slice(0, 12)) {
-        if (!lk || !lk.url) continue;
-        htmlParts.push(`<li>${lk.label ? esc(lk.label) + '：' : ''}<a href="${esc(lk.url)}">${esc(lk.url)}</a></li>`);
+      const safeLinks = obj.links.slice(0, 12)
+        .map((lk) => (lk && lk.url ? { label: lk.label, url: sanitizeHttpUrl(lk.url) } : null))
+        .filter((lk) => lk && lk.url);
+      if (safeLinks.length) {
+        htmlParts.push('<p><strong>相關連結：</strong></p><ul>');
+        for (const lk of safeLinks) {
+          htmlParts.push(`<li>${lk.label ? esc(lk.label) + '：' : ''}<a href="${esc(lk.url)}">${esc(lk.url)}</a></li>`);
+        }
+        htmlParts.push('</ul>');
       }
-      htmlParts.push('</ul>');
     }
     if (keptNames && keptNames.length) {
       htmlParts.push(`<p><strong>隨信附件（共 ${keptNames.length} 份）：</strong></p><ul>`);

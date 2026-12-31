@@ -3,6 +3,7 @@
  *
  * 用法：
  *   node scripts/build-county.js [tycg|public|kcg|all] [--zip]   （預設 all）
+ *   node scripts/build-county.js kcg --store                     產出 Chrome 商店上架專用乾淨包（dist/kcg-store 與根目錄含 manifest.json 的 ZIP，去 key／update_url）
  *   node scripts/build-county.js kcg --latest                    發布後執行：dist/kcg 換成剛發布的版本
  *
  * 產出：
@@ -76,7 +77,8 @@ function buildTaoyuan(targetName) {
   return outDir;
 }
 
-function buildKcgEdition(srcEditionText) {
+function buildKcgEdition(srcEditionText, opts = {}) {
+  const storeMode = !!(opts && opts.store);
   let out = srcEditionText;
   out = replaceRequired(
     out,
@@ -84,6 +86,7 @@ function buildKcgEdition(srcEditionText) {
     [
       "id: 'kcg',",
       "    county: 'kcg',",
+      `    storeEdition: ${storeMode ? 'true' : 'false'},`,
       "    label: '高雄市各校通用版',",
       "    odisHomeUrl: 'https://dmedu.kcg.gov.tw/',",
       "    odisHomeLabel: '🚀 前往高雄市公文系統開工',",
@@ -257,6 +260,47 @@ function packKcgZips(outDir) {
   return out;
 }
 
+// Chrome 線上應用程式商店專用 ZIP：manifest.json 直接位於 ZIP 根目錄、全 POSIX 正斜線路徑、不含外層資料夾、不夾帶安裝說明與 LICENSE
+function packKcgStoreZip(outDir) {
+  const mf = JSON.parse(fs.readFileSync(path.join(outDir, 'manifest.json'), 'utf8'));
+  if (mf.key) throw new Error('商店版 manifest.json 不可包含 key 欄位');
+  if (mf.update_url) throw new Error('商店版 manifest.json 不可包含 update_url 欄位');
+  const verTag = mf.version_name || mf.version || 'dev';
+  const zipPath = path.join(DIST, `${KCG_ZIP_BASE}-store-v${verTag}.zip`);
+  fs.rmSync(zipPath, { force: true });
+  const pyCode = [
+    'import json, os, sys, zipfile',
+    'src, dst = sys.argv[1:3]',
+    'with zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zf:',
+    '    for root, _, files in os.walk(src):',
+    '        for fn in sorted(files):',
+    '            fp = os.path.join(root, fn)',
+    '            arc = os.path.relpath(fp, src).replace(os.sep, "/")',
+    '            assert not arc.startswith("/") and ".." not in arc.split("/"), f"unsafe path: {arc}"',
+    '            zf.write(fp, arc)',
+    'with zipfile.ZipFile(dst, "r") as zf:',
+    '    names = zf.namelist()',
+    '    assert "manifest.json" in names, "missing root manifest.json"',
+    '    assert all("\\\\" not in n for n in names), "backslash in zip path"',
+    '    assert not any(n.endswith((".ps1", ".bat", ".cmd", ".exe", ".sh", ".pem")) for n in names), "forbidden executable/key file"',
+    '    assert not any(n == "LICENSE" or n.endswith("安裝說明.html") for n in names), "unexpected guide or LICENSE in store zip"',
+    '    assert not any(n.startswith("native/") or "/native/" in n for n in names), "converter leaked"',
+    '    assert not any(n in ("edms.js", "edms-main.js", "school-news-fab.js", "nss.js", "kcg-store-notice.js") for n in names), "non-store script leaked"',
+    '    mf = json.loads(zf.read("manifest.json").decode("utf-8"))',
+    '    assert "key" not in mf, "manifest.json must not contain key"',
+    '    assert "update_url" not in mf, "manifest.json must not contain update_url"',
+    '    desc = mf.get("description", "")',
+    '    assert 1 <= len(desc) <= 132, f"description length invalid: {len(desc)}"',
+    '    for n in names:',
+    '        if n.endswith(".js") and not n.startswith("vendor/"):',
+    '            txt = zf.read(n).decode("utf-8", errors="replace")',
+    '            for bad in ("install-converter.ps1", "raw.githubusercontent.com", "ExecutionPolicy Bypass", "store-notice.json"):',
+    '                assert bad not in txt, f"forbidden string {bad} in {n}"',
+  ].join('\n');
+  execFileSync('python', ['-c', pyCode, outDir, zipPath], { stdio: 'pipe', encoding: 'utf8' });
+  return zipPath;
+}
+
 // 從 manifest 出發找出真的會載入的檔案：內容腳本、背景程式、設定頁，加上頁面的 <script src>／<link href>
 // 與程式裡寫死的 'xxx.js' 字串（importScripts、getURL）。回傳 { used, missing }
 function kcgReferencedFiles(outDir, mf) {
@@ -293,31 +337,42 @@ function kcgReferencedFiles(outDir, mf) {
   return { used, missing };
 }
 
-// 每個版本放自己的資料夾，打包新版本不會蓋掉舊版本（測試用的暫存資料夾固定叫 kcg）
-function kcgOutDir() {
+// 每個版本放自己的資料夾，打包新版本不會蓋掉舊版本（測試用的暫存資料夾固定叫 kcg；--store 獨立輸出至 kcg-store）
+function kcgOutDir(opts = {}) {
+  if (opts && opts.store) return path.join(DIST, 'kcg-store');
   if (process.env.GW_DIST_DIR) return path.join(DIST, 'kcg');
   const { version } = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
   return path.join(DIST, `kcg-v${kcgVersion(version, false).name}`);
 }
 
-function buildKcg(strictVersion) {
-  const outDir = kcgOutDir();
+const KCG_STORE_DESC = '協助高雄市各級學校行政人員簡化公文自動填入、簽辦範本與無障礙校網公告流程，支援批次存查歸檔，全程於瀏覽器本機運行，不接外部 AI，也不讀取自然人憑證 PIN 碼。';
+
+function buildKcg(strictVersion, opts = {}) {
+  const storeMode = !!(opts && opts.store);
+  const outDir = kcgOutDir({ store: storeMode });
   const skipSet = new Set(['edms.js', 'edms-main.js', 'school-news-fab.js']);
+  // Chrome 商店版（--store）完全排除離線版專用「上架換裝通知」腳本，確保零遠端通知請求
+  if (storeMode) skipSet.add('kcg-store-notice.js');
   fs.rmSync(outDir, { recursive: true, force: true });
   // Word 轉 PDF 元件（native/）不放進高雄版：要另外安裝 LibreOffice、執行 .bat，一般老師容易混淆
   copyTree(SRC, outDir, (name, srcPath) => skipSet.has(name) || path.relative(SRC, srcPath).split(path.sep)[0] === 'native');
   fs.rmSync(path.join(outDir, 'native'), { recursive: true, force: true });
 
-  // manifest.json：換成高雄版名稱、說明，並只保留 kcg.gov.tw 與 kh.edu.tw
+  // manifest.json：換成高雄版名稱、自然白話簡介，並只保留 kcg.gov.tw 與 kh.edu.tw
   const mfPath = path.join(outDir, 'manifest.json');
   const mf = JSON.parse(fs.readFileSync(mfPath, 'utf8'));
   mf.name = '公文自動填入小幫手（高雄市學校公文系統）';
-  mf.description = '高雄市第三代公文系統一鍵簽辦、核稿／會辦快速意見、待結案批核檢視與批次逐件存查、待歸檔批次核對、純本機轉寄 Email＋加入 Google 日曆、限辦提醒、SWeb 校網送公告；純本機處理、不接外部 AI。';
-  // 版本號與固定 ID（key）：老師解壓縮到哪個資料夾、資料夾怎麼改名，設定都不會不見
+  mf.description = KCG_STORE_DESC;
+  // 版本號與固定 ID（key）：GitHub 手動載入版維持固定 ID；Chrome 商店版（--store）移除 key 與 update_url
   const ver = kcgVersion(mf.version, strictVersion);
   mf.version = ver.version;
   mf.version_name = ver.name;
-  mf.key = ver.key;
+  if (storeMode) {
+    delete mf.key;
+    delete mf.update_url;
+  } else {
+    mf.key = ver.key;
+  }
   // 沒有附 Word 轉 PDF 元件，就不要求「與本機程式通訊」權限（最小權限）
   mf.permissions = (mf.permissions || []).filter((p) => p !== 'nativeMessaging');
   mf.host_permissions = (mf.host_permissions || []).filter((h) => KCG_DOMAIN_RE.test(h));
@@ -325,14 +380,36 @@ function buildKcg(strictVersion) {
     .map((cs) => ({
       ...cs,
       matches: (cs.matches || []).filter((m) => KCG_DOMAIN_RE.test(m)),
+      ...(storeMode && Array.isArray(cs.js) ? { js: cs.js.filter((f) => f !== 'kcg-store-notice.js') } : {}),
     }))
     .filter((cs) => cs.matches.length > 0);
   fs.writeFileSync(mfPath, JSON.stringify(mf, null, 2) + '\n', 'utf8');
 
-  // edition.js：高雄市版設定
+  if (storeMode) {
+    const optHtmlPath = path.join(outDir, 'options.html');
+    if (fs.existsSync(optHtmlPath)) {
+      const optHtml = fs.readFileSync(optHtmlPath, 'utf8')
+        .replace(/^[ \t]*<script\s+src=["']kcg-store-notice\.js["']\s*><\/script>[ \t]*\r?\n?/gim, '');
+      fs.writeFileSync(optHtmlPath, optHtml, 'utf8');
+    }
+  }
+
+  // edition.js：高雄市版設定（--store 注入 storeEdition: true）
   const edPath = path.join(outDir, 'edition.js');
-  const kcgEd = buildKcgEdition(fs.readFileSync(edPath, 'utf8'));
+  const kcgEd = buildKcgEdition(fs.readFileSync(edPath, 'utf8'), { store: storeMode });
   fs.writeFileSync(edPath, kcgEd, 'utf8');
+
+  // options.js：高雄版無 Word 轉 PDF 元件，移除桃園版遠端 .ps1 下載安裝指令字串，避免商店靜態安全掃描誤判
+  const optJsPath = path.join(outDir, 'options.js');
+  if (fs.existsSync(optJsPath)) {
+    const optJs = replaceRequired(
+      fs.readFileSync(optJsPath, 'utf8'),
+      /[ \t]*\/\* @GW_CONVERTER_CMD_START \*\/[\s\S]*?\/\* @GW_CONVERTER_CMD_END \*\/[ \t]*\r?\n?/,
+      '',
+      'GW_CONVERTER_CMD block in options.js'
+    );
+    fs.writeFileSync(optJsPath, optJs, 'utf8');
+  }
 
   // 拿掉高雄版用不到的程式（例如只有桃園校網用的 nss.js），並確認每個被引用的檔案都在
   const { used, missing } = kcgReferencedFiles(outDir, mf);
@@ -348,6 +425,15 @@ function buildKcg(strictVersion) {
     if (/\.(ps1|bat|cmd|exe|sh)$/i.test(rel) || /(^|\/)native\//.test(rel) || /^(edms|edms-main|school-news-fab|nss)\.js$/.test(rel)) {
       throw new Error(`高雄版不應包含：${rel}`);
     }
+    if (/\.js$/i.test(rel) && !rel.startsWith('vendor/')) {
+      const content = fs.readFileSync(path.join(outDir, rel), 'utf8');
+      const forbiddenStrs = storeMode
+        ? ['install-converter.ps1', 'raw.githubusercontent.com', 'ExecutionPolicy Bypass', 'store-notice.json']
+        : ['install-converter.ps1', 'raw.githubusercontent.com', 'ExecutionPolicy Bypass'];
+      for (const bad of forbiddenStrs) {
+        if (content.includes(bad)) throw new Error(`高雄版 ${rel} 不應殘留遠端指令字串：${bad}`);
+      }
+    }
   }
 
   return outDir;
@@ -356,22 +442,34 @@ function buildKcg(strictVersion) {
 function main() {
   const args = process.argv.slice(2);
   const wantZip = args.includes('--zip');
+  const wantStore = args.includes('--store');
   const wantLatest = args.includes('--latest');
   const targetArgs = args.filter((a) => !a.startsWith('-'));
   const arg = (targetArgs[0] || 'all').toLowerCase();
   const valid = new Set(['tycg', 'public', 'kcg', 'all']);
   if (!valid.has(arg)) {
-    console.error(`未知的建置目標：${arg}（可用：tycg, public, kcg, all，可加 --zip）`);
+    console.error(`未知的建置目標：${arg}（可用：tycg, public, kcg, all，可加 --zip 或 --store）`);
     process.exit(1);
   }
   if (wantLatest) {
-    if (arg !== 'kcg' || wantZip) {
+    if (arg !== 'kcg' || wantZip || wantStore) {
       console.error('--latest 只能這樣用：node scripts/build-county.js kcg --latest');
       process.exit(1);
     }
     const { version } = JSON.parse(fs.readFileSync(path.join(SRC, 'manifest.json'), 'utf8'));
     const name = kcgVersion(version, true).name;
     console.log(`已更新：${path.relative(ROOT, promoteKcgLatest(name, publishedTags()))}（${name}）`);
+    return;
+  }
+  if (wantStore) {
+    if (arg !== 'kcg' || wantZip) {
+      console.error('--store 只能這樣用：node scripts/build-county.js kcg --store');
+      process.exit(1);
+    }
+    const kcgStoreDir = buildKcg(false, { store: true });
+    console.log(`已建置（商店版）：${path.relative(ROOT, kcgStoreDir)}`);
+    const storeZip = packKcgStoreZip(kcgStoreDir);
+    console.log(`已封裝（商店版 ZIP）：${path.relative(ROOT, storeZip)}`);
     return;
   }
   if (!process.env.GW_DIST_DIR && (arg === 'kcg' || arg === 'all')) {
@@ -395,4 +493,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, kcgVersion, kcgReferencedFiles, assertNotPublished, promoteKcgLatest };
+module.exports = { buildTaoyuan, buildKcg, buildKcgEdition, packKcgZips, packKcgStoreZip, kcgVersion, kcgReferencedFiles, assertNotPublished, promoteKcgLatest };
